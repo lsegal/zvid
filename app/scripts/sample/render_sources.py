@@ -12,7 +12,10 @@ Needs Pillow and ffmpeg on PATH. Each clip renders in its own process.
 
 import math
 import pathlib
-import subprocess
+import shutil
+# The only command run is ffmpeg, resolved to an absolute path with a fixed
+# argument list and no shell.
+import subprocess  # nosec B404
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
@@ -100,11 +103,18 @@ def source(kind, t):
     return ImageOps.colorize(gray, dark, light)
 
 
-def render(kind, out_dir, seconds):
+def find_ffmpeg():
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        sys.exit("ffmpeg was not found on PATH; install it and try again.")
+    return str(pathlib.Path(ffmpeg).resolve())
+
+
+def render(kind, out_dir, seconds, ffmpeg):
     name = SOURCES[kind][0]
     path = out_dir / f"{name}.mp4"
     cmd = [
-        "ffmpeg", "-y", "-loglevel", "error",
+        ffmpeg, "-y", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS),
         "-i", "-",
         "-c:v", "libx264", "-preset", "slow", "-crf", "25", "-tune", "animation",
@@ -112,7 +122,9 @@ def render(kind, out_dir, seconds):
         "-metadata", f"title=zvid sample source: {name}",
         str(path),
     ]
-    process = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    # Fixed arguments, an absolute ffmpeg path and no shell; the only
+    # variable parts are the output path and the clip name.
+    process = subprocess.Popen(cmd, stdin=subprocess.PIPE)  # nosec B603
     for frame in range(seconds * FPS):
         process.stdin.write(source(kind, frame / FPS).tobytes())
     process.stdin.close()
@@ -128,11 +140,16 @@ def main():
         index = args.index("--seconds")
         seconds = int(args[index + 1])
         del args[index : index + 2]
+    ffmpeg = find_ffmpeg()
     out_dir = pathlib.Path(args[0] if args else ".")
     out_dir.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(len(SOURCES)) as pool:
         for path in pool.map(
-            render, range(len(SOURCES)), [out_dir] * 3, [seconds] * 3
+            render,
+            range(len(SOURCES)),
+            [out_dir] * 3,
+            [seconds] * 3,
+            [ffmpeg] * 3,
         ):
             print("Rendered", path, flush=True)
 

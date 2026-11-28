@@ -1,0 +1,7 @@
+# Advisories osv-scanner (and Qlty, which runs it) reports for Cargo.lock
+# that have no fix this crate can take yet. Revisit each by its date.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+ignoreUntil = 2027-05-28
+reason = "glib 0.18 comes from the GTK3 bindings tauri and wry build on Linux (gtk-rs 0.18); the fix is in glib 0.20, which needs an upstream move to gtk-rs 0.20+. zvid never calls VariantStrIter, the unsound iterator."

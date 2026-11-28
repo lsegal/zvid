@@ -1,0 +1,12 @@
+# Advisories osv-scanner (and Qlty, which runs it) reports for Cargo.lock
+# that have no fix this workspace can take yet. Revisit each by its date.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+ignoreUntil = 2027-05-28
+reason = "glib 0.18 comes from the GTK3 bindings wry builds on Linux (gtk-rs 0.18); the fix is in glib 0.20, which needs an upstream move to gtk-rs 0.20+. zvid never calls VariantStrIter, the unsound iterator."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0097"
+ignoreUntil = 2027-05-28
+reason = "rand 0.7 is only a build dependency: phf_codegen 0.8 under selectors 0.24, which wry's kuchikiki pulls in on Linux. It generates lookup tables at build time, never runs in the plugin and installs no custom logger; moving it needs a wry release on newer selectors."
