@@ -27,6 +27,9 @@ concurrency:
   group: ci-${{ github.ref }}${{ github.event.action == 'ready_for_review' && '-ready' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -63,19 +66,21 @@ jobs:
       # The spec reporter ends the log with a recap of the failing tests;
       # app/scripts/github-test-reporter.mjs annotates each one and lists
       # them in the job summary. Local `pnpm test` keeps its usual output.
-      # The lcov reporter writes the coverage Qlty receives below.
+      # The lcov reporter writes the coverage Qlty receives below. Node
+      # rejects --experimental-test-coverage in NODE_OPTIONS, so the
+      # test:*coverage scripts pass it on the command line.
       - name: Unit tests
         if: ${{ !cancelled() }}
         env:
-          NODE_OPTIONS: --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/app/lcov.info
+          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/app/lcov.info
           TEST_SUMMARY_TITLE: App unit tests
-        run: pnpm --dir app run test:unit
+        run: pnpm --dir app run test:unit:coverage
 
       # node:test writes lcov paths relative to app/. Pull requests from
       # forks get no OIDC token, so they skip the upload.
       - name: Upload app unit test coverage
         if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
-        uses: qltysh/qlty-action/coverage@v2
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
         with:
           oidc: true
           files: app/lcov.info
@@ -89,13 +94,13 @@ jobs:
       - name: Plugin UI unit tests
         if: ${{ !cancelled() }}
         env:
-          NODE_OPTIONS: --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/daw/ui/lcov.info
+          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/daw/ui/lcov.info
           TEST_SUMMARY_TITLE: Plugin UI unit tests
-        run: pnpm --dir daw/ui run test
+        run: pnpm --dir daw/ui run test:coverage
 
       - name: Upload plugin UI unit test coverage
         if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
-        uses: qltysh/qlty-action/coverage@v2
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
         with:
           oidc: true
           files: daw/ui/lcov.info
