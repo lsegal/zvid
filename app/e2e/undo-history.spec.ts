@@ -66,6 +66,15 @@ async function readHistoryMenu(page: Page) {
   return { first: first ?? "", undo, redo };
 }
 
+// Undoes the step labelled `undoLabel` (as the Edit menu shows it) and
+// waits until Redo offers it.
+async function undoOnce(page: Page, undoLabel: string) {
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(async () => (await readHistoryMenu(page)).redo.label)
+    .toBe(undoLabel.replace(/^Undo/, "Redo"));
+}
+
 // Every undo step's label, newest first, stopping before "Open session".
 // Redoes them all afterwards, so the history is left as it was.
 async function walkUndoLabels(page: Page) {
@@ -74,10 +83,7 @@ async function walkUndoLabels(page: Page) {
     const { undo } = await readHistoryMenu(page);
     if (!undo.enabled || undo.label === "Undo Open session") break;
     labels.push(undo.label);
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect
-      .poll(async () => (await readHistoryMenu(page)).redo.label)
-      .toBe(undo.label.replace(/^Undo/, "Redo"));
+    await undoOnce(page, undo.label);
   }
   for (let step = 0; step < labels.length; step += 1) {
     await page.keyboard.press("ControlOrMeta+Shift+z");
@@ -172,9 +178,7 @@ test("a saved history stays the same across reloads", async ({ page }) => {
     await expect(lane(page, "orbit").locator(".clip-card")).toHaveCount(
       clips - 1,
     );
-    expect(await walkUndoLabels(page), `after reload ${load}`).toEqual(
-      history,
-    );
+    expect(await walkUndoLabels(page), `after reload ${load}`).toEqual(history);
   }
 });
 
@@ -187,10 +191,7 @@ test("undo never rolls back analyzed media", async ({ page }) => {
   for (let step = 0; step < 120; step += 1) {
     const { undo } = await readHistoryMenu(page);
     if (!undo.enabled || undo.label === "Undo Open session") break;
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect
-      .poll(async () => (await readHistoryMenu(page)).undo.label)
-      .not.toBe(undo.label);
+    await undoOnce(page, undo.label);
     await expect(audioStatus(page)).toHaveText(ANALYZED_AUDIO);
   }
   expect((await readHistoryMenu(page)).undo.label).toBe("Undo Open session");
@@ -204,6 +205,7 @@ test("Undo while typing a tempo undoes the text, not the last edit", async ({
   await page.goto("/?sample=1");
   await expectMediaHydrated(page);
   const clips = await deleteClip(page);
+  const before = await readHistoryMenu(page);
 
   const readout = page.locator(".tempo-pill__readout");
   const tempo = (await readout.textContent()) ?? "";
@@ -224,7 +226,7 @@ test("Undo while typing a tempo undoes the text, not the last edit", async ({
 
   await page.keyboard.press("Escape");
   await expect(readout).toHaveText(tempo);
-  expect((await readHistoryMenu(page)).undo.label).toBe("Undo Delete clip");
+  expect((await readHistoryMenu(page)).undo).toEqual(before.undo);
 });
 
 test("Split with the playhead outside the clip adds no undo step", async ({
@@ -239,8 +241,9 @@ test("Split with the playhead outside the clip adds no undo step", async ({
   const clips = await lane(page, "orbit").locator(".clip-card").count();
   await clip.click();
   await page.keyboard.press("ControlOrMeta+e");
-  await expect(page.getByText(/^Move the playhead inside .* to split it\./))
-    .toBeVisible();
+  await expect(
+    page.getByText(/^Move the playhead inside .* to split it\./),
+  ).toBeVisible();
   await expect(lane(page, "orbit").locator(".clip-card")).toHaveCount(clips);
   const after = await readHistoryMenu(page);
   expect(after.undo).toEqual(before.undo);
