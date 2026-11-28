@@ -120,11 +120,22 @@ export function useProjectStore({
     [dispatchProject],
   );
 
-  // Zoom and media hydration change the project without editing it, so a
-  // read-only tab still applies them.
+  // Zoom changes the project without editing it, so a read-only tab still
+  // applies it.
   const commitViewChange = useCallback(
     (label: string, updater: (current: ProjectState) => ProjectState) => {
       dispatchProjectHistory({ type: "commit", label, updater });
+    },
+    [],
+  );
+
+  // Media analysis that finished in the background fills in what the project's
+  // media is, in every state of the history: no undo step, no lost redo, no
+  // undo back to unanalyzed media, and nothing unsaved. A read-only tab still
+  // applies it, since it reads the same files.
+  const hydrateProject = useCallback(
+    (updater: (current: ProjectState) => ProjectState) => {
+      dispatchProjectHistory({ type: "amend", updater });
     },
     [],
   );
@@ -178,6 +189,7 @@ export function useProjectStore({
     projectSnapshotRef,
     commitProjectChange,
     commitViewChange,
+    hydrateProject,
     amendProject,
     commitProjectPatch,
   };

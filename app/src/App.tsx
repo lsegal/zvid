@@ -126,7 +126,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
   const media = useAppMedia({
     projectMediaItems: project.mediaItems,
     projectSnapshotRef: store.projectSnapshotRef,
-    commitViewChange: store.commitViewChange,
+    hydrateProject: store.hydrateProject,
     setStatus,
   });
   const { mediaItems, mediaItemsById } = media;

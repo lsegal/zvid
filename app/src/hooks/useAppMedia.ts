@@ -9,7 +9,7 @@ type ProjectUpdater = (current: ProjectState) => ProjectState;
 export type AppMediaInputs = {
   projectMediaItems: MediaItem[];
   projectSnapshotRef: { current: ProjectState };
-  commitViewChange: (label: string, updater: ProjectUpdater) => void;
+  hydrateProject: (updater: ProjectUpdater) => void;
   setStatus: Dispatch<SetStateAction<string>>;
 };
 
@@ -19,7 +19,7 @@ export type AppMediaInputs = {
 export function useAppMedia({
   projectMediaItems,
   projectSnapshotRef,
-  commitViewChange,
+  hydrateProject,
   setStatus,
 }: AppMediaInputs) {
   const [mediaHydrationTick, setMediaHydrationTick] = useState(0);
@@ -27,7 +27,7 @@ export function useAppMedia({
   const library = useMediaLibrary({
     projectMediaItems,
     projectSnapshotRef,
-    commitViewChange,
+    hydrateProject,
     setStatus,
   });
   const peerMedia = usePeerMediaState({
