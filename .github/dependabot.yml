@@ -1,0 +1,14 @@
+# Keeps the commit-SHA pins on GitHub Actions current; each pin carries its
+# release tag in a trailing comment, which Dependabot updates with the SHA.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"

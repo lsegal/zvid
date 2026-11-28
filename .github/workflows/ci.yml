@@ -27,6 +27,9 @@ concurrency:
   group: ci-${{ github.ref }}${{ github.event.action == 'ready_for_review' && '-ready' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -36,7 +39,9 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup
         with:
@@ -75,7 +80,7 @@ jobs:
       # forks get no OIDC token, so they skip the upload.
       - name: Upload app unit test coverage
         if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
-        uses: qltysh/qlty-action/coverage@v2
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
         with:
           oidc: true
           files: app/lcov.info
@@ -95,7 +100,7 @@ jobs:
 
       - name: Upload plugin UI unit test coverage
         if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
-        uses: qltysh/qlty-action/coverage@v2
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
         with:
           oidc: true
           files: daw/ui/lcov.info
@@ -122,15 +127,16 @@ jobs:
       selected: ${{ steps.select.outputs.selected }}
       shards: ${{ steps.select.outputs.shards }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -206,9 +212,10 @@ jobs:
         if: env.SELECTED == '0'
         run: echo "No component test is affected by this change."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.SELECTED != '0'
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-playwright
@@ -218,7 +225,7 @@ jobs:
 
       # Dialogs that probe export support import the harness, whose dynamic
       # import of the wasm bridge must resolve when Vite serves the tests.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: env.SELECTED != '0'
         with:
           name: export-bridge-pkg
@@ -239,7 +246,7 @@ jobs:
 
       - name: Upload test output
         if: failure() && env.SELECTED != '0'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: component-test-results-${{ matrix.shard }}
           # Vitest browser mode saves a screenshot of each failing test here.
@@ -264,15 +271,16 @@ jobs:
       chromium: ${{ steps.select.outputs.chromium }}
       webkit: ${{ steps.select.outputs.webkit }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -338,7 +346,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup
 
@@ -346,7 +356,7 @@ jobs:
         working-directory: app
         run: wasm-pack build export-bridge --target web --out-dir pkg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: export-bridge-pkg
           path: app/export-bridge/pkg
@@ -369,9 +379,10 @@ jobs:
         if: env.SELECTED == '0'
         run: echo "No Playwright spec is affected by this change."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.SELECTED != '0'
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-playwright
@@ -379,7 +390,7 @@ jobs:
         with:
           dir: app
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: env.SELECTED != '0'
         with:
           name: export-bridge-pkg
@@ -392,7 +403,7 @@ jobs:
 
       - name: Upload test output
         if: failure() && env.SELECTED != '0'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: app-test-results
           path: |
@@ -419,9 +430,10 @@ jobs:
         if: env.SELECTED == '0'
         run: echo "No WebKit spec is affected by this change."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.SELECTED != '0'
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-playwright
@@ -430,7 +442,7 @@ jobs:
           dir: app
           browser: webkit
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: env.SELECTED != '0'
         with:
           name: export-bridge-pkg
@@ -445,7 +457,7 @@ jobs:
 
       - name: Upload test output
         if: failure() && env.SELECTED != '0'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: app-webkit-test-results
           path: |
@@ -462,7 +474,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-playwright
         with:
@@ -473,7 +487,7 @@ jobs:
 
       - name: Upload test output
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: daw-ui-test-results
           path: daw/ui/test-results
@@ -498,9 +512,11 @@ jobs:
     outputs:
       daw: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outcome != 'success' || (github.event_name == 'push' && github.event.before == '0000000000000000000000000000000000000000') || steps.filter.outputs.daw == 'true' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: filter
         continue-on-error: true
         with:
@@ -526,7 +542,9 @@ jobs:
         shell: bash
         working-directory: daw
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       # Fails when C/C++/Objective-C++ sources appear under /daw. Runs before
       # anything is built so the Rust-only rule holds even if compilation
@@ -541,11 +559,11 @@ jobs:
 
       # zvid-daw-ui embeds daw/ui/dist, so build the frontend first; without
       # it the plugin embeds a placeholder page.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -561,7 +579,7 @@ jobs:
       - name: Install toolchain
         run: rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: daw -> target
 
@@ -582,7 +600,7 @@ jobs:
         run: cargo run --locked -p zvid-capture --example capture -- list
 
       # Live 12 runs Remote Scripts on Python 3.11.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
 
@@ -595,7 +613,7 @@ jobs:
 
       # The pinned Plugalyzer release the host tests run in; the key changes
       # whenever xtask/src/host.rs, which pins it, does.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: daw/target/test-host
           key: test-host-${{ runner.os }}-${{ hashFiles('daw/xtask/src/host.rs') }}
@@ -608,7 +626,7 @@ jobs:
 
       - name: Upload host test output
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: host-test-${{ matrix.os }}
           path: daw/target/host-test
@@ -641,7 +659,7 @@ jobs:
       #   it (pluginval's --vst3validator) only if a host hits a VST3
       #   conformance bug pluginval misses.
       # The key changes whenever xtask/src/main.rs, which pins it, does.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: daw/target/tools
           key: pluginval-${{ runner.os }}-${{ hashFiles('daw/xtask/src/main.rs') }}
