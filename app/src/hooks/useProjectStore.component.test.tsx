@@ -75,8 +75,8 @@ describe("background media hydration", () => {
     await act(() => {
       result.current.dispatchProject({ type: "undo" });
     });
-    expect(
-      result.current.projectHistory.present.mediaItems[0],
-    ).toMatchObject({ sampleRate: 44100 });
+    expect(result.current.projectHistory.present.mediaItems[0]).toMatchObject({
+      sampleRate: 44100,
+    });
   });
 });
