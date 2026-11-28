@@ -63,13 +63,15 @@ jobs:
       # The spec reporter ends the log with a recap of the failing tests;
       # app/scripts/github-test-reporter.mjs annotates each one and lists
       # them in the job summary. Local `pnpm test` keeps its usual output.
-      # The lcov reporter writes the coverage Qlty receives below.
+      # The lcov reporter writes the coverage Qlty receives below. Node
+      # rejects --experimental-test-coverage in NODE_OPTIONS, so the
+      # test:*coverage scripts pass it on the command line.
       - name: Unit tests
         if: ${{ !cancelled() }}
         env:
-          NODE_OPTIONS: --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/app/lcov.info
+          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/app/lcov.info
           TEST_SUMMARY_TITLE: App unit tests
-        run: pnpm --dir app run test:unit
+        run: pnpm --dir app run test:unit:coverage
 
       # node:test writes lcov paths relative to app/. Pull requests from
       # forks get no OIDC token, so they skip the upload.
@@ -89,9 +91,9 @@ jobs:
       - name: Plugin UI unit tests
         if: ${{ !cancelled() }}
         env:
-          NODE_OPTIONS: --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/daw/ui/lcov.info
+          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/daw/ui/lcov.info
           TEST_SUMMARY_TITLE: Plugin UI unit tests
-        run: pnpm --dir daw/ui run test
+        run: pnpm --dir daw/ui run test:coverage
 
       - name: Upload plugin UI unit test coverage
         if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
