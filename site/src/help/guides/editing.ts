@@ -387,6 +387,10 @@ export const editing: Guide = {
           type: "p",
           text: "Every edit is one undo step, named after what it did: **Undo Move clip**, **Undo Split clip**, **Undo Create window**, **Undo Adjust BPM** and so on, as the Edit menu shows. A whole drag counts as one step. History is saved with your session, up to 100 steps, so it survives a reload.",
         },
+        {
+          type: "p",
+          text: "A few changes that aren't edits are steps too. Zooming (**Undo Zoom in**, **Undo Zoom out**) and setting or clearing the loop are in history, though they don't mark the session unsaved. Opening a session or sample is an **Open session** step: undoing it goes back to the session you had before, which may be an empty **Untitled session**, and Redo brings the opened one back.",
+        },
       ],
     },
     {
