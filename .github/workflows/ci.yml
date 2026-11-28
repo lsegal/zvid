@@ -31,6 +31,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # id-token lets the Qlty coverage uploads authenticate with OIDC.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -59,12 +63,24 @@ jobs:
       # The spec reporter ends the log with a recap of the failing tests;
       # app/scripts/github-test-reporter.mjs annotates each one and lists
       # them in the job summary. Local `pnpm test` keeps its usual output.
+      # The lcov reporter writes the coverage Qlty receives below.
       - name: Unit tests
         if: ${{ !cancelled() }}
         env:
-          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout
+          NODE_OPTIONS: --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/app/lcov.info
           TEST_SUMMARY_TITLE: App unit tests
         run: pnpm --dir app run test:unit
+
+      # node:test writes lcov paths relative to app/. Pull requests from
+      # forks get no OIDC token, so they skip the upload.
+      - name: Upload app unit test coverage
+        if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
+        uses: qltysh/qlty-action/coverage@v2
+        with:
+          oidc: true
+          files: app/lcov.info
+          add-prefix: app
+          total-parts-count: 2
 
       - name: Build
         if: ${{ !cancelled() }}
@@ -73,9 +89,18 @@ jobs:
       - name: Plugin UI unit tests
         if: ${{ !cancelled() }}
         env:
-          NODE_OPTIONS: --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout
+          NODE_OPTIONS: --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${{ github.workspace }}/app/scripts/github-test-reporter.mjs --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=${{ github.workspace }}/daw/ui/lcov.info
           TEST_SUMMARY_TITLE: Plugin UI unit tests
         run: pnpm --dir daw/ui run test
+
+      - name: Upload plugin UI unit test coverage
+        if: ${{ !cancelled() && !github.event.pull_request.head.repo.fork }}
+        uses: qltysh/qlty-action/coverage@v2
+        with:
+          oidc: true
+          files: daw/ui/lcov.info
+          add-prefix: daw/ui
+          total-parts-count: 2
 
       - name: Plugin UI build
         if: ${{ !cancelled() }}
