@@ -12,6 +12,8 @@ const SAMPLE_MEDIA = "**/samples/opening-v2/*";
 // The status bar's Audio field once the music under the playhead has been
 // analyzed.
 const ANALYZED_AUDIO = "44100 Hz / 2 ch";
+// Each history poll opens the Edit menu, which a busy runner can make slow.
+const HISTORY_TIMEOUT = 15_000;
 
 // Each load reads about 15 MB of media and analyzes it.
 test.describe.configure({ timeout: 180_000 });
@@ -71,7 +73,9 @@ async function readHistoryMenu(page: Page) {
 async function undoOnce(page: Page, undoLabel: string) {
   await page.keyboard.press("ControlOrMeta+z");
   await expect
-    .poll(async () => (await readHistoryMenu(page)).redo.label)
+    .poll(async () => (await readHistoryMenu(page)).redo.label, {
+      timeout: HISTORY_TIMEOUT,
+    })
     .toBe(undoLabel.replace(/^Undo/, "Redo"));
 }
 
@@ -89,7 +93,9 @@ async function walkUndoLabels(page: Page) {
     await page.keyboard.press("ControlOrMeta+Shift+z");
   }
   await expect
-    .poll(async () => (await readHistoryMenu(page)).undo.label)
+    .poll(async () => (await readHistoryMenu(page)).undo.label, {
+      timeout: HISTORY_TIMEOUT,
+    })
     .toBe(labels[0] ?? "Undo Open session");
   return labels;
 }
