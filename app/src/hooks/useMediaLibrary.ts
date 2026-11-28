@@ -46,7 +46,7 @@ type ProjectUpdater = (current: ProjectState) => ProjectState;
 export type MediaLibraryInputs = {
   projectMediaItems: MediaItem[];
   projectSnapshotRef: { current: ProjectState };
-  commitViewChange: (label: string, updater: ProjectUpdater) => void;
+  hydrateProject: (updater: ProjectUpdater) => void;
   setStatus: (status: string) => void;
 };
 
@@ -56,7 +56,7 @@ export type MediaLibraryInputs = {
 export function useMediaLibrary({
   projectMediaItems,
   projectSnapshotRef,
-  commitViewChange,
+  hydrateProject,
   setStatus,
 }: MediaLibraryInputs) {
   const [localMediaOverrides, setLocalMediaOverrides] = useState<
@@ -200,7 +200,7 @@ export function useMediaLibrary({
           previewUrl,
         };
         seedLocalMediaItems([analyzed]);
-        commitViewChange("Hydrate media", (current) =>
+        hydrateProject((current) =>
           hydrateProjectMedia(current, [toShareableMediaItem(analyzed)]),
         );
       } catch (error) {
@@ -210,7 +210,7 @@ export function useMediaLibrary({
         });
       }
     },
-    [commitViewChange, seedLocalMediaItems],
+    [hydrateProject, seedLocalMediaItems],
   );
 
   const adoptMediaBlob = useCallback(

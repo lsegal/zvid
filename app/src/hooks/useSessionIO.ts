@@ -63,10 +63,7 @@ export type SessionIOInputs = {
     label: string,
     updater: (current: ProjectState) => ProjectState,
   ) => void;
-  commitViewChange: (
-    label: string,
-    updater: (current: ProjectState) => ProjectState,
-  ) => void;
+  hydrateProject: (updater: (current: ProjectState) => ProjectState) => void;
   sessionName: string | null;
   mediaItems: MediaItem[];
   projectMediaItems: MediaItem[];
@@ -96,7 +93,7 @@ export type SessionIOInputs = {
 export function useSessionIO({
   projectHistory,
   commitProjectChange,
-  commitViewChange,
+  hydrateProject,
   sessionName,
   mediaItems,
   projectMediaItems,
@@ -307,7 +304,7 @@ export function useSessionIO({
           });
           seedLocalMediaItems(analyzedMedia);
           void cacheLocalMediaItems(analyzedMedia);
-          commitViewChange("Hydrate session media", (current) =>
+          hydrateProject((current) =>
             hydrateProjectMedia(
               current,
               analyzedMedia.map((item) => toShareableMediaItem(item)),

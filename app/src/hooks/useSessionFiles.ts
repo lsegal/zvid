@@ -14,7 +14,7 @@ export type SessionFilesInputs = {
     ProjectStore,
     | "projectHistory"
     | "commitProjectChange"
-    | "commitViewChange"
+    | "hydrateProject"
     | "playheadQRef"
     | "setPlayheadQ"
     | "refuseReadOnlyEdit"
@@ -65,7 +65,7 @@ export function useSessionFiles({
   const sessionIO = useSessionIO({
     projectHistory,
     commitProjectChange: store.commitProjectChange,
-    commitViewChange: store.commitViewChange,
+    hydrateProject: store.hydrateProject,
     sessionName: projectHistory.present.sessionName,
     mediaItems: media.mediaItems,
     projectMediaItems: projectHistory.present.mediaItems,
