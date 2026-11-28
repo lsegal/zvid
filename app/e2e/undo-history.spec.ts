@@ -94,6 +94,55 @@ async function walkUndoLabels(page: Page) {
   return labels;
 }
 
+// The autosaved session payload, or null when nothing is saved.
+function readSavedPayload(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<string | null>((resolve, reject) => {
+        const request = indexedDB.open("zvid-workspace");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains("sessions")) {
+            database.close();
+            resolve(null);
+            return;
+          }
+          const get = database
+            .transaction("sessions", "readonly")
+            .objectStore("sessions")
+            .get("current");
+          get.onerror = () => reject(get.error);
+          get.onsuccess = () => {
+            database.close();
+            resolve(
+              (get.result as { payload?: string } | undefined)?.payload ?? null,
+            );
+          };
+        };
+      }),
+  );
+}
+
+// Waits until the autosave has stopped changing and returns it. A reload
+// only flushes the session asynchronously, so one made while an autosave
+// is pending could restore an older state.
+async function settledPayload(page: Page) {
+  let last: string | null = null;
+  await expect
+    .poll(
+      async () => {
+        const payload = await readSavedPayload(page);
+        const settled = payload !== null && payload === last;
+        last = payload;
+        return settled;
+      },
+      { timeout: 30_000, intervals: [2_000] },
+    )
+    .toBe(true);
+  return last as unknown as string;
+}
+
 async function deleteClip(page: Page) {
   const clip = lane(page, "orbit").locator(".clip-card").first();
   const clips = await lane(page, "orbit").locator(".clip-card").count();
@@ -168,11 +217,14 @@ test("a saved history stays the same across reloads", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+s");
   await expect(page.getByText(/^Saved .* to Sessions\./)).toBeVisible();
 
+  await settledPayload(page);
   const history = await walkUndoLabels(page);
   expect(history[0]).toBe("Undo Delete clip");
   expect(history).not.toContain("Undo Hydrate media");
 
   for (let load = 1; load <= 3; load += 1) {
+    // Walking the history redid every step; let that autosave land.
+    await settledPayload(page);
     await page.reload();
     await expectMediaHydrated(page);
     await expect(lane(page, "orbit").locator(".clip-card")).toHaveCount(
