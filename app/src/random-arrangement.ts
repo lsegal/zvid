@@ -216,3 +216,8 @@ export function buildRandomArrangement<S extends CoverageSpan>(
 
   return windows;
 }
+
+/** Status line shown after the wand rebuilds the arrangement. */
+export function randomizedArrangementStatus(windowCount: number): string {
+  return `Rebuilt the arrangement with ${windowCount} randomized ${windowCount === 1 ? "window" : "windows"} inside the source clips.`;
+}
