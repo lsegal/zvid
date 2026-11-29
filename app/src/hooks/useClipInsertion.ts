@@ -41,7 +41,10 @@ import { ensureLayerLayouts, pruneClipEffects } from "../fx-stack";
 import { createLaneId } from "../lanes";
 import type { MediaItem } from "../media";
 import type { ProjectHistoryAction } from "../project-history";
-import { buildRandomArrangement } from "../random-arrangement.ts";
+import {
+  buildRandomArrangement,
+  randomizedArrangementStatus,
+} from "../random-arrangement.ts";
 import { placeClips } from "../range-edit.ts";
 import { dropClipOnFreeLane } from "../source-clip-drop.ts";
 import { addTextClip } from "../text-clip.ts";
@@ -370,8 +373,9 @@ export function useClipInsertion({
     );
   }
 
-  // Sound with no picture, so not stills or offline media.
-  function isAudioOnlySpan(span: SourceSpan) {
+  // Sound with no picture. Stills and offline media (which has no media
+  // item) count as picture, both for the wand's end and its layers.
+  function isAudioOnly(span: SourceSpan) {
     const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
     return Boolean(media?.hasAudio && !media.hasVideo);
   }
@@ -385,7 +389,7 @@ export function useClipInsertion({
     return withoutHiddenFootage(
       getWandSourceSpans(sourceSpans),
       hiddenTrackIds,
-      isAudioOnlySpan,
+      isAudioOnly,
     );
   }
 
@@ -396,8 +400,7 @@ export function useClipInsertion({
       bpm,
       barLength,
       sourceSpans: getRandomizableSpans(),
-      isVideoSpan: (span) =>
-        Boolean(span.mediaId && mediaItemsById.get(span.mediaId)?.hasVideo),
+      hasPicture: (span) => !isAudioOnly(span),
     });
   }
 
@@ -418,7 +421,7 @@ export function useClipInsertion({
     const windows = buildRandomArrangement({
       laneIds: wandLanes.videoLanes.map((lane) => lane.id),
       audioLaneId: wandLanes.audioLane.id,
-      isAudioOnly: isAudioOnlySpan,
+      isAudioOnly: isAudioOnly,
       sourceTrackIds: sourceTracks.map((sourceTrack) => sourceTrack.id),
       spans: getRandomizableSpans(),
       spanEndQ: (span) => getClipEndQ(span, bpm),
@@ -461,8 +464,8 @@ export function useClipInsertion({
     const randomizableSpans = getRandomizableSpans();
     if (
       !randomizableSpans.length ||
-      (getWandSourceSpans(sourceSpans).some((span) => !isAudioOnlySpan(span)) &&
-        randomizableSpans.every(isAudioOnlySpan))
+      (getWandSourceSpans(sourceSpans).some((span) => !isAudioOnly(span)) &&
+        randomizableSpans.every(isAudioOnly))
     ) {
       setStatus(
         "Every source track with footage is hidden. Show one before randomizing the arrangement.",
@@ -498,9 +501,7 @@ export function useClipInsertion({
     setSelectedClipId(randomizedClips[0]?.id);
     setPlayheadQ(0);
     playbackOriginRef.current = 0;
-    setStatus(
-      `Rebuilt the arrangement with ${randomizedClips.length} randomized windows inside the source clips.`,
-    );
+    setStatus(randomizedArrangementStatus(randomizedClips.length));
   }
 
   return {

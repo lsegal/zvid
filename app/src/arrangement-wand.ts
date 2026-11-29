@@ -47,16 +47,16 @@ export function withoutHiddenFootage<Span extends { sourceTrackId: string }>(
 
 // Where the wand stops: the session length (Live's loop end or the last clip
 // end from an import) when the session has one, otherwise the end of the
-// last video source span. Audio-only spans, such as frozen tracks or an old
-// session's main audio, can run far past the song, so they do not count.
-// MIDI clips never count.
+// last source span with picture: video, stills and offline media alike.
+// Audio-only spans, such as frozen tracks or an old session's main audio, can
+// run far past the song, so they do not count. MIDI clips never count.
 export function getWandEndQ<Span extends WandSourceSpan>(options: {
   projectDurationFrames?: number;
   fps: number;
   bpm: number;
   barLength: number;
   sourceSpans: readonly Span[];
-  isVideoSpan: (span: Span) => boolean;
+  hasPicture: (span: Span) => boolean;
 }) {
   const { projectDurationFrames, fps, bpm, barLength } = options;
   if (projectDurationFrames && projectDurationFrames > 0 && fps > 0) {
@@ -64,8 +64,8 @@ export function getWandEndQ<Span extends WandSourceSpan>(options: {
   }
 
   const sourceSpans = getWandSourceSpans(options.sourceSpans);
-  const videoSpans = sourceSpans.filter(options.isVideoSpan);
-  const spans = videoSpans.length ? videoSpans : sourceSpans;
+  const pictureSpans = sourceSpans.filter(options.hasPicture);
+  const spans = pictureSpans.length ? pictureSpans : sourceSpans;
   const spanEndQ = spans.reduce(
     (maximum, span) =>
       Math.max(
