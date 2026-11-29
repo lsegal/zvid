@@ -400,6 +400,30 @@ test.describe("on the opening sample", () => {
         .count(),
     ).toBeGreaterThan(1);
   });
+
+  test("hidden source tracks get no windows", async ({ page }) => {
+    for (const name of ["Ribbon source", "Corridor source"]) {
+      const hide = page.getByRole("button", { name: `Hide ${name}` });
+      await hide.click();
+      await expect(hide).toHaveAttribute("aria-pressed", "true");
+    }
+
+    // Several takes, so the test isn't passing by luck: before #1674 the
+    // hidden tracks got about two thirds of every take's windows.
+    for (let take = 0; take < 3; take += 1) {
+      await randomizeSample(page);
+
+      const titles = (clips: string) =>
+        page
+          .locator(`[data-timeline-lane-id] ${clips} .clip-card__text strong`)
+          .allInnerTexts();
+      const all = await titles(".clip-card");
+      expect(all.filter((title) => /Ribbon|Corridor/.test(title))).toEqual([]);
+      const video = await titles(".clip-card:not(.clip-card--audio)");
+      expect(video.length).toBeGreaterThan(0);
+      expect(new Set(video)).toEqual(new Set(["Orbit source"]));
+    }
+  });
 });
 
 // A one-pixel red PNG.
