@@ -192,9 +192,11 @@ function withHiddenTracks(project: ProjectState, ids: string[]): ProjectState {
 test("the wand builds no windows onto hidden source tracks", {
   timeout: EDITOR_TEST_TIMEOUT,
 }, async () => {
+  // A minute of footage on each gives the wand dozens of windows to place,
+  // so a hidden track would all but surely get some of them.
   const project = withMedia([
-    testPatternVideo("media-shown"),
-    testPatternVideo("media-hidden"),
+    { ...testPatternVideo("media-shown"), durationSeconds: 60 },
+    { ...testPatternVideo("media-hidden"), durationSeconds: 60 },
   ]);
   const [shownTrack, hiddenTrack] = project.sourceTracks.slice(-2);
   const editor = await openWithState(
@@ -207,7 +209,7 @@ test("the wand builds no windows onto hidden source tracks", {
     .poll(() => editor.project().lanes.map((lane) => lane.name))
     .toEqual(["Layer 1", "Layer 2", "Layer 3", "Audio"]);
   const clips = editor.project().clips;
-  expect(clips.length).toBeGreaterThan(0);
+  expect(clips.length).toBeGreaterThan(20);
   expect(clips.filter((clip) => clip.sourceTrackId === hiddenTrack.id)).toEqual(
     [],
   );
