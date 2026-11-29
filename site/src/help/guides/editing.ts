@@ -304,7 +304,7 @@ export const editing: Guide = {
         {
           type: "video",
           id: "randomize",
-          caption: "Two clicks of the wand, then play.",
+          caption: "Two clicks of the wand, then play from the start.",
         },
         {
           type: "p",
@@ -313,11 +313,13 @@ export const editing: Guide = {
         {
           type: "list",
           items: [
-            "It replaces every layer, with its clips and effects, with **Layer 1**, **Layer 2**, **Layer 3** and an **Audio** layer.",
-            "Windows start on a quarter-bar grid, last from a quarter bar to two bars, and always sit inside real source footage.",
-            "Layer 1 covers everywhere some video source has footage. Layer 2 starts a window at each step half the time, and Layer 3 a quarter of the time.",
-            "The Audio layer is built from your audio-only sources. If one audio clip spans the whole length, it's used uncut.",
-            "It stops at the session length if you've set one, otherwise at the end of the last video source.",
+            "It replaces every layer, with its clips and effects, with **Layer 1**, **Layer 2**, **Layer 3** and an **Audio** layer. Each new window with sound gets a default **Gain** effect.",
+            "It stops playback, returns the playhead to the start and selects the first new Layer 1 window.",
+            "Windows start on a quarter-bar grid (one beat in 4/4; between beats in meters such as 3/4 or 7/8), last from a quarter bar to two bars, and always sit inside real source footage.",
+            "Layer 1 covers everywhere some video or still image source has picture. Layer 2 starts a window at each step half the time, and Layer 3 a quarter of the time.",
+            "The Audio layer is built from your audio-only sources. If one audio clip spans the whole length, it's used uncut. With only audio sources, Layers 1–3 stay empty and only the Audio layer gets windows.",
+            "MIDI clips are skipped. In a blank or MIDI-only session the wand shows `Open a session or import source media before randomizing the arrangement.` and changes nothing.",
+            "It stops at the session length if you've set one, otherwise at the end of the last video or still image source (in an audio-only session, the last source of any kind). Audio-only sources don't extend it otherwise, and the arrangement is always at least one bar long.",
             "The whole rebuild is one undo step, so [[⌘/Ctrl]] + [[Z]] brings back what you had. Click again for another take.",
           ],
         },
