@@ -32,6 +32,7 @@ import {
   createWandLanes,
   getWandEndQ,
   getWandSourceSpans,
+  withoutHiddenFootage,
 } from "../arrangement-wand.ts";
 import { addDefaultGain } from "../default-gain.ts";
 import { addFillClip, getDefaultFillColor } from "../fill-clip.ts";
@@ -47,6 +48,7 @@ import {
 import { placeClips } from "../range-edit.ts";
 import { dropClipOnFreeLane } from "../source-clip-drop.ts";
 import { addTextClip } from "../text-clip.ts";
+import { isTrackHidden } from "../track-visibility.ts";
 
 export type ClipInsertionInputs = {
   barLength: number;
@@ -378,13 +380,26 @@ export function useClipInsertion({
     return Boolean(media?.hasAudio && !media.hasVideo);
   }
 
+  // The spans the wand arranges: no MIDI clips, and nothing from a hidden
+  // source track except its sound.
+  function getRandomizableSpans() {
+    const hiddenTrackIds = new Set(
+      sourceTracks.filter(isTrackHidden).map((sourceTrack) => sourceTrack.id),
+    );
+    return withoutHiddenFootage(
+      getWandSourceSpans(sourceSpans),
+      hiddenTrackIds,
+      isAudioOnly,
+    );
+  }
+
   function getRandomizationTimelineEndQ() {
     return getWandEndQ({
       projectDurationFrames,
       fps,
       bpm,
       barLength,
-      sourceSpans,
+      sourceSpans: getRandomizableSpans(),
       hasPicture: (span) => !isAudioOnly(span),
     });
   }
@@ -406,9 +421,9 @@ export function useClipInsertion({
     const windows = buildRandomArrangement({
       laneIds: wandLanes.videoLanes.map((lane) => lane.id),
       audioLaneId: wandLanes.audioLane.id,
-      isAudioOnly,
+      isAudioOnly: isAudioOnly,
       sourceTrackIds: sourceTracks.map((sourceTrack) => sourceTrack.id),
-      spans: getWandSourceSpans(sourceSpans),
+      spans: getRandomizableSpans(),
       spanEndQ: (span) => getClipEndQ(span, bpm),
       timelineEndQ: getRandomizationTimelineEndQ(),
       stepQ,
@@ -441,6 +456,19 @@ export function useClipInsertion({
     if (!sourceTracks.length || !getWandSourceSpans(sourceSpans).length) {
       setStatus(
         "Open a session or import source media before randomizing the arrangement.",
+      );
+      return;
+    }
+    // Every source track with footage is hidden, so there is no picture to
+    // arrange; keep the current arrangement.
+    const randomizableSpans = getRandomizableSpans();
+    if (
+      !randomizableSpans.length ||
+      (getWandSourceSpans(sourceSpans).some((span) => !isAudioOnly(span)) &&
+        randomizableSpans.every(isAudioOnly))
+    ) {
+      setStatus(
+        "Every source track with footage is hidden. Show one before randomizing the arrangement.",
       );
       return;
     }

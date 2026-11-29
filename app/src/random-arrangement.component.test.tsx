@@ -16,8 +16,9 @@ import {
 // The arrangement wand builds its video layers from video sources only and
 // puts audio-only sources on a separate Audio layer after them. A song that
 // runs the whole arrangement becomes one uncut clip there. MIDI clips are
-// left out (#1490). Stills count as picture, so a still that runs past the
-// last video carries the arrangement on to its own end (#1671).
+// left out (#1490), and so are hidden source tracks, which draw nothing
+// (#1674). Stills count as picture, so a still that runs past the last video
+// carries the arrangement on to its own end (#1671).
 
 // A 440 Hz tone as a 16-bit mono WAV.
 function toneWav(seconds: number) {
@@ -176,6 +177,70 @@ test("the wand has nothing to randomize in a MIDI-only session", {
     );
   expect(editor.project().lanes).toEqual(initial.lanes);
   expect(editor.project().clips).toEqual(initial.clips);
+});
+
+// `project` with the source tracks named in `ids` hidden.
+function withHiddenTracks(project: ProjectState, ids: string[]): ProjectState {
+  return {
+    ...project,
+    sourceTracks: project.sourceTracks.map((sourceTrack) =>
+      ids.includes(sourceTrack.id)
+        ? { ...sourceTrack, hidden: true }
+        : sourceTrack,
+    ),
+  };
+}
+
+test("the wand builds no windows onto hidden source tracks", {
+  timeout: EDITOR_TEST_TIMEOUT,
+}, async () => {
+  // A minute of footage on each gives the wand dozens of windows to place,
+  // so a hidden track would all but surely get some of them.
+  const project = withMedia([
+    { ...testPatternVideo("media-shown"), durationSeconds: 60 },
+    { ...testPatternVideo("media-hidden"), durationSeconds: 60 },
+  ]);
+  const [shownTrack, hiddenTrack] = project.sourceTracks.slice(-2);
+  const editor = await openWithState(
+    withHiddenTracks(project, [hiddenTrack.id]),
+  );
+
+  await page.getByRole("button", { name: "Randomize arrangement" }).click();
+
+  await expect
+    .poll(() => editor.project().lanes.map((lane) => lane.name))
+    .toEqual(["Layer 1", "Layer 2", "Layer 3", "Audio"]);
+  const clips = editor.project().clips;
+  expect(clips.length).toBeGreaterThan(20);
+  expect(clips.filter((clip) => clip.sourceTrackId === hiddenTrack.id)).toEqual(
+    [],
+  );
+  expect(clips.every((clip) => clip.sourceTrackId === shownTrack.id)).toBe(
+    true,
+  );
+});
+
+test("the wand keeps the arrangement when every footage track is hidden", {
+  timeout: EDITOR_TEST_TIMEOUT,
+}, async () => {
+  const project = withMedia([testPatternVideo()]);
+  const editor = await openWithState(
+    withHiddenTracks(
+      project,
+      project.sourceTracks.map((sourceTrack) => sourceTrack.id),
+    ),
+  );
+  const before = editor.project();
+
+  await page.getByRole("button", { name: "Randomize arrangement" }).click();
+
+  await expect
+    .poll(() => editor.status())
+    .toBe(
+      "Every source track with footage is hidden. Show one before randomizing the arrangement.",
+    );
+  expect(editor.project().lanes).toEqual(before.lanes);
+  expect(editor.project().clips).toEqual(before.clips);
 });
 
 // A one-pixel red PNG as the Media drawer adds a dropped image.

@@ -31,6 +31,20 @@ export function getWandSourceSpans<Span extends WandSourceSpan>(
   return sourceSpans.filter((span) => !span.notes);
 }
 
+// The spans the wand may still arrange once hidden source tracks are taken
+// into account. A hidden track's video draws nowhere, so its spans would only
+// make empty windows; Hide doesn't change sound, so a hidden track's
+// audio-only spans still feed the Audio layer.
+export function withoutHiddenFootage<Span extends { sourceTrackId: string }>(
+  spans: readonly Span[],
+  hiddenTrackIds: ReadonlySet<string>,
+  isAudioOnly: (span: Span) => boolean,
+) {
+  return spans.filter(
+    (span) => isAudioOnly(span) || !hiddenTrackIds.has(span.sourceTrackId),
+  );
+}
+
 // Where the wand stops: the session length (Live's loop end or the last clip
 // end from an import) when the session has one, otherwise the end of the
 // last source span with picture: video, stills and offline media alike.

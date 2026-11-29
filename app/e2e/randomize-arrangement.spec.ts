@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { writeProjectArchive } from "../src/project-archive.ts";
+import type { ProjectSession } from "../src/session.ts";
 
 // Kept in Playwright: the Randomize arrangement wand (#1672) rebuilds the
 // layers from decoded source media and drives the transport, undo history and
@@ -422,4 +424,119 @@ test.describe("on the opening sample", () => {
       expect(new Set(video)).toEqual(new Set(["Orbit source"]));
     }
   });
+});
+
+// A one-pixel red PNG.
+const RED_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+
+// A `.zvd` at 120 BPM and 30 fps in 4/4, so a bar is 60 frames: the test
+// pattern over bars 1–2, ending at bar 3, then a still over bars 3–8, ending
+// at bar 9, each on its own source track and bundled under `media/`.
+async function videoThenStillArchive() {
+  const project: ProjectSession = {
+    mainTracks: [{ id: "1", name: "Layer 1", colorIndex: -1 }],
+    tracks: [
+      { id: "video", name: "Video", colorIndex: 0 },
+      { id: "still", name: "Still", colorIndex: 1 },
+    ],
+    clips: [
+      {
+        id: "clip-video",
+        trackId: "video",
+        name: "test-pattern-audio-20s.mp4",
+        frameStart: 0,
+        frameCount: 2 * 60,
+        filePath: "media/test-pattern-audio-20s.mp4",
+      },
+      {
+        id: "clip-still",
+        trackId: "still",
+        name: "red.png",
+        frameStart: 2 * 60,
+        frameCount: 6 * 60,
+        filePath: "media/red.png",
+      },
+    ],
+    timeline: { bpm: 120, fps: 30, timeSignature: "4/4" },
+    orderDefaulted: true,
+    clipContentEffects: true,
+    audioGainDefaulted: true,
+    midiClipEffects: true,
+    midiTrackEffects: true,
+  };
+  const blob = await writeProjectArchive({
+    project,
+    media: [
+      {
+        path: "media/test-pattern-audio-20s.mp4",
+        blob: new Blob([new Uint8Array(await readFile(VIDEO))], {
+          type: "video/mp4",
+        }),
+      },
+      {
+        path: "media/red.png",
+        blob: new Blob([Buffer.from(RED_PNG, "base64")], {
+          type: "image/png",
+        }),
+      },
+    ],
+  });
+  return Buffer.from(await blob.arrayBuffer());
+}
+
+// Where each clip in a layer starts and ends, in px, left to right.
+function laneClipSpans(page: Page, laneId: string) {
+  return page
+    .locator(`[data-timeline-lane-id="${laneId}"] .clip-card`)
+    .evaluateAll((clips) =>
+      clips
+        .map((clip) => {
+          const { left, width } = (clip as HTMLElement).style;
+          const start = Number.parseFloat(left);
+          return { start, end: start + Number.parseFloat(width) };
+        })
+        .sort((a, b) => a.start - b.start),
+    );
+}
+
+test("the wand runs Layer 1 on to the end of a still past the last video", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("menuitem", { name: "File", exact: true }).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Open", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Session…", exact: true }).click();
+  await (await choosing).setFiles({
+    name: "Still.zvd",
+    mimeType: "application/gzip",
+    buffer: await videoThenStillArchive(),
+  });
+  await expect(page.locator(".source-span")).toHaveCount(2, {
+    timeout: 30_000,
+  });
+  await expect(page.locator(".clip-card.is-syncing")).toHaveCount(0);
+
+  await randomize(page);
+
+  await expect.poll(() => layers(page)).toEqual(wandLayers(2));
+  const quarter = await quarterPx(page, 4);
+  const videoEnd = 2 * 4 * quarter;
+  const stillEnd = 8 * 4 * quarter;
+  // The still ends at bar 9 and sets the sources' end.
+  expect(await sourceEnd(page)).toBeCloseTo(stillEnd, 0);
+  // Layer 1 runs from the start past the video to the still's end, gap-free.
+  const layer1 = await laneClipSpans(page, "2");
+  expect(layer1.length).toBeGreaterThan(0);
+  expect(layer1[0].start).toBeCloseTo(0, 0);
+  for (const [index, clip] of layer1.slice(1).entries()) {
+    expect(clip.start).toBeCloseTo(layer1[index].end, 0);
+  }
+  expect(layer1.at(-1)?.end).toBeCloseTo(stillEnd, 0);
+  expect(layer1.some((clip) => clip.end > videoEnd + 0.5)).toBe(true);
+  // No window runs past the still.
+  for (const clipEnd of await layerClipEnds(page)) {
+    expect(clipEnd).toBeLessThanOrEqual(stillEnd + 0.5);
+  }
 });
