@@ -100,11 +100,16 @@ async function openWithMedia(page: Page) {
 // Clicks the wand and returns how many windows it reports.
 async function randomize(page: Page) {
   await wand(page).click();
-  await expect(statusMessage(page)).toHaveText(REBUILT);
-  const count = Number(
-    (await statusMessage(page).innerText()).match(REBUILT)?.[1],
-  );
-  expect(count).toBeGreaterThan(0);
+  // Another status can replace the wand's soon after, so the count comes
+  // from the same read that matched it.
+  let count = 0;
+  await expect
+    .poll(async () => {
+      const match = (await statusMessage(page).innerText()).match(REBUILT);
+      count = Number(match?.[1] ?? 0);
+      return count;
+    })
+    .toBeGreaterThan(0);
   return count;
 }
 
@@ -171,10 +176,12 @@ test("the wand rebuilds the layers from dropped media", async ({ page }) => {
   const count = await randomize(page);
 
   await expect.poll(() => layers(page)).toEqual(wandLayers(2));
-  await expect.poll(() => clipCounts(page)).toEqual({
-    clips: count,
-    tracks: 4,
-  });
+  await expect
+    .poll(() => clipCounts(page))
+    .toEqual({
+      clips: count,
+      tracks: 4,
+    });
 });
 
 test("each wand take gets fresh layer ids", async ({ page }) => {
@@ -206,10 +213,12 @@ test("undo and redo step through wand takes one at a time", async ({
   for (const take of [takes[1], takes[0]]) {
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(() => layers(page)).toEqual(take.layers);
-    await expect.poll(() => clipCounts(page)).toEqual({
-      clips: take.clips,
-      tracks: 4,
-    });
+    await expect
+      .poll(() => clipCounts(page))
+      .toEqual({
+        clips: take.clips,
+        tracks: 4,
+      });
   }
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => layers(page)).toEqual(["1:Layer 1"]);
@@ -218,7 +227,7 @@ test("undo and redo step through wand takes one at a time", async ({
   // A fourth undo takes back the drop itself.
   await page.keyboard.press("ControlOrMeta+z");
   await expect(statusMessage(page)).toHaveText(
-    "Undid: Drop media into source tracks",
+    "Undid: Drop media into source tracks.",
   );
   await expect(page.locator(".source-span")).toHaveCount(0);
 
@@ -229,10 +238,12 @@ test("undo and redo step through wand takes one at a time", async ({
   for (const take of takes) {
     await page.keyboard.press("ControlOrMeta+Shift+z");
     await expect.poll(() => layers(page)).toEqual(take.layers);
-    await expect.poll(() => clipCounts(page)).toEqual({
-      clips: take.clips,
-      tracks: 4,
-    });
+    await expect
+      .poll(() => clipCounts(page))
+      .toEqual({
+        clips: take.clips,
+        tracks: 4,
+      });
   }
 });
 
@@ -243,12 +254,16 @@ test("the wand stops playback and rewinds to the start", async ({ page }) => {
   await expect(position).toHaveText("1.1.1");
 
   await page.getByRole("button", { name: /^Play timeline/ }).click();
-  await expect(page.getByRole("button", { name: /^Pause playback/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Pause playback/ }),
+  ).toBeVisible();
   await expect(position).not.toHaveText("1.1.1", { timeout: 15_000 });
 
   await randomize(page);
 
-  await expect(page.getByRole("button", { name: /^Play timeline/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Play timeline/ }),
+  ).toBeVisible();
   await expect(position).toHaveText("1.1.1");
 });
 
@@ -304,14 +319,36 @@ async function setSessionLength(page: Page, length: string) {
   await expect(dialog).toBeHidden();
 }
 
+// Clicks the wand on the sample. The sample's load status can land after
+// the wand's and replace it, so this waits for the wand's four layers
+// instead.
+async function randomizeSample(page: Page) {
+  await wand(page).click();
+  await expect
+    .poll(() =>
+      layerHeaders(page).evaluateAll((headers) =>
+        headers.map(
+          (header) =>
+            header.querySelector(".track-label__select span")?.textContent,
+        ),
+      ),
+    )
+    .toEqual(LAYER_NAMES);
+}
+
 test.describe("on the opening sample", () => {
   // Each load reads about 15 MB of media and analyzes it.
   test.describe.configure({ timeout: 180_000 });
 
   test.beforeEach(async ({ page }) => {
     await page.goto("/?sample=1");
+    // Wait until every sample media file is linked and analyzed.
     await expect(page.getByText("Media linked")).toBeVisible({
       timeout: 60_000,
+    });
+    await expect(page.locator(".clip-card.is-syncing")).toHaveCount(0);
+    await expect(statusValue(page, "Audio")).toHaveText("44100 Hz / 2 ch", {
+      timeout: 30_000,
     });
   });
 
@@ -320,7 +357,7 @@ test.describe("on the opening sample", () => {
   }) => {
     await setSessionLength(page, "4.0.0");
 
-    await randomize(page);
+    await randomizeSample(page);
 
     // The sample is in 4/4; bar 5's marker is where bar 4 ends.
     const barEnd = 16 * (await quarterPx(page, 4));
@@ -336,7 +373,7 @@ test.describe("on the opening sample", () => {
   }) => {
     await setSessionLength(page, "20.0.0");
 
-    await randomize(page);
+    await randomizeSample(page);
 
     const end = await sourceEnd(page);
     const video = await page
