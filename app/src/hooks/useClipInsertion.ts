@@ -38,7 +38,7 @@ import { addFillClip, getDefaultFillColor } from "../fill-clip.ts";
 import { addFxClip } from "../fx-clip.ts";
 import { ensureLayerLayouts, pruneClipEffects } from "../fx-stack";
 import { createLaneId } from "../lanes";
-import type { MediaItem } from "../media";
+import { type MediaItem, showsPicture } from "../media";
 import type { ProjectHistoryAction } from "../project-history";
 import { buildRandomArrangement } from "../random-arrangement.ts";
 import { placeClips } from "../range-edit.ts";
@@ -375,8 +375,11 @@ export function useClipInsertion({
       bpm,
       barLength,
       sourceSpans,
-      isVideoSpan: (span) =>
-        Boolean(span.mediaId && mediaItemsById.get(span.mediaId)?.hasVideo),
+      // Stills count as picture, so a still past the last video extends it.
+      isVideoSpan: (span) => {
+        const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
+        return Boolean(media && showsPicture(media));
+      },
     });
   }
 

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { INITIAL_PROJECT_STATE } from "./app/constants.ts";
+import { getClipEndQ } from "./app/timeline-math.ts";
 import type { ProjectState } from "./app/types.ts";
 import type { MediaItem } from "./media";
 // The arrangement the wand builds; importing it ties this test to it.
@@ -15,7 +16,8 @@ import {
 // The arrangement wand builds its video layers from video sources only and
 // puts audio-only sources on a separate Audio layer after them. A song that
 // runs the whole arrangement becomes one uncut clip there. MIDI clips are
-// left out (#1490).
+// left out (#1490). Stills count as picture, so a still that runs past the
+// last video carries the arrangement on to its own end (#1671).
 
 // A 440 Hz tone as a 16-bit mono WAV.
 function toneWav(seconds: number) {
@@ -174,4 +176,74 @@ test("the wand has nothing to randomize in a MIDI-only session", {
     );
   expect(editor.project().lanes).toEqual(initial.lanes);
   expect(editor.project().clips).toEqual(initial.clips);
+});
+
+// A one-pixel red PNG as the Media drawer adds a dropped image.
+function still(): MediaItem {
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+  return {
+    id: "media-red",
+    name: "red.png",
+    kind: "image",
+    durationSeconds: 0,
+    hasAudio: false,
+    hasVideo: false,
+    color: "#000",
+    accent: "#fff",
+    previewUrl: `data:image/png;base64,${png}`,
+    availability: "ready",
+  };
+}
+
+test("the wand runs on to the end of a still past the last video", {
+  timeout: EDITOR_TEST_TIMEOUT,
+}, async () => {
+  // The video covers bars 1-3; the still picks up there and covers bars
+  // 3-9. There is no session length, so the sources set the end.
+  const dropped = withMedia([testPatternVideo(), still()]);
+  const quarterSeconds = 60 / dropped.bpm;
+  const videoEndQ = 4 / quarterSeconds;
+  const stillEndQ = 8 * 4;
+  const project: ProjectState = {
+    ...dropped,
+    sourceSpans: dropped.sourceSpans.map((span) =>
+      span.mediaId === "media-red"
+        ? {
+            ...span,
+            startQ: videoEndQ,
+            durationSeconds: (stillEndQ - videoEndQ) * quarterSeconds,
+          }
+        : span,
+    ),
+  };
+  const editor = await openWithState(project);
+
+  await page.getByRole("button", { name: "Randomize arrangement" }).click();
+
+  await expect
+    .poll(() => editor.project().lanes.map((lane) => lane.name))
+    .toEqual(["Layer 1", "Layer 2", "Layer 3", "Audio"]);
+  const { bpm, clips, lanes } = editor.project();
+  const layer1 = clips
+    .filter((clip) => clip.laneId === lanes[0].id)
+    .sort((a, b) => a.startQ - b.startQ);
+  // Layer 1 runs from the start to the still's end without a gap, and the
+  // still fills what the video leaves.
+  expect(layer1[0].startQ).toBeCloseTo(0);
+  for (const [index, clip] of layer1.slice(1).entries()) {
+    expect(clip.startQ).toBeCloseTo(getClipEndQ(layer1[index], bpm));
+  }
+  expect(getClipEndQ(layer1.at(-1)!, bpm)).toBeCloseTo(stillEndQ);
+  expect(
+    layer1.filter((clip) => clip.startQ >= videoEndQ - 1e-6),
+  ).not.toHaveLength(0);
+  expect(
+    layer1
+      .filter((clip) => clip.startQ >= videoEndQ - 1e-6)
+      .every((clip) => clip.mediaId === "media-red"),
+  ).toBe(true);
+  expect(
+    Math.max(...clips.map((clip) => getClipEndQ(clip, bpm))),
+  ).toBeCloseTo(stillEndQ);
 });
