@@ -6,6 +6,7 @@ import {
   getWandEndQ,
   getWandSourceSpans,
   type WandSourceSpan,
+  withoutHiddenFootage,
 } from "./arrangement-wand.ts";
 import type { SessionEffect } from "./fx-stack.ts";
 import {
@@ -167,6 +168,68 @@ describe("getWandSourceSpans", () => {
 
   it("leaves nothing to arrange in a MIDI-only session", () => {
     assert.deepEqual(getWandSourceSpans([midiSpan("bass", 0, 16)]), []);
+  });
+});
+
+describe("withoutHiddenFootage", () => {
+  const isAudioOnly = (item: { mediaId?: string }) => item.mediaId === "song";
+
+  it("leaves out every span on a hidden track", () => {
+    const shown = span("orbit", 0, 48);
+    assert.deepEqual(
+      withoutHiddenFootage(
+        [span("ribbon", 0, 48), shown, span("corridor", 8, 24)],
+        new Set(["ribbon", "corridor"]),
+        isAudioOnly,
+      ),
+      [shown],
+    );
+  });
+
+  it("keeps a hidden track's audio-only spans, since Hide doesn't mute", () => {
+    const music = span("music", 0, 48, "song");
+    assert.deepEqual(
+      withoutHiddenFootage(
+        [span("ribbon", 0, 48), music],
+        new Set(["ribbon", "music"]),
+        isAudioOnly,
+      ),
+      [music],
+    );
+  });
+
+  it("gives hidden tracks no windows in the arrangement", () => {
+    const hidden = new Set(["ribbon", "corridor"]);
+    const spans = withoutHiddenFootage(
+      [span("orbit", 0, 64), span("ribbon", 0, 64), span("corridor", 0, 64)],
+      hidden,
+      isAudioOnly,
+    );
+    let seed = 7;
+    const windows = buildRandomArrangement({
+      laneIds: ["1", "2", "3"],
+      sourceTrackIds: ["orbit", "ribbon", "corridor"],
+      spans,
+      spanEndQ: (item) => item.startQ + item.durationSeconds * 2,
+      timelineEndQ: 64,
+      stepQ: 1,
+      durationSteps: [1, 2, 4, 8],
+      random: () => {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+      },
+    });
+    assert.ok(windows.length > 0);
+    assert.deepEqual(
+      windows.filter((window) => hidden.has(window.span.sourceTrackId)),
+      [],
+    );
+    // Layer 1 still has picture all the way through.
+    const base = windows.filter((window) => window.laneId === "1");
+    assert.equal(
+      base.reduce((total, window) => total + window.durationQ, 0),
+      64,
+    );
   });
 });
 

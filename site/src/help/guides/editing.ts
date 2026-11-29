@@ -316,6 +316,7 @@ export const editing: Guide = {
             "It replaces every layer, with its clips and effects, with **Layer 1**, **Layer 2**, **Layer 3** and an **Audio** layer.",
             "Windows start on a quarter-bar grid, last from a quarter bar to two bars, and always sit inside real source footage.",
             "Layer 1 covers everywhere some video source has footage. Layer 2 starts a window at each step half the time, and Layer 3 a quarter of the time.",
+            "Hidden source tracks are left out of the video layers, since they draw nothing. Hide doesn't mute, so a hidden track's audio-only clips still go on the Audio layer. If every track with footage is hidden, the wand leaves your arrangement alone.",
             "The Audio layer is built from your audio-only sources. If one audio clip spans the whole length, it's used uncut.",
             "It stops at the session length if you've set one, otherwise at the end of the last video source.",
             "The whole rebuild is one undo step, so [[⌘/Ctrl]] + [[Z]] brings back what you had. Click again for another take.",

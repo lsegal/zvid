@@ -32,6 +32,7 @@ import {
   createWandLanes,
   getWandEndQ,
   getWandSourceSpans,
+  withoutHiddenFootage,
 } from "../arrangement-wand.ts";
 import { addDefaultGain } from "../default-gain.ts";
 import { addFillClip, getDefaultFillColor } from "../fill-clip.ts";
@@ -44,6 +45,7 @@ import { buildRandomArrangement } from "../random-arrangement.ts";
 import { placeClips } from "../range-edit.ts";
 import { dropClipOnFreeLane } from "../source-clip-drop.ts";
 import { addTextClip } from "../text-clip.ts";
+import { isTrackHidden } from "../track-visibility.ts";
 
 export type ClipInsertionInputs = {
   barLength: number;
@@ -368,13 +370,32 @@ export function useClipInsertion({
     );
   }
 
+  // Sound with no picture, so not stills or offline media.
+  function isAudioOnlySpan(span: SourceSpan) {
+    const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
+    return Boolean(media?.hasAudio && !media.hasVideo);
+  }
+
+  // The spans the wand arranges: no MIDI clips, and nothing from a hidden
+  // source track except its sound.
+  function getRandomizableSpans() {
+    const hiddenTrackIds = new Set(
+      sourceTracks.filter(isTrackHidden).map((sourceTrack) => sourceTrack.id),
+    );
+    return withoutHiddenFootage(
+      getWandSourceSpans(sourceSpans),
+      hiddenTrackIds,
+      isAudioOnlySpan,
+    );
+  }
+
   function getRandomizationTimelineEndQ() {
     return getWandEndQ({
       projectDurationFrames,
       fps,
       bpm,
       barLength,
-      sourceSpans,
+      sourceSpans: getRandomizableSpans(),
       isVideoSpan: (span) =>
         Boolean(span.mediaId && mediaItemsById.get(span.mediaId)?.hasVideo),
     });
@@ -382,11 +403,6 @@ export function useClipInsertion({
 
   function buildRandomizedArrangement() {
     const wandLanes = createWandLanes(lanes, MAX_WAND_LAYERS);
-    // Sound with no picture, so not stills or offline media.
-    const isAudioOnly = (span: SourceSpan) => {
-      const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
-      return Boolean(media?.hasAudio && !media.hasVideo);
-    };
     const stepQ = barLength * RANDOM_SELECTION_BAR_INCREMENT;
     const durationSteps = Array.from(
       {
@@ -402,9 +418,9 @@ export function useClipInsertion({
     const windows = buildRandomArrangement({
       laneIds: wandLanes.videoLanes.map((lane) => lane.id),
       audioLaneId: wandLanes.audioLane.id,
-      isAudioOnly,
+      isAudioOnly: isAudioOnlySpan,
       sourceTrackIds: sourceTracks.map((sourceTrack) => sourceTrack.id),
-      spans: getWandSourceSpans(sourceSpans),
+      spans: getRandomizableSpans(),
       spanEndQ: (span) => getClipEndQ(span, bpm),
       timelineEndQ: getRandomizationTimelineEndQ(),
       stepQ,
@@ -437,6 +453,21 @@ export function useClipInsertion({
     if (!sourceTracks.length || !getWandSourceSpans(sourceSpans).length) {
       setStatus(
         "Open a session or import source media before randomizing the arrangement.",
+      );
+      return;
+    }
+    // Every source track with footage is hidden, so there is no picture to
+    // arrange; keep the current arrangement.
+    const randomizableSpans = getRandomizableSpans();
+    if (
+      !randomizableSpans.length ||
+      (getWandSourceSpans(sourceSpans).some(
+        (span) => !isAudioOnlySpan(span),
+      ) &&
+        randomizableSpans.every(isAudioOnlySpan))
+    ) {
+      setStatus(
+        "Every source track with footage is hidden. Show one before randomizing the arrangement.",
       );
       return;
     }
