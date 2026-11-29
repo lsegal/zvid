@@ -4,8 +4,6 @@
 // no later than that span does. Video layers only take video spans; audio-only
 // spans go on a separate audio layer.
 
-import { pluralize } from "./app/util.ts";
-
 const EPSILON = 0.0001;
 
 export interface CoverageSpan {
@@ -221,5 +219,5 @@ export function buildRandomArrangement<S extends CoverageSpan>(
 
 /** Status line shown after the wand rebuilds the arrangement. */
 export function randomizedArrangementStatus(windowCount: number): string {
-  return `Rebuilt the arrangement with ${pluralize(windowCount, "randomized window")} inside the source clips.`;
+  return `Rebuilt the arrangement with ${windowCount} randomized ${windowCount === 1 ? "window" : "windows"} inside the source clips.`;
 }

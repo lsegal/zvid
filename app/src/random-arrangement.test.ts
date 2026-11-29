@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildRandomArrangement,
-  randomizedArrangementStatus,
   type RandomArrangementWindow,
+  randomizedArrangementStatus,
   sourceSpanCovering,
   sourceTrackHasFootage,
 } from "./random-arrangement.ts";
