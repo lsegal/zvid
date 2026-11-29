@@ -371,6 +371,13 @@ export function useClipInsertion({
     );
   }
 
+  // Sound with no picture. Stills and offline media (which has no media
+  // item) count as picture, both for the wand's end and its layers.
+  function isAudioOnly(span: SourceSpan) {
+    const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
+    return Boolean(media?.hasAudio && !media.hasVideo);
+  }
+
   function getRandomizationTimelineEndQ() {
     return getWandEndQ({
       projectDurationFrames,
@@ -378,18 +385,12 @@ export function useClipInsertion({
       bpm,
       barLength,
       sourceSpans,
-      isVideoSpan: (span) =>
-        Boolean(span.mediaId && mediaItemsById.get(span.mediaId)?.hasVideo),
+      hasPicture: (span) => !isAudioOnly(span),
     });
   }
 
   function buildRandomizedArrangement() {
     const wandLanes = createWandLanes(lanes, MAX_WAND_LAYERS);
-    // Sound with no picture, so not stills or offline media.
-    const isAudioOnly = (span: SourceSpan) => {
-      const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
-      return Boolean(media?.hasAudio && !media.hasVideo);
-    };
     const stepQ = barLength * RANDOM_SELECTION_BAR_INCREMENT;
     const durationSteps = Array.from(
       {

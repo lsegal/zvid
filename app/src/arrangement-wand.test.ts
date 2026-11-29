@@ -77,7 +77,7 @@ describe("getWandEndQ", () => {
     // A frozen audio-only track that runs to about bar 31.
     span("frozen", 0, 124, "frozen.wav"),
   ];
-  const isVideoSpan = (candidate: WandSourceSpan) =>
+  const hasPicture = (candidate: WandSourceSpan) =>
     candidate.mediaId !== "frozen.wav";
 
   it("uses the session length when there is one", () => {
@@ -89,7 +89,7 @@ describe("getWandEndQ", () => {
         bpm: BPM,
         barLength: BAR,
         sourceSpans: spans,
-        isVideoSpan,
+        hasPicture,
       }),
       52,
     );
@@ -102,7 +102,7 @@ describe("getWandEndQ", () => {
         bpm: BPM,
         barLength: BAR,
         sourceSpans: spans,
-        isVideoSpan,
+        hasPicture,
       }),
       48,
     );
@@ -115,7 +115,7 @@ describe("getWandEndQ", () => {
         bpm: BPM,
         barLength: BAR,
         sourceSpans: spans,
-        isVideoSpan: () => false,
+        hasPicture: () => false,
       }),
       124,
     );
@@ -128,7 +128,7 @@ describe("getWandEndQ", () => {
         bpm: BPM,
         barLength: BAR,
         sourceSpans: withMidi,
-        isVideoSpan,
+        hasPicture,
       }),
       48,
     );
@@ -138,7 +138,7 @@ describe("getWandEndQ", () => {
         bpm: BPM,
         barLength: BAR,
         sourceSpans: withMidi,
-        isVideoSpan: () => true,
+        hasPicture: () => true,
       }),
       124,
     );
@@ -148,7 +148,7 @@ describe("getWandEndQ", () => {
         bpm: BPM,
         barLength: BAR,
         sourceSpans: withMidi,
-        isVideoSpan: () => false,
+        hasPicture: () => false,
       }),
       124,
     );
@@ -204,7 +204,7 @@ describe("the wand on an imported set", () => {
     bpm: BPM,
     barLength: BAR,
     sourceSpans,
-    isVideoSpan: (candidate) => candidate.mediaId !== "frozen.wav",
+    hasPicture: (candidate) => candidate.mediaId !== "frozen.wav",
   });
   const wandLanes = createWandLanes(importedLanes, WAND_LAYERS);
   const arrange = (seed: number) =>
