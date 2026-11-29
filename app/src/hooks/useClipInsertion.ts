@@ -40,7 +40,10 @@ import { ensureLayerLayouts, pruneClipEffects } from "../fx-stack";
 import { createLaneId } from "../lanes";
 import type { MediaItem } from "../media";
 import type { ProjectHistoryAction } from "../project-history";
-import { buildRandomArrangement } from "../random-arrangement.ts";
+import {
+  buildRandomArrangement,
+  randomizedArrangementStatus,
+} from "../random-arrangement.ts";
 import { placeClips } from "../range-edit.ts";
 import { dropClipOnFreeLane } from "../source-clip-drop.ts";
 import { addTextClip } from "../text-clip.ts";
@@ -469,9 +472,7 @@ export function useClipInsertion({
     setSelectedClipId(randomizedClips[0]?.id);
     setPlayheadQ(0);
     playbackOriginRef.current = 0;
-    setStatus(
-      `Rebuilt the arrangement with ${randomizedClips.length} randomized windows inside the source clips.`,
-    );
+    setStatus(randomizedArrangementStatus(randomizedClips.length));
   }
 
   return {

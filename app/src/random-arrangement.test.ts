@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildRandomArrangement,
+  randomizedArrangementStatus,
   type RandomArrangementWindow,
   sourceSpanCovering,
   sourceTrackHasFootage,
@@ -314,5 +315,21 @@ describe("sourceTrackHasFootage", () => {
     assert.equal(sourceTrackHasFootage(spans, endQ, "a", 8, 10), false);
     assert.equal(sourceTrackHasFootage(spans, endQ, "b", 4, 6), false);
     assert.equal(sourceTrackHasFootage(spans, endQ, "c", 0, 12), false);
+  });
+});
+
+describe("randomizedArrangementStatus", () => {
+  it("uses the singular for one window", () => {
+    assert.equal(
+      randomizedArrangementStatus(1),
+      "Rebuilt the arrangement with 1 randomized window inside the source clips.",
+    );
+  });
+
+  it("uses the plural for other counts", () => {
+    assert.equal(
+      randomizedArrangementStatus(3),
+      "Rebuilt the arrangement with 3 randomized windows inside the source clips.",
+    );
   });
 });
