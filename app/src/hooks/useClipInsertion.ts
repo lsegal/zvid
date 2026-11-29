@@ -461,9 +461,7 @@ export function useClipInsertion({
     const randomizableSpans = getRandomizableSpans();
     if (
       !randomizableSpans.length ||
-      (getWandSourceSpans(sourceSpans).some(
-        (span) => !isAudioOnlySpan(span),
-      ) &&
+      (getWandSourceSpans(sourceSpans).some((span) => !isAudioOnlySpan(span)) &&
         randomizableSpans.every(isAudioOnlySpan))
     ) {
       setStatus(
