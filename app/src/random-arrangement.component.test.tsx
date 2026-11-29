@@ -196,17 +196,19 @@ function still(): MediaItem {
   };
 }
 
-test("the wand runs on to the end of a still past the last video", {
-  timeout: EDITOR_TEST_TIMEOUT,
-}, async () => {
-  // The video covers bars 1-3; the still picks up there and covers bars
-  // 3-9. There is no session length, so the sources set the end.
+// `videoSeconds` of the test pattern from the start, then the still from
+// there to the end of bar 8, with no session length, so the sources set the
+// end. Unless `stillOnline`, the still is offline: it has no media item.
+function videoThenStill(videoSeconds: number, stillOnline: boolean) {
   const dropped = withMedia([testPatternVideo(), still()]);
   const quarterSeconds = 60 / dropped.bpm;
-  const videoEndQ = 4 / quarterSeconds;
+  const videoEndQ = videoSeconds / quarterSeconds;
   const stillEndQ = 8 * 4;
   const project: ProjectState = {
     ...dropped,
+    mediaItems: dropped.mediaItems.filter(
+      (item) => stillOnline || item.id !== "media-red",
+    ),
     sourceSpans: dropped.sourceSpans.map((span) =>
       span.mediaId === "media-red"
         ? {
@@ -214,10 +216,17 @@ test("the wand runs on to the end of a still past the last video", {
             startQ: videoEndQ,
             durationSeconds: (stillEndQ - videoEndQ) * quarterSeconds,
           }
-        : span,
+        : { ...span, durationSeconds: videoSeconds },
     ),
   };
-  const editor = await openWithState(project);
+  return { project, videoEndQ, stillEndQ };
+}
+
+async function expectWandToReachStillEnd(
+  setup: ReturnType<typeof videoThenStill>,
+) {
+  const { videoEndQ, stillEndQ } = setup;
+  const editor = await openWithState(setup.project);
 
   await page.getByRole("button", { name: "Randomize arrangement" }).click();
 
@@ -230,20 +239,29 @@ test("the wand runs on to the end of a still past the last video", {
     .sort((a, b) => a.startQ - b.startQ);
   // Layer 1 runs from the start to the still's end without a gap, and the
   // still fills what the video leaves.
-  expect(layer1[0].startQ).toBeCloseTo(0);
+  expect(layer1[0]?.startQ).toBeCloseTo(0);
   for (const [index, clip] of layer1.slice(1).entries()) {
     expect(clip.startQ).toBeCloseTo(getClipEndQ(layer1[index], bpm));
   }
-  expect(getClipEndQ(layer1.at(-1)!, bpm)).toBeCloseTo(stillEndQ);
-  expect(
-    layer1.filter((clip) => clip.startQ >= videoEndQ - 1e-6),
-  ).not.toHaveLength(0);
-  expect(
-    layer1
-      .filter((clip) => clip.startQ >= videoEndQ - 1e-6)
-      .every((clip) => clip.mediaId === "media-red"),
-  ).toBe(true);
-  expect(
-    Math.max(...clips.map((clip) => getClipEndQ(clip, bpm))),
-  ).toBeCloseTo(stillEndQ);
+  const afterVideo = layer1.filter((clip) => clip.startQ >= videoEndQ - 1e-6);
+  expect(afterVideo.length).toBeGreaterThan(0);
+  expect(afterVideo.every((clip) => clip.mediaId === "media-red")).toBe(true);
+  expect(Math.max(...layer1.map((clip) => getClipEndQ(clip, bpm)))).toBeCloseTo(
+    stillEndQ,
+  );
+  expect(Math.max(...clips.map((clip) => getClipEndQ(clip, bpm)))).toBeCloseTo(
+    stillEndQ,
+  );
+}
+
+test("the wand runs on to the end of a still past the last video", {
+  timeout: EDITOR_TEST_TIMEOUT,
+}, async () => {
+  await expectWandToReachStillEnd(videoThenStill(4, true));
+});
+
+test("the wand runs on to the end of offline media past the last video", {
+  timeout: EDITOR_TEST_TIMEOUT,
+}, async () => {
+  await expectWandToReachStillEnd(videoThenStill(1, false));
 });

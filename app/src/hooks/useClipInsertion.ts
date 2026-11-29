@@ -38,7 +38,7 @@ import { addFillClip, getDefaultFillColor } from "../fill-clip.ts";
 import { addFxClip } from "../fx-clip.ts";
 import { ensureLayerLayouts, pruneClipEffects } from "../fx-stack";
 import { createLaneId } from "../lanes";
-import { type MediaItem, showsPicture } from "../media";
+import type { MediaItem } from "../media";
 import type { ProjectHistoryAction } from "../project-history";
 import { buildRandomArrangement } from "../random-arrangement.ts";
 import { placeClips } from "../range-edit.ts";
@@ -368,6 +368,13 @@ export function useClipInsertion({
     );
   }
 
+  // Sound with no picture. Stills and offline media (which has no media
+  // item) count as picture, both for the wand's end and its layers.
+  function isAudioOnly(span: SourceSpan) {
+    const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
+    return Boolean(media?.hasAudio && !media.hasVideo);
+  }
+
   function getRandomizationTimelineEndQ() {
     return getWandEndQ({
       projectDurationFrames,
@@ -375,21 +382,12 @@ export function useClipInsertion({
       bpm,
       barLength,
       sourceSpans,
-      // Stills count as picture, so a still past the last video extends it.
-      isVideoSpan: (span) => {
-        const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
-        return Boolean(media && showsPicture(media));
-      },
+      hasPicture: (span) => !isAudioOnly(span),
     });
   }
 
   function buildRandomizedArrangement() {
     const wandLanes = createWandLanes(lanes, MAX_WAND_LAYERS);
-    // Sound with no picture, so not stills or offline media.
-    const isAudioOnly = (span: SourceSpan) => {
-      const media = span.mediaId ? mediaItemsById.get(span.mediaId) : undefined;
-      return Boolean(media?.hasAudio && !media.hasVideo);
-    };
     const stepQ = barLength * RANDOM_SELECTION_BAR_INCREMENT;
     const durationSteps = Array.from(
       {
