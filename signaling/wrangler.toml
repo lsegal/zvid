@@ -2,6 +2,13 @@ name = "zvid-signaling"
 main = "src/index.ts"
 compatibility_date = "2026-04-21"
 
+# Serves the worker at signal.zvid.app as a Custom Domain; Wrangler creates
+# the DNS record in the zvid.app zone on deploy. Adding routes turns
+# workers.dev off unless it's set, and wss://zvid-signaling.lsegal.workers.dev
+# stays up as a fallback.
+routes = [{ pattern = "signal.zvid.app", custom_domain = true }]
+workers_dev = true
+
 [durable_objects]
 bindings = [{ name = "SIGNAL_BROKER", class_name = "SignalBroker" }]
 
