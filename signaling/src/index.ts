@@ -14,6 +14,10 @@ type SerializedSessionState = {
   topics: string[];
 };
 
+// y-webrtc (lib0/websocket) sends exactly this JSON as its keepalive.
+const PING_MESSAGE = JSON.stringify({ type: "ping" });
+const PONG_MESSAGE = JSON.stringify({ type: "pong" });
+
 type Env = {
   SIGNAL_BROKER: DurableObjectNamespace;
 };
@@ -76,6 +80,11 @@ export class SignalBroker implements DurableObject {
 
   constructor(state: DurableObjectState) {
     this.state = state;
+    // Cloudflare answers y-webrtc's keepalive pings itself, without waking a
+    // hibernated broker, so idle clients don't keep the Durable Object billed.
+    state.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair(PING_MESSAGE, PONG_MESSAGE),
+    );
 
     for (const ws of state.getWebSockets()) {
       const serialized =
@@ -159,7 +168,7 @@ export class SignalBroker implements DurableObject {
         return;
       }
       case "ping": {
-        ws.send(JSON.stringify({ type: "pong" }));
+        ws.send(PONG_MESSAGE);
         return;
       }
       default:

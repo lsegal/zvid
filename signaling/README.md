@@ -40,7 +40,9 @@ Use that URL as `VITE_SIGNALING_URL` when building the app.
 
 ## Do you need to self-host this?
 
-No. By default zvid connects only to the public `wss://y-webrtc-eu.fly.dev` relay, so collaboration works out of the box without deploying anything. This worker is an optional, self-hosted alternative.
+No. By default zvid connects to both the deployed `wss://zvid-signaling.lsegal.workers.dev` worker and the public `wss://y-webrtc-eu.fly.dev` relay, so collaboration works out of the box without deploying anything, and keeps working when either server is down.
+
+The worker answers y-webrtc's keepalive pings with Cloudflare's WebSocket auto-response, which doesn't wake a hibernated Durable Object, so idle clients don't keep the broker billed.
 
 This worker (or the public relay) only helps browsers find each other; it never sees project content. If you'd rather not depend on a third-party relay, deploy your own copy with the steps above and either:
 
