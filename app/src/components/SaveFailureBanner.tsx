@@ -9,8 +9,11 @@ import "./save-failure-banner.css";
 
 export const SAVE_FAILURE_TITLE = "This session is not being saved.";
 
+export const SAVE_FAILURE_CONSEQUENCE =
+  "Your changes exist only in this tab and are lost if you reload or close it.";
+
 export function describeSaveFailure(failure: SaveFailure) {
-  return `Saving to this browser failed (${failure.message}). Your changes exist only in this tab and are lost if you reload or close it.`;
+  return `Saving to this browser failed: ${failure.message}`;
 }
 
 // Stays up while the latest autosave or File › Save failed, until a save
@@ -43,7 +46,10 @@ export function SaveFailureBanner({
     <section className="save-failure-banner" role="alert">
       <div className="save-failure-banner__body">
         <strong>{SAVE_FAILURE_TITLE}</strong>
-        <span>{describeSaveFailure(failure)}</span>
+        <span>{SAVE_FAILURE_CONSEQUENCE}</span>
+        <span className="save-failure-banner__error">
+          {describeSaveFailure(failure)}
+        </span>
       </div>
       <button
         className="ghost-button ghost-button--accent"

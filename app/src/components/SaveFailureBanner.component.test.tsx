@@ -2,7 +2,11 @@ import { describe, expect, test } from "vitest";
 import { render } from "vitest-browser-react";
 import { DesktopShell } from "../component-test/shells.tsx";
 import { createSaveHealth } from "../save-health.ts";
-import { SAVE_FAILURE_TITLE, SaveFailureBanner } from "./SaveFailureBanner";
+import {
+  SAVE_FAILURE_CONSEQUENCE,
+  SAVE_FAILURE_TITLE,
+  SaveFailureBanner,
+} from "./SaveFailureBanner";
 
 // A failing save must not pass as a status message (#1715): the banner stays
 // until a save succeeds and the tab asks before it closes.
@@ -42,7 +46,7 @@ describe("SaveFailureBanner", () => {
     const text = alert.element().textContent;
     expect(text).toContain(SAVE_FAILURE_TITLE);
     expect(text).toContain(CLOSING_ERROR);
-    expect(text).toContain("lost if you reload or close it");
+    expect(text).toContain(SAVE_FAILURE_CONSEQUENCE);
     expect(cancelsUnload()).toBe(true);
 
     await screen.getByRole("button", { name: "Try again" }).click();

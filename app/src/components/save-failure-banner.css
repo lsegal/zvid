@@ -1,12 +1,12 @@
 .save-failure-banner {
   position: fixed;
-  top: 56px;
+  bottom: 40px;
   left: 50%;
   z-index: 45;
   display: flex;
   align-items: center;
   gap: 12px;
-  width: min(92vw, 640px);
+  width: min(92vw, 560px);
   padding: 10px 10px 10px 14px;
   border: 1px solid var(--pink);
   border-left-width: 4px;
@@ -28,4 +28,8 @@
 .save-failure-banner__body span {
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+.save-failure-banner__error {
+  font-size: 0.78rem;
 }
