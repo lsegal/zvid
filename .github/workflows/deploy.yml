@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
 
       # wrangler.jsonc's build command builds the app.
       - name: Deploy
