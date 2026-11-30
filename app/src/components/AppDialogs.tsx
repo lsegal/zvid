@@ -36,6 +36,7 @@ import {
   ProjectExportDialog,
   type ProjectExportOptions,
 } from "./ProjectExportDialog";
+import { SaveFailureBanner } from "./SaveFailureBanner";
 import {
   type SessionLength,
   SessionSettingsDialog,
@@ -135,8 +136,8 @@ function sessionLengthOf(project: ProjectState): SessionLength {
 
 // The app's dialogs (share, connect, diagnostics, offline media, media sync,
 // media storage, session settings, export, project export, capture
-// installer and the workspace lock prompts), plus the workspace lock banner and the import
-// notice.
+// installer and the workspace lock prompts), plus the workspace lock banner,
+// the save failure banner and the import notice.
 export function AppDialogs({
   collaboration,
   commitProjectChange,
@@ -438,7 +439,11 @@ export function AppDialogs({
             Take over
           </button>
         </output>
-      ) : null}
+      ) : (
+        <SaveFailureBanner
+          onExport={() => setIsProjectExportDialogOpen(true)}
+        />
+      )}
       <ProjectExportDialog
         initialIncludeMedia={false}
         onCancel={() => {

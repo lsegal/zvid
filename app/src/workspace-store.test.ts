@@ -112,6 +112,27 @@ describe("workspace store", () => {
     store.close();
   });
 
+  it("keeps saving after the browser closes its connection", async () => {
+    const factory = new IDBFactory();
+    const opened: IDBDatabase[] = [];
+    const watched = {
+      open(name: string, version?: number) {
+        const request = factory.open(name, version);
+        request.addEventListener("success", () => opened.push(request.result));
+        return request;
+      },
+    } as unknown as IDBFactory;
+    const store = createWorkspaceStore(watched);
+    await store.saveCurrentSession({ savedAt: 1, payload: "first" });
+    // Every transaction() on it now throws "The database connection is
+    // closing", which failed every later save (#1715).
+    opened[0].close();
+
+    await store.saveCurrentSession({ savedAt: 2, payload: "second" });
+    assert.equal((await store.loadCurrentSession())?.payload, "second");
+    store.close();
+  });
+
   it("migrates only well-formed records", () => {
     assert.throws(() => migrateWorkspaceRecord(null));
     assert.throws(() =>

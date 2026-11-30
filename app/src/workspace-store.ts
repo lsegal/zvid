@@ -2,6 +2,8 @@
 // refresh brings it back. Media blobs stay in the media cache; this store only
 // holds the serialized session (see workspace-session.ts).
 
+import { createIdbConnection, openIdbDatabase } from "./idb-connection.ts";
+
 const DB_NAME = "zvid-workspace";
 const DB_VERSION = 1;
 const SESSIONS_STORE = "sessions";
@@ -74,82 +76,70 @@ function transactionDone(transaction: IDBTransaction) {
 }
 
 export function createWorkspaceStore(factory?: IDBFactory): WorkspaceStore {
-  let dbPromise: Promise<IDBDatabase> | null = null;
-
-  const openDatabase = () => {
-    if (!dbPromise) {
-      const indexedDB = factory ?? globalThis.indexedDB;
-      if (!indexedDB) {
-        return Promise.reject(new Error("IndexedDB is unavailable"));
-      }
-      dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-        request.onupgradeneeded = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains(SESSIONS_STORE)) {
-            database.createObjectStore(SESSIONS_STORE, { keyPath: "id" });
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () =>
-          reject(request.error ?? new Error("Failed to open workspace store"));
-      });
-      dbPromise.catch(() => {
-        dbPromise = null;
-      });
-    }
-    return dbPromise;
-  };
+  const connection = createIdbConnection(() =>
+    openIdbDatabase(
+      factory ?? globalThis.indexedDB,
+      DB_NAME,
+      DB_VERSION,
+      (database) => {
+        if (!database.objectStoreNames.contains(SESSIONS_STORE)) {
+          database.createObjectStore(SESSIONS_STORE, { keyPath: "id" });
+        }
+      },
+    ),
+  );
 
   return {
-    async loadCurrentSession() {
-      const database = await openDatabase();
-      const transaction = database.transaction(SESSIONS_STORE, "readonly");
-      const raw = await requestResult(
-        transaction.objectStore(SESSIONS_STORE).get(CURRENT_SESSION_KEY),
-      );
-      return raw === undefined ? null : migrateWorkspaceRecord(raw);
+    loadCurrentSession() {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(SESSIONS_STORE, "readonly");
+        const raw = await requestResult(
+          transaction.objectStore(SESSIONS_STORE).get(CURRENT_SESSION_KEY),
+        );
+        return raw === undefined ? null : migrateWorkspaceRecord(raw);
+      });
     },
 
-    async saveCurrentSession(record) {
-      const database = await openDatabase();
-      const transaction = database.transaction(SESSIONS_STORE, "readwrite");
-      transaction.objectStore(SESSIONS_STORE).put({
-        ...record,
-        id: CURRENT_SESSION_KEY,
-        schemaVersion: WORKSPACE_SCHEMA_VERSION,
-      } satisfies WorkspaceSessionRecord);
-      await transactionDone(transaction);
-    },
-
-    async clearCurrentSession() {
-      const database = await openDatabase();
-      const transaction = database.transaction(SESSIONS_STORE, "readwrite");
-      transaction.objectStore(SESSIONS_STORE).delete(CURRENT_SESSION_KEY);
-      await transactionDone(transaction);
-    },
-
-    async setAsideCurrentSession(now = Date.now()) {
-      const database = await openDatabase();
-      const transaction = database.transaction(SESSIONS_STORE, "readwrite");
-      const store = transaction.objectStore(SESSIONS_STORE);
-      const raw = await requestResult(store.get(CURRENT_SESSION_KEY));
-      if (raw === undefined) {
+    saveCurrentSession(record) {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(SESSIONS_STORE, "readwrite");
+        transaction.objectStore(SESSIONS_STORE).put({
+          ...record,
+          id: CURRENT_SESSION_KEY,
+          schemaVersion: WORKSPACE_SCHEMA_VERSION,
+        } satisfies WorkspaceSessionRecord);
         await transactionDone(transaction);
-        return null;
-      }
-      const key = `${CORRUPT_KEY_PREFIX}${now}`;
-      // Keep whatever was stored, even if it is not an object.
-      store.put({ id: key, record: raw });
-      store.delete(CURRENT_SESSION_KEY);
-      await transactionDone(transaction);
-      return key;
+      });
+    },
+
+    clearCurrentSession() {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(SESSIONS_STORE, "readwrite");
+        transaction.objectStore(SESSIONS_STORE).delete(CURRENT_SESSION_KEY);
+        await transactionDone(transaction);
+      });
+    },
+
+    setAsideCurrentSession(now = Date.now()) {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(SESSIONS_STORE, "readwrite");
+        const store = transaction.objectStore(SESSIONS_STORE);
+        const raw = await requestResult(store.get(CURRENT_SESSION_KEY));
+        if (raw === undefined) {
+          await transactionDone(transaction);
+          return null;
+        }
+        const key = `${CORRUPT_KEY_PREFIX}${now}`;
+        // Keep whatever was stored, even if it is not an object.
+        store.put({ id: key, record: raw });
+        store.delete(CURRENT_SESSION_KEY);
+        await transactionDone(transaction);
+        return key;
+      });
     },
 
     close() {
-      const pending = dbPromise;
-      dbPromise = null;
-      void pending?.then((database) => database.close()).catch(() => {});
+      connection.close();
     },
   };
 }

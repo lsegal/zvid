@@ -1,3 +1,4 @@
+import { createIdbConnection, openIdbDatabase } from "./idb-connection.ts";
 import {
   createMediaStore,
   type MediaBackendKind,
@@ -37,32 +38,19 @@ type CachedPeaksEntry = {
   updatedAt: number;
 };
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDatabase() {
-  if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-      request.onerror = () =>
-        reject(request.error ?? new Error("Failed to open media cache"));
-      request.onupgradeneeded = () => {
-        const database = request.result;
-        if (!database.objectStoreNames.contains(STORE_NAME)) {
-          database.createObjectStore(STORE_NAME, { keyPath: "id" });
-        }
-        if (!database.objectStoreNames.contains(PEAKS_STORE_NAME)) {
-          database.createObjectStore(PEAKS_STORE_NAME, { keyPath: "id" });
-        }
-        if (!database.objectStoreNames.contains(INDEX_STORE_NAME)) {
-          database.createObjectStore(INDEX_STORE_NAME, { keyPath: "id" });
-        }
-      };
-      request.onsuccess = () => resolve(request.result);
-    });
-  }
-
-  return dbPromise;
-}
+const connection = createIdbConnection(() =>
+  openIdbDatabase(window.indexedDB, DB_NAME, DB_VERSION, (database) => {
+    if (!database.objectStoreNames.contains(STORE_NAME)) {
+      database.createObjectStore(STORE_NAME, { keyPath: "id" });
+    }
+    if (!database.objectStoreNames.contains(PEAKS_STORE_NAME)) {
+      database.createObjectStore(PEAKS_STORE_NAME, { keyPath: "id" });
+    }
+    if (!database.objectStoreNames.contains(INDEX_STORE_NAME)) {
+      database.createObjectStore(INDEX_STORE_NAME, { keyPath: "id" });
+    }
+  }),
+);
 
 function runStoreRequest<T>(
   mode: IDBTransactionMode,
@@ -73,7 +61,7 @@ function runStoreRequest<T>(
   ) => void,
   storeName = STORE_NAME,
 ) {
-  return openDatabase().then(
+  return connection.run(
     (database) =>
       new Promise<T>((resolve, reject) => {
         const transaction = database.transaction(storeName, mode);
@@ -94,7 +82,7 @@ function runStoreWrite(
   operation: (store: IDBObjectStore) => void,
   storeName = STORE_NAME,
 ) {
-  return openDatabase().then(
+  return connection.run(
     (database) =>
       new Promise<void>((resolve, reject) => {
         const transaction = database.transaction(storeName, "readwrite");
