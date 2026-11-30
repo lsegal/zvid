@@ -273,9 +273,11 @@ export function ExportSettingsForm({
               }
             />
           ) : null}
-          <span className="export-settings__hint">
-            {formatNumber(videoBitrateMbps(options))} Mbps
-          </span>
+          {errors.bitrate ? null : (
+            <span className="export-settings__hint">
+              {formatNumber(videoBitrateMbps(options))} Mbps
+            </span>
+          )}
         </div>,
         errors.bitrate,
       )}
