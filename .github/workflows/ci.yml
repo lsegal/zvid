@@ -43,7 +43,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
         with:
           install-root: "true"
 
@@ -220,7 +220,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: ./.github/actions/setup-playwright
+      - uses: $/.github/actions/setup-playwright
         if: env.SELECTED != '0'
         with:
           dir: app
@@ -352,7 +352,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup
+      - uses: $/.github/actions/setup
 
       - name: Build export bridge
         working-directory: app
@@ -387,7 +387,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: ./.github/actions/setup-playwright
+      - uses: $/.github/actions/setup-playwright
         if: env.SELECTED != '0'
         with:
           dir: app
@@ -438,7 +438,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: ./.github/actions/setup-playwright
+      - uses: $/.github/actions/setup-playwright
         if: env.SELECTED != '0'
         with:
           dir: app
@@ -480,7 +480,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-playwright
+      - uses: $/.github/actions/setup-playwright
         with:
           dir: daw/ui
 

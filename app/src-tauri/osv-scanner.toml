@@ -5,3 +5,28 @@
 id = "RUSTSEC-2024-0429"
 ignoreUntil = 2027-05-28
 reason = "glib 0.18 comes from the GTK3 bindings tauri and wry build on Linux (gtk-rs 0.18); the fix is in glib 0.20, which needs an upstream move to gtk-rs 0.20+. zvid never calls VariantStrIter, the unsound iterator."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+ignoreUntil = 2027-05-29
+reason = "proc-macro-error 1.0 (unmaintained) is a build-time proc macro under glib-macros and gtk3-macros 0.18, the GTK3 bindings tauri and wry build on Linux (gtk-rs 0.18). Removing it needs the same upstream move to gtk-rs 0.20+ as the glib entry above; tauri 2.13 moves to gtk 0.19, but tauri-plugin-dialog's rfd still requires gtk 0.18."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-05-29
+reason = "chrono (unmaintained, no fixed version) comes only from serde_with 3 under tauri-utils; every tauri-utils release up to 2.11 still requires serde_with ^3. zvid never uses chrono directly. Revisit when tauri-utils or serde_with drops it."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+ignoreUntil = 2027-05-29
+reason = "zvariant 5 (unmaintained; merged into zbus 6) comes from zbus 5 under tauri-plugin-opener, on Linux and BSD only. The latest tauri-plugin-opener (2.7.3) still requires zbus ^5.9; revisit when it moves to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+ignoreUntil = 2027-05-29
+reason = "zvariant_derive 5 (unmaintained; merged into zbus 6) comes from zvariant under zbus 5 and tauri-plugin-opener, on Linux and BSD only. The latest tauri-plugin-opener (2.7.3) still requires zbus ^5.9; revisit when it moves to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+ignoreUntil = 2027-05-29
+reason = "zbus_names 4 (unmaintained; merged into zbus 6) comes from zbus 5 under tauri-plugin-opener, on Linux and BSD only. The latest tauri-plugin-opener (2.7.3) still requires zbus ^5.9; revisit when it moves to zbus 6."
