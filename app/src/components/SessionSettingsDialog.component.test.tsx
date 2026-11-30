@@ -139,6 +139,27 @@ describe("SessionSettingsDialog", () => {
     expect(applied).toEqual([]);
   });
 
+  test("rejects a custom bitrate above 200 Mbps", async () => {
+    await renderDialog(true);
+    const settings = dialog();
+    const apply = settings.getByRole("button", { name: "Apply" });
+
+    await settings.getByRole("button", { name: "Custom", exact: true }).click();
+    const bitrate = settings.getByLabelText("Video bitrate in Mbps");
+    await expect.element(bitrate).toHaveAttribute("max", "200");
+    await bitrate.fill("1000");
+    await expect
+      .element(settings.getByText("Bitrate must be at most 200 Mbps."))
+      .toBeVisible();
+    await expect.element(apply).toBeDisabled();
+
+    await bitrate.fill("200");
+    await expect
+      .element(settings.getByText("Bitrate must be at most 200 Mbps."))
+      .not.toBeInTheDocument();
+    await expect.element(apply).toBeEnabled();
+  });
+
   test("Ctrl+, opens it", async () => {
     await renderDialog(false);
     await expect.element(dialog()).not.toBeInTheDocument();

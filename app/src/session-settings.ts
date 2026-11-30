@@ -152,6 +152,12 @@ const REFERENCE_PIXELS = 1920 * 1080;
 const REFERENCE_FPS = 30;
 /** The lowest custom video bitrate, in Mbps, an export accepts. */
 export const MIN_CUSTOM_BITRATE_MBPS = 0.5;
+/**
+ * The highest custom video bitrate, in Mbps, an export accepts. It sits well
+ * above every canvas preset at every listed frame rate (4K60 High is about
+ * 75 Mbps), and encoders cap well below larger values anyway.
+ */
+export const MAX_CUSTOM_BITRATE_MBPS = 200;
 const QUALITY_FACTORS: Record<Exclude<VideoQuality, "custom">, number> = {
   low: 0.35,
   medium: 0.6,
@@ -173,6 +179,14 @@ export function presetBitrateMbps(
     pixels ** 0.95 *
     rate ** 0.75;
   return Math.max(MIN_CUSTOM_BITRATE_MBPS, Math.round(mbps * 2) / 2);
+}
+
+/**
+ * The bitrate, in Mbps, Quality → Custom starts from: the preset's bitrate,
+ * kept within the custom range so switching to Custom never starts invalid.
+ */
+export function initialCustomBitrateMbps(settings: SessionSettings) {
+  return Math.min(MAX_CUSTOM_BITRATE_MBPS, videoBitrateMbps(settings));
 }
 
 /** The video bitrate, in Mbps, the settings export at. */
@@ -330,14 +344,13 @@ export function validateSessionSettings(
     errors.fps = "Frame rate must be greater than 0.";
   }
   const { encoding } = settings;
-  if (
-    encoding.quality === "custom" &&
-    !(
-      Number.isFinite(encoding.customBitrateMbps) &&
-      (encoding.customBitrateMbps ?? 0) >= MIN_CUSTOM_BITRATE_MBPS
-    )
-  ) {
-    errors.bitrate = `Bitrate must be at least ${MIN_CUSTOM_BITRATE_MBPS} Mbps.`;
+  if (encoding.quality === "custom") {
+    const mbps = encoding.customBitrateMbps ?? Number.NaN;
+    if (!(Number.isFinite(mbps) && mbps >= MIN_CUSTOM_BITRATE_MBPS)) {
+      errors.bitrate = `Bitrate must be at least ${MIN_CUSTOM_BITRATE_MBPS} Mbps.`;
+    } else if (mbps > MAX_CUSTOM_BITRATE_MBPS) {
+      errors.bitrate = `Bitrate must be at most ${MAX_CUSTOM_BITRATE_MBPS} Mbps.`;
+    }
   }
   if (
     encoding.videoCodec !== "auto" &&

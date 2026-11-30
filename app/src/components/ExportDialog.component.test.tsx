@@ -171,6 +171,38 @@ describe("ExportDialog", () => {
     await expect.element(dialog.getByText("0.5 Mbps")).toBeVisible();
   });
 
+  test("rejects a custom bitrate above 200 Mbps", {
+    timeout: 60_000,
+  }, async () => {
+    await setViewport({ width: 1600, height: 1200 });
+    await render(<ExportHost />);
+
+    const dialog = await openExportDialog();
+    await pick(dialog, "Quality", "Custom");
+    const bitrate = dialog.getByLabelText("Video bitrate (Mbps)");
+    const exportButton = dialog.getByRole("button", {
+      name: "Export",
+      exact: true,
+    });
+    await expect.element(bitrate).toHaveAttribute("max", "200");
+
+    await bitrate.fill("1000");
+    await expect
+      .element(dialog.getByText("Bitrate must be at most 200 Mbps."))
+      .toBeVisible();
+    await expect.element(exportButton).toBeDisabled();
+    await expect
+      .element(dialog.getByText("1000 Mbps"))
+      .not.toBeInTheDocument();
+
+    await bitrate.fill("200");
+    await expect
+      .element(dialog.getByText("Bitrate must be at most 200 Mbps."))
+      .not.toBeInTheDocument();
+    await expect.element(exportButton).toBeEnabled();
+    await expect.element(dialog.getByText("200 Mbps")).toBeVisible();
+  });
+
   describe("Share", () => {
     const EXPORTED = new Blob(["mp4 bytes"], { type: "video/mp4" });
     let saved: { blob: Blob; target: SaveTarget }[] = [];
