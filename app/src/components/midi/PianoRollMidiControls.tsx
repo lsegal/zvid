@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   findChosenInput,
   type MidiInputHub,
@@ -6,6 +6,7 @@ import {
   midiInputLabel,
 } from "../../midi-input/input-hub.ts";
 import { Select, type SelectOption } from "../ui/select";
+import { MidiActivityLight } from "./MidiActivityLight";
 import { PianoRollMidiStatus } from "./PianoRollMidiStatus";
 
 const ALL_DEVICES = "all";
@@ -58,6 +59,13 @@ function deviceSelection({ enabled, device, access, inputs }: MidiInputState) {
     ...inputs.map((input) => ({
       value: `${INPUT_VALUE_PREFIX}${input.id}`,
       label: midiInputLabel(input),
+      adornment: (
+        <MidiActivityLight
+          decorative
+          deviceId={input.id}
+          label={`MIDI in from ${midiInputLabel(input)}`}
+        />
+      ),
     })),
   ];
   if (!device) {
@@ -90,6 +98,10 @@ export function PianoRollMidiControls({
 }) {
   const { enabled, device, inputs } = state;
   const selection = deviceSelection(state);
+  // While the list is open every device is read, so each one's light shows
+  // when it sends, chosen or not.
+  const [listOpen, setListOpen] = useState(false);
+  useEffect(() => (listOpen ? hub.monitor() : undefined), [hub, listOpen]);
   function choose(value: string) {
     if (value === ALL_DEVICES) {
       hub.chooseDevice(null);
@@ -114,6 +126,7 @@ export function PianoRollMidiControls({
         className="piano-roll__midi-device"
         contentClassName="piano-roll__midi-device-list"
         disabled={selection.disabled}
+        onOpenChange={setListOpen}
         onValueChange={choose}
         options={selection.options}
         value={selection.value}

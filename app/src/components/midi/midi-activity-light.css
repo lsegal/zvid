@@ -1,0 +1,41 @@
+/* A MIDI activity light (#1693): an outlined dot when idle, filled while MIDI
+   arrives, so the shape says which as well as the color. */
+.midi-activity-light {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  background: transparent;
+  vertical-align: middle;
+}
+
+.midi-activity-light[data-active="true"] {
+  border-color: var(--mint);
+  background: var(--mint);
+  box-shadow: 0 0 4px var(--mint);
+}
+
+/* The top bar's IN light, labeled like a hardware indicator. */
+.midi-in-light {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* A device list's lights sit before each device's name. */
+.select-item:has(> .midi-activity-light) {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.select-item:has(> .midi-activity-light) .select-item__check {
+  margin-left: auto;
+}

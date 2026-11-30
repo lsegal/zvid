@@ -1,6 +1,11 @@
 import { useId, useSyncExternalStore } from "react";
 import { computerKeyboardEntry } from "../../midi-input/computer-keyboard.ts";
-import { midiInputHub } from "../../midi-input/input-hub.ts";
+import {
+  findChosenInput,
+  type MidiInputState,
+  midiInputHub,
+  midiInputLabel,
+} from "../../midi-input/input-hub.ts";
 import {
   RECORD_QUANTIZE_VALUES,
   type RecordQuantize,
@@ -12,6 +17,7 @@ import {
   setRecordSourcePrefs,
   useRecordSourcePrefs,
 } from "../../recording/record-source.ts";
+import { MidiActivityLight } from "../midi/MidiActivityLight";
 import { PianoRollMidiControls } from "../midi/PianoRollMidiControls";
 import { Select } from "../ui/select";
 import "../midi/midi-devices.css";
@@ -51,6 +57,30 @@ export function RecordSourceTabs({ source }: { source: RecordSource }) {
   );
 }
 
+// The devices a take records from, each with a light that shows it sending,
+// to check it's the right one before recording (#1693).
+function RecordMidiDeviceLights({ state }: { state: MidiInputState }) {
+  const { enabled, access, device, inputs } = state;
+  const chosen = device && findChosenInput(inputs, device);
+  const selected = device ? (chosen ? [chosen] : []) : inputs;
+  if (!enabled || access !== "ready" || !selected.length) {
+    return null;
+  }
+  return (
+    <ul aria-label="Recording from" className="record-midi-panel__devices">
+      {selected.map((input) => (
+        <li key={input.id}>
+          <MidiActivityLight
+            deviceId={input.id}
+            label={`MIDI in from ${midiInputLabel(input)}`}
+          />
+          {midiInputLabel(input)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // The MIDI tab: the device or the typing keyboard to record from, and the
 // grid recorded notes land on.
 export function RecordMidiPanel() {
@@ -81,7 +111,10 @@ export function RecordMidiPanel() {
             MIDI device
           </label>
           {midiInput === "device" ? (
-            <PianoRollMidiControls hub={midiInputHub} state={midi} />
+            <>
+              <PianoRollMidiControls hub={midiInputHub} state={midi} />
+              <RecordMidiDeviceLights state={midi} />
+            </>
           ) : null}
         </div>
         <div className="record-midi-panel__option">

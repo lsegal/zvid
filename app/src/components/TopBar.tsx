@@ -26,6 +26,7 @@ import { DropdownMenuEntries } from "./DropdownMenuEntries";
 import type { KeyMapControls } from "./fx/key-map-context";
 import { KeyInputControl, MidiInputControl } from "./InputModeControl";
 import { MenuChevron } from "./MenuChevron";
+import { MidiInLight } from "./midi/MidiActivityLight";
 import { ShareLinkIconButton } from "./ShareLinkButton";
 import {
   DropdownMenu,
@@ -210,6 +211,7 @@ export function TopBar(props: TopBarProps) {
       <div className="topbar__group topbar__group--right">
         <KeyInputControl map={keyMap} />
         <MidiInputControl map={midiMap} />
+        <MidiInLight />
         {/* One export at a time: a running one is managed from the status
             bar's export progress, which reopens its dialog. */}
         <button

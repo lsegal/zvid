@@ -360,3 +360,87 @@ test("a listener that claims a message is the only one told", async () => {
   input.onmidimessage?.({ data: new Uint8Array([0x90, 61, 100]) });
   assert.deepEqual(heard, ["first", "claimant"]);
 });
+
+test("taps hear every message from bound inputs, parsed or not", async () => {
+  const input = port("a", "Keys");
+  const hub = enabledHub({
+    requestAccess: async () => fakeAccess(input).access,
+    loadMappings: async () => [],
+  });
+  const heard: [string, number[], boolean][] = [];
+  hub.tap((info, data, active) => heard.push([info.id, [...data], active]));
+  await listen(hub);
+  send(input, 0xf8);
+  send(input, 0x90, 60, 100);
+  assert.deepEqual(heard, [
+    ["a", [0xf8], true],
+    ["a", [0x90, 60, 100], true],
+  ]);
+});
+
+test("a monitor binds the inputs nothing plays from, for taps only", async () => {
+  const keys = port("keys", "Keys");
+  const pads = port("pads", "Pads");
+  const hub = createMidiInputHub({
+    storage: memoryStorage({
+      enabled: true,
+      device: { id: "keys", name: "Keys" },
+    }),
+    requestAccess: async () => fakeAccess(keys, pads).access,
+    loadMappings: async () => [],
+  });
+  const heard: [string, boolean][] = [];
+  hub.tap((info, _data, active) => heard.push([info.id, active]));
+  const { messages, disconnected } = await listen(hub);
+  assert.equal(pads.onmidimessage, null);
+
+  const release = hub.monitor();
+  send(pads, 0x90, 36, 90);
+  send(keys, 0x90, 60, 100);
+  assert.deepEqual(heard, [
+    ["pads", false],
+    ["keys", true],
+  ]);
+  assert.deepEqual(
+    messages.map(([id]) => id),
+    ["keys"],
+  );
+
+  release();
+  release();
+  assert.equal(pads.onmidimessage, null);
+  assert.notEqual(keys.onmidimessage, null);
+  assert.deepEqual(disconnected, []);
+});
+
+test("an input that stops being chosen while monitored disconnects", async () => {
+  const keys = port("keys", "Keys");
+  const pads = port("pads", "Pads");
+  const hub = enabledHub({
+    requestAccess: async () => fakeAccess(keys, pads).access,
+    loadMappings: async () => [],
+  });
+  const { messages, disconnected } = await listen(hub);
+  const release = hub.monitor();
+  hub.chooseDevice({ id: "keys", name: "Keys" });
+  assert.deepEqual(disconnected, ["pads"]);
+  assert.notEqual(pads.onmidimessage, null);
+  send(pads, 0x90, 36, 90);
+  assert.deepEqual(messages, []);
+  release();
+  assert.equal(pads.onmidimessage, null);
+  assert.deepEqual(disconnected, ["pads"]);
+});
+
+test("a monitor binds nothing while MIDI is off", async () => {
+  const input = port("a", "Keys");
+  const hub = createMidiInputHub({
+    storage: memoryStorage(),
+    requestAccess: async () => fakeAccess(input).access,
+    loadMappings: async () => [],
+  });
+  hub.monitor();
+  await settle();
+  assert.equal(input.onmidimessage, null);
+  assert.equal(hub.getState().access, "idle");
+});

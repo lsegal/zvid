@@ -46,6 +46,14 @@ export type MidiInputListener = {
   disconnected: (input: MidiInputInfo) => void;
 };
 
+// Hears every message from every bound input, before it's parsed, and whether
+// the input is one the hub delivers from (`active`) or one only monitored.
+export type MidiInputTap = (
+  input: MidiInputInfo,
+  data: Uint8Array,
+  active: boolean,
+) => void;
+
 /** Where the hub is in getting Web MIDI: asked for once MIDI is turned on. */
 export type MidiAccessStatus =
   | "idle"
@@ -64,6 +72,11 @@ export type MidiInputState = {
 
 export type MidiInputHub = {
   listen: (listener: MidiInputListener) => () => void;
+  // Taps see what bound inputs send; they don't bind any input themselves.
+  tap: (tap: MidiInputTap) => () => void;
+  // While any monitor is held and MIDI is on, every connected input is bound,
+  // so taps see the devices nothing plays from too (#1693).
+  monitor: () => () => void;
   subscribe: (listener: () => void) => () => void;
   getState: () => MidiInputState;
   setEnabled: (enabled: boolean) => void;
@@ -96,8 +109,13 @@ export function createMidiInputHub({
   storage?: PrefsStorage;
 } = {}): MidiInputHub {
   const listeners = new Set<MidiInputListener>();
+  const taps = new Set<MidiInputTap>();
   const stateListeners = new Set<() => void>();
-  const bound = new Map<string, { port: MidiInputPort; info: MidiInputInfo }>();
+  const bound = new Map<
+    string,
+    { port: MidiInputPort; info: MidiInputInfo; active: boolean }
+  >();
+  let monitors = 0;
   let access: MidiAccessLike | undefined;
   let mappings: readonly MidiDeviceMapping[] = [];
   let state: MidiInputState = {
@@ -119,11 +137,22 @@ export function createMidiInputHub({
     return { id: port.id, name, ...(mapping ? { mapping } : {}) };
   }
 
-  function release(id: string, port: MidiInputPort, info: MidiInputInfo) {
-    port.onmidimessage = null;
-    bound.delete(id);
+  function disconnect(info: MidiInputInfo) {
     for (const listener of listeners) {
       listener.disconnected(info);
+    }
+  }
+
+  function release(
+    id: string,
+    port: MidiInputPort,
+    info: MidiInputInfo,
+    active: boolean,
+  ) {
+    port.onmidimessage = null;
+    bound.delete(id);
+    if (active) {
+      disconnect(info);
     }
   }
 
@@ -153,21 +182,34 @@ export function createMidiInputHub({
     const inputs = [...connected.values()].map(infoOf);
     const wanted = wantedInputs(inputs);
     const wantedIds = new Set(wanted.map((input) => input.id));
-    for (const [id, { port, info }] of bound) {
-      if (!wantedIds.has(id) || connected.get(id) !== port) {
-        release(id, port, info);
+    const monitored = monitors && state.enabled ? inputs : wanted;
+    const boundIds = new Set(monitored.map((input) => input.id));
+    for (const [id, { port, info, active }] of bound) {
+      if (!boundIds.has(id) || connected.get(id) !== port) {
+        release(id, port, info, active);
       }
     }
-    for (const info of wanted) {
+    for (const info of monitored) {
       const port = connected.get(info.id);
       const entry = bound.get(info.id);
+      const active = wantedIds.has(info.id);
       if (entry) {
+        if (entry.active && !active) {
+          disconnect(entry.info);
+        }
         entry.info = info;
+        entry.active = active;
       } else if (port) {
-        const added = { port, info };
+        const added = { port, info, active };
         bound.set(info.id, added);
         port.onmidimessage = (event) => {
-          const message = event.data && parseMidiMessage(event.data);
+          if (!event.data) {
+            return;
+          }
+          for (const tap of taps) {
+            tap(added.info, event.data, added.active);
+          }
+          const message = added.active && parseMidiMessage(event.data);
           if (message) {
             const claimant = [...listeners].find((listener) =>
               listener.claims?.(added.info, message),
@@ -228,6 +270,28 @@ export function createMidiInputHub({
       return () => {
         listeners.delete(listener);
         if (!listeners.size) {
+          sync();
+        }
+      };
+    },
+    tap(tap) {
+      taps.add(tap);
+      return () => {
+        taps.delete(tap);
+      };
+    },
+    monitor() {
+      monitors += 1;
+      if (state.enabled && state.access === "idle") {
+        void start();
+      } else {
+        sync();
+      }
+      let held = true;
+      return () => {
+        if (held) {
+          held = false;
+          monitors -= 1;
           sync();
         }
       };
