@@ -16,7 +16,7 @@ import {
 } from "../share-invite.ts";
 import {
   BUILT_IN_SIGNALING_URLS,
-  migrateLegacyStoredSignaling,
+  resolveStoredSignaling,
   splitSignalingUrls,
 } from "../signaling-servers.ts";
 import {
@@ -213,7 +213,7 @@ export function getInitialCollaborationConfig() {
   const room = paramRoom || defaults.room;
   const password = invite.password || defaults.password;
   // Invites don't choose the signaling servers; joiners use their own.
-  const signaling = migrateLegacyStoredSignaling(
+  const signaling = resolveStoredSignaling(
     stored.signaling,
     defaults.signaling,
   );
