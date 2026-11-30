@@ -73,22 +73,42 @@ jobs:
       # /api/ice-servers (worker/turn.ts) needs the TURN_KEY_ID and
       # TURN_KEY_API_TOKEN Worker secrets to offer a TURN relay. When the
       # Worker has neither, creates a Cloudflare Realtime TURN key with the
-      # deploy token and stores both. Leaves existing secrets alone, so a
-      # rotated key isn't replaced. Secrets apply without a redeploy.
+      # deploy token and stores both. Existing secrets are left alone, so a
+      # rotated key isn't replaced, unless Cloudflare rejects them: then the
+      # endpoint answers 502 with `upstreamStatus` 401, 403 or 404, and a new
+      # key replaces them. Secrets apply without a redeploy.
       - name: Provision TURN relay
         working-directory: app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          ORIGIN: https://zvid.lsegal.workers.dev
         run: |
           set -euo pipefail
           names=$(pnpm exec wrangler secret list --format json | jq -r '.[].name')
           has() { grep -qx "$1" <<<"$names"; }
           if has TURN_KEY_ID && has TURN_KEY_API_TOKEN; then
-            echo "TURN relay secrets are already set."
-            exit 0
-          fi
-          if has TURN_KEY_ID || has TURN_KEY_API_TOKEN; then
+            # Retries while the new Worker version, which reports
+            # `upstreamStatus`, propagates.
+            upstream=""
+            for _ in 1 2 3 4 5 6; do
+              body=$(curl -sS -H "Sec-Fetch-Site: same-origin" -w '\n%{http_code}' "$ORIGIN/api/ice-servers")
+              status=$(tail -n 1 <<<"$body")
+              [ "$status" = 200 ] && break
+              upstream=$(sed '$d' <<<"$body" | jq -r '.upstreamStatus // empty' 2>/dev/null || true)
+              [ -n "$upstream" ] && break
+              sleep 10
+            done
+            case "$upstream" in
+              401 | 403 | 404)
+                echo "::warning::Cloudflare TURN rejected the stored TURN key (HTTP $upstream); creating a new one."
+                ;;
+              *)
+                echo "TURN relay secrets are already set."
+                exit 0
+                ;;
+            esac
+          elif has TURN_KEY_ID || has TURN_KEY_API_TOKEN; then
             echo "::error::Only one of TURN_KEY_ID and TURN_KEY_API_TOKEN is set; set both (see app/README.md, Collaboration TURN relay)."
             exit 1
           fi
@@ -124,7 +144,7 @@ jobs:
               echo "/api/ice-servers returned TURN servers."
               exit 0
             fi
-            echo "Attempt $attempt: HTTP $status"
+            echo "Attempt $attempt: HTTP $status $(sed '$d' <<<"$body")"
             sleep 10
           done
           echo "::error::$ORIGIN/api/ice-servers did not return TURN servers"
