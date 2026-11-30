@@ -24,7 +24,12 @@ import {
   getClipPieceClips,
   syncClipsToSourceSpans,
 } from "../source-track-content.ts";
-import { INITIAL_PROJECT_STATE, LEGACY_DEFAULT_LANES } from "./constants.ts";
+import {
+  BPM_MAX,
+  BPM_MIN,
+  INITIAL_PROJECT_STATE,
+  LEGACY_DEFAULT_LANES,
+} from "./constants.ts";
 import {
   buildStandaloneProject,
   hydrateProjectMedia,
@@ -230,6 +235,35 @@ describe("a session saved without layers", () => {
       LEGACY_DEFAULT_LANES.map((lane) => [lane.id, lane.name]),
     );
     assert.equal(project.lanes.length, 3);
+  });
+});
+
+describe("a session's tempo", () => {
+  const openWithBpm = (bpm: unknown) =>
+    sessionToProject(
+      {
+        timeline: { bpm, fps: 30 } as ProjectSession["timeline"],
+        tracks: [],
+        clips: [],
+      },
+      [],
+    ).bpm;
+
+  it("clamps an out-of-range tempo to the BPM control's range", () => {
+    assert.equal(openWithBpm(0), BPM_MIN);
+    assert.equal(openWithBpm(-30), BPM_MIN);
+    assert.equal(openWithBpm(999), BPM_MAX);
+    assert.equal(openWithBpm(Number.POSITIVE_INFINITY), 120);
+  });
+
+  it("keeps a tempo within range", () => {
+    assert.equal(openWithBpm(97.5), 97.5);
+  });
+
+  it("falls back to 120 for a tempo that isn't a number", () => {
+    assert.equal(openWithBpm("fast"), 120);
+    assert.equal(openWithBpm(null), 120);
+    assert.equal(openWithBpm(Number.NaN), 120);
   });
 });
 
