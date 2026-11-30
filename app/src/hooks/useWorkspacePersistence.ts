@@ -45,6 +45,7 @@ import type {
   ProjectHistoryAction,
   ProjectHistoryState,
 } from "../project-history";
+import { describeSaveError, saveHealth } from "../save-health.ts";
 import { createWorkspaceAutosave } from "../workspace-autosave.ts";
 import {
   serializeWorkspaceSession,
@@ -179,16 +180,24 @@ export function useWorkspacePersistence({
     workspaceAccess === "owner" && collaborationMode !== "connected";
   const canSaveWorkspaceRef = useRef(canSaveWorkspace);
   canSaveWorkspaceRef.current = canSaveWorkspace;
+  const flushWorkspaceSessionRef = useRef(async () => {});
   const [workspaceAutosave] = useState(() =>
     createWorkspaceAutosave({
       serialize: () =>
         serializeWorkspaceSession(readWorkspaceSessionRef.current()),
-      write: (payload) => saveCurrentSession({ savedAt: Date.now(), payload }),
+      write: async (payload) => {
+        await saveCurrentSession({ savedAt: Date.now(), payload });
+        saveHealth.reportSuccess("autosave");
+      },
       isBusy: () => workspaceBusyRef.current,
-      onError: (error) =>
+      onError: (error) => {
+        saveHealth.reportFailure("autosave", error, () => {
+          void flushWorkspaceSessionRef.current();
+        });
         logClient("workspace:save:error", {
-          message: error instanceof Error ? error.message : String(error),
-        }),
+          message: describeSaveError(error),
+        });
+      },
     }),
   );
   const shouldSaveWorkspace = useCallback(
@@ -249,6 +258,7 @@ export function useWorkspacePersistence({
     workspaceAutosave.markDirty();
     await workspaceAutosave.flush();
   }, [shouldSaveWorkspace, workspaceAutosave]);
+  flushWorkspaceSessionRef.current = flushWorkspaceSession;
 
   useEffect(() => {
     const flush = () => {

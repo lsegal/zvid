@@ -15,6 +15,7 @@ import { logClient } from "../app/util.ts";
 import { parseSavedWorkspaceSession } from "../app/workspace-boot.ts";
 import type { SavedWorkspaceSession } from "../app/workspace-types.ts";
 import type { ProjectHistoryState } from "../project-history";
+import { saveHealth } from "../save-health.ts";
 import {
   createSessionLibraryId,
   getDuplicateName,
@@ -171,10 +172,14 @@ export function useSessionLibrary({
       knownIdRef.current = id;
       setSessionSource((current) => ({ ...current, libraryId: id }));
       setHasUnsavedChanges(false);
+      saveHealth.reportSuccess("library");
       setStatus(`Saved ${entry.name} to Sessions.`);
       await refresh();
       return true;
     } catch (error) {
+      saveHealth.reportFailure("library", error, () => {
+        void saveToLibrary();
+      });
       setStatus(`Save failed: ${describeError(error)}`);
       return false;
     }

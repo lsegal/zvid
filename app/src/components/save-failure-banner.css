@@ -1,0 +1,31 @@
+.save-failure-banner {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(92vw, 640px);
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--pink);
+  border-left-width: 4px;
+  border-radius: 12px;
+  background: light-dark(rgba(249, 250, 251, 0.98), rgba(33, 35, 50, 0.98));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  transform: translateX(-50%);
+}
+
+.save-failure-banner__body {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.save-failure-banner__body span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
