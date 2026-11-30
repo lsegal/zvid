@@ -11,13 +11,17 @@ import { projectToSession } from "./session-save.ts";
 import {
   applyCanvasPreset,
   applySessionSettings,
+  CANVAS_PRESETS,
   DEFAULT_SESSION_ENCODING,
   DEFAULT_SESSION_SETTINGS,
   exportAudioCodec,
   exportAudioSampleRate,
   exportContainer,
+  FRAME_RATES,
   formatFrameRate,
   hasSessionSettingsErrors,
+  initialCustomBitrateMbps,
+  MAX_CUSTOM_BITRATE_MBPS,
   matchCanvasPreset,
   presetBitrateMbps,
   readSessionEncoding,
@@ -163,6 +167,60 @@ describe("validateSessionSettings", () => {
     assert.ok(validateSessionSettings(custom(0.49)).bitrate);
     assert.equal(validateSessionSettings(custom(0.5)).bitrate, undefined);
     assert.equal(validateSessionSettings(custom(20)).bitrate, undefined);
+  });
+
+  it("caps a custom bitrate at MAX_CUSTOM_BITRATE_MBPS", () => {
+    const custom = (customBitrateMbps: number) =>
+      settings({
+        encoding: {
+          ...DEFAULT_SESSION_ENCODING,
+          quality: "custom",
+          customBitrateMbps,
+        },
+      });
+    assert.equal(MAX_CUSTOM_BITRATE_MBPS, 200);
+    assert.equal(
+      validateSessionSettings(custom(MAX_CUSTOM_BITRATE_MBPS)).bitrate,
+      undefined,
+    );
+    assert.equal(
+      validateSessionSettings(custom(200.5)).bitrate,
+      "Bitrate must be at most 200 Mbps.",
+    );
+    assert.equal(
+      validateSessionSettings(custom(1000)).bitrate,
+      "Bitrate must be at most 200 Mbps.",
+    );
+    assert.ok(
+      validateSessionSettings(custom(Number.POSITIVE_INFINITY)).bitrate,
+    );
+  });
+
+  it("keeps every canvas preset's bitrate within the custom maximum", () => {
+    for (const preset of CANVAS_PRESETS) {
+      for (const rate of FRAME_RATES) {
+        assert.ok(
+          presetBitrateMbps(preset.width, preset.height, rate.value, "high") <=
+            MAX_CUSTOM_BITRATE_MBPS,
+          `${preset.label} at ${rate.label} fps`,
+        );
+      }
+    }
+  });
+
+  it("starts Custom from the preset bitrate, clamped to the maximum", () => {
+    const at = (canvasWidth: number, canvasHeight: number, fps: number) =>
+      settings({
+        canvasWidth,
+        canvasHeight,
+        fps,
+        encoding: { ...DEFAULT_SESSION_ENCODING, quality: "high" },
+      });
+    const fourK = at(3840, 2160, 60);
+    assert.equal(initialCustomBitrateMbps(fourK), videoBitrateMbps(fourK));
+    const huge = at(7680, 7680, 120);
+    assert.ok(videoBitrateMbps(huge) > MAX_CUSTOM_BITRATE_MBPS);
+    assert.equal(initialCustomBitrateMbps(huge), MAX_CUSTOM_BITRATE_MBPS);
   });
 
   it("rejects a codec the device can't encode", () => {

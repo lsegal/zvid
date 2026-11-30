@@ -316,11 +316,14 @@ function ExportDialogBody({
       options.fps,
     )}`;
   const rangeLengthQ = options.outQ - options.inQ;
-  const estimate = estimateExportBytes(
-    options,
-    timing.durationSeconds,
-    isAudibleMix(model.audioMix),
-  );
+  // An invalid bitrate gives no meaningful size, so the estimate hides.
+  const estimate = errors.bitrate
+    ? undefined
+    : estimateExportBytes(
+        options,
+        timing.durationSeconds,
+        isAudibleMix(model.audioMix),
+      );
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the dialog's keyboard shortcuts.

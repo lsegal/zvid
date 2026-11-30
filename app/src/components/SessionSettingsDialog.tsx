@@ -19,6 +19,8 @@ import {
   exportContainer,
   FRAME_RATES,
   hasSessionSettingsErrors,
+  initialCustomBitrateMbps,
+  MAX_CUSTOM_BITRATE_MBPS,
   MIN_CUSTOM_BITRATE_MBPS,
   matchCanvasPreset,
   matchFrameRate,
@@ -487,7 +489,8 @@ function SessionSettingsForm({
                           ? {
                               quality: "custom",
                               customBitrateMbps:
-                                encoding.customBitrateMbps ?? bitrateMbps,
+                                encoding.customBitrateMbps ??
+                                initialCustomBitrateMbps(draft),
                             }
                           : { quality: quality.value },
                       )
@@ -505,6 +508,7 @@ function SessionSettingsForm({
                   aria-invalid={!!errors.bitrate}
                   aria-label="Video bitrate in Mbps"
                   className="session-settings__input"
+                  max={MAX_CUSTOM_BITRATE_MBPS}
                   min={MIN_CUSTOM_BITRATE_MBPS}
                   onChange={(event) =>
                     setEncoding({
