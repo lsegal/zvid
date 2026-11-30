@@ -126,6 +126,46 @@ describe("handleIceServers", () => {
     }
   });
 
+  it("logs and returns Cloudflare's status when it rejects the key", async () => {
+    const { fetcher } = cloudflareReturning(
+      Response.json(
+        { errors: [{ code: 10000, message: "Authentication error" }] },
+        { status: 401 },
+      ),
+    );
+    const logged: string[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => logged.push(args.join(" "));
+    try {
+      const response = await handleIceServers(REQUEST, ENV, fetcher);
+      assert.equal(response.status, 502);
+      assert.deepEqual(await response.json(), {
+        error: "Could not obtain TURN credentials",
+        upstreamStatus: 401,
+      });
+    } finally {
+      console.error = originalError;
+    }
+    assert.equal(logged.length, 1);
+    assert.match(logged[0], /Cloudflare TURN responded 401/);
+    assert.match(logged[0], /Authentication error/);
+  });
+
+  it("returns no upstream status when Cloudflare answers without servers", async () => {
+    const { fetcher } = cloudflareReturning(Response.json({}));
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      const response = await handleIceServers(REQUEST, ENV, fetcher);
+      assert.equal(response.status, 502);
+      assert.deepEqual(await response.json(), {
+        error: "Could not obtain TURN credentials",
+      });
+    } finally {
+      console.error = originalError;
+    }
+  });
+
   it("only answers GET", async () => {
     const { fetcher } = cloudflareReturning(Response.json({}));
     const response = await handleIceServers(

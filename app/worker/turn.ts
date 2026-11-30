@@ -34,6 +34,24 @@ export const TURN_RATE_LIMIT_PERIOD_SECONDS = 60;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
+// How much of Cloudflare's error body to log. Its errors are short JSON.
+const UPSTREAM_ERROR_LOG_LIMIT = 500;
+
+// A non-OK answer from Cloudflare TURN. Its status is logged and returned to
+// the caller, so a rejected key (401/403/404) can be told apart from an
+// outage without reading the Worker logs; the Deploy workflow re-provisions
+// the key on a rejection.
+class UpstreamError extends Error {
+  readonly status: number;
+
+  constructor(status: number, body: string) {
+    super(
+      `Cloudflare TURN responded ${status}${body ? `: ${body.slice(0, UPSTREAM_ERROR_LOG_LIMIT)}` : ""}`,
+    );
+    this.status = status;
+  }
+}
+
 // The native (Tauri) app has no Worker of its own, so it fetches relay
 // credentials from the deployed app's endpoint cross-origin: tauri://localhost
 // on macOS and Linux, http://tauri.localhost on Windows. Only these origins
@@ -179,7 +197,8 @@ async function mintIceServers(
       },
     );
     if (!response.ok) {
-      throw new Error(`Cloudflare TURN responded ${response.status}`);
+      const body = await response.text().catch(() => "");
+      throw new UpstreamError(response.status, body.trim());
     }
 
     const body = (await response.json()) as { iceServers?: unknown };
@@ -203,7 +222,12 @@ async function mintIceServers(
       `TURN credentials failed: ${error instanceof Error ? error.message : String(error)}`,
     );
     return Response.json(
-      { error: "Could not obtain TURN credentials" },
+      {
+        error: "Could not obtain TURN credentials",
+        ...(error instanceof UpstreamError
+          ? { upstreamStatus: error.status }
+          : {}),
+      },
       { status: 502, headers: NO_STORE },
     );
   }
