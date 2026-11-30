@@ -121,10 +121,18 @@ jobs:
             echo "::error::Creating a TURN key failed (the deploy token needs Account > Calls: Edit): $(jq -c '.errors' <<<"$response")"
             exit 1
           fi
-          uid=$(jq -r '.result.uid' <<<"$response")
-          key=$(jq -r '.result.key' <<<"$response")
-          echo "::add-mask::$key"
-          jq -n --arg id "$uid" --arg token "$key" \
+          # The key's API token is `result.secret`; Cloudflare shows it only
+          # in this response.
+          uid=$(jq -r '.result.uid // empty' <<<"$response")
+          secret=$(jq -r '.result.secret // empty' <<<"$response")
+          if [ -n "$secret" ]; then
+            echo "::add-mask::$secret"
+          fi
+          if [ -z "$uid" ] || [ -z "$secret" ]; then
+            echo "::error::The created TURN key has no uid or secret; response fields: $(jq -c '.result | keys? // []' <<<"$response")"
+            exit 1
+          fi
+          jq -n --arg id "$uid" --arg token "$secret" \
             '{TURN_KEY_ID: $id, TURN_KEY_API_TOKEN: $token}' |
             pnpm exec wrangler secret bulk
           echo "Created TURN key $uid and stored its secrets."
