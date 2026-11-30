@@ -17,6 +17,7 @@ import {
   exportAudioCodec,
   exportContainer,
   FRAME_RATES,
+  MIN_CUSTOM_BITRATE_MBPS,
   matchCanvasPreset,
   matchFrameRate,
   type SessionEncoding,
@@ -257,7 +258,7 @@ export function ExportSettingsForm({
             <input
               aria-label="Video bitrate (Mbps)"
               className="export-settings__number"
-              min={0.5}
+              min={MIN_CUSTOM_BITRATE_MBPS}
               onChange={(event) =>
                 setEncoding({
                   customBitrateMbps: numberValue(event.target.value),
@@ -272,9 +273,11 @@ export function ExportSettingsForm({
               }
             />
           ) : null}
-          <span className="export-settings__hint">
-            {formatNumber(videoBitrateMbps(options))} Mbps
-          </span>
+          {errors.bitrate ? null : (
+            <span className="export-settings__hint">
+              {formatNumber(videoBitrateMbps(options))} Mbps
+            </span>
+          )}
         </div>,
         errors.bitrate,
       )}
