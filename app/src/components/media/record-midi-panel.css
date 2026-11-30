@@ -53,3 +53,22 @@
   flex-direction: column;
   align-items: flex-start;
 }
+
+/* The devices a take records from, each with its activity light. */
+.record-midi-panel__devices {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 22px;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.record-midi-panel__devices li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

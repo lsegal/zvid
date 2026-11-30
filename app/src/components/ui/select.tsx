@@ -1,5 +1,6 @@
 import { CheckIcon, ChevronDownIcon } from "@heroicons/react/24/solid";
 import * as SelectPrimitive from "@radix-ui/react-select";
+import type { ReactNode } from "react";
 import "./select.css";
 
 function cn(...classes: Array<string | false | null | undefined>) {
@@ -12,12 +13,15 @@ export type SelectOption<T extends string> = {
   disabled?: boolean;
   /** Why a disabled option can't be picked, shown as its tooltip. */
   reason?: string;
+  /** Shown before the label in the list only, as a device's activity light. */
+  adornment?: ReactNode;
 };
 
 type SelectProps<T extends string> = {
   value: T;
   options: readonly SelectOption<T>[];
   onValueChange: (value: T) => void;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
   contentClassName?: string;
   disabled?: boolean;
@@ -35,6 +39,7 @@ export function Select<T extends string>({
   value,
   options,
   onValueChange,
+  onOpenChange,
   className,
   contentClassName,
   disabled,
@@ -43,6 +48,7 @@ export function Select<T extends string>({
   return (
     <SelectPrimitive.Root
       disabled={disabled}
+      onOpenChange={onOpenChange}
       onValueChange={(next) => onValueChange(next as T)}
       value={value}
     >
@@ -70,6 +76,7 @@ export function Select<T extends string>({
                 title={option.reason}
                 value={option.value}
               >
+                {option.adornment}
                 <SelectPrimitive.ItemText>
                   {option.label}
                 </SelectPrimitive.ItemText>
