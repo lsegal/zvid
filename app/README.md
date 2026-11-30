@@ -126,7 +126,7 @@ pnpm exec wrangler secret put TURN_KEY_ID
 pnpm exec wrangler secret put TURN_KEY_API_TOKEN
 ```
 
-Create the key in the Cloudflare dashboard (**Realtime → TURN Server → Create**), which shows the API token once. Without both secrets `/api/ice-servers` answers `503` and the app uses STUN only. For `wrangler dev`, put them in `app/.dev.vars`.
+The Deploy Worker workflow (`.github/workflows/deploy.yml`) sets them up: when the Worker has neither secret, it creates a Realtime TURN key with the deploy's `CLOUDFLARE_API_TOKEN` (which needs the **Account → Calls: Edit** permission) and stores both. It leaves existing secrets alone, then fails the deploy unless `/api/ice-servers` returns TURN servers. To set them by hand instead, create the key in the Cloudflare dashboard (**Realtime → TURN Server → Create**), which shows the API token once. Without both secrets `/api/ice-servers` answers `503` and the app uses STUN only. For `wrangler dev`, put them in `app/.dev.vars`.
 
 To limit abuse of the TURN key, the endpoint only mints credentials for the app itself and caps how often one client can mint them:
 
