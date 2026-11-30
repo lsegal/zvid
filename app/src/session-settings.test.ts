@@ -145,7 +145,7 @@ describe("validateSessionSettings", () => {
     );
   });
 
-  it("requires a positive custom bitrate", () => {
+  it("requires a custom bitrate of at least 0.5 Mbps", () => {
     const custom = (customBitrateMbps?: number) =>
       settings({
         encoding: {
@@ -156,6 +156,12 @@ describe("validateSessionSettings", () => {
       });
     assert.ok(validateSessionSettings(custom()).bitrate);
     assert.ok(validateSessionSettings(custom(0)).bitrate);
+    assert.equal(
+      validateSessionSettings(custom(0.001)).bitrate,
+      "Bitrate must be at least 0.5 Mbps.",
+    );
+    assert.ok(validateSessionSettings(custom(0.49)).bitrate);
+    assert.equal(validateSessionSettings(custom(0.5)).bitrate, undefined);
     assert.equal(validateSessionSettings(custom(20)).bitrate, undefined);
   });
 

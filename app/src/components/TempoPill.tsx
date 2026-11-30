@@ -18,7 +18,16 @@ const FINE_FACTOR = 10;
 // text field, and a quick tap does nothing.
 const DRAG_THRESHOLD_PX = 3;
 
+// Imported sets and session files can carry a fractional tempo (Live allows
+// 127.5 BPM). Show it with one decimal so the readout doesn't pass it off as
+// a whole number (#1696).
+export function formatBpm(bpm: number): string {
+  return String(Math.round(bpm * 10) / 10);
+}
+
 // The timeline toolbar's tempo readout, with buttons that step it by 5 BPM.
+// As with the time signature's, each button is disabled at its end of the
+// range, where it would change nothing.
 // As on a Knob's value, dragging the readout up or down raises or lowers the
 // tempo, committing on release, and holding the pointer still on it, or
 // pressing Enter, types one in.
@@ -45,6 +54,9 @@ export function TempoPill({
   // Set when the editor closes, so the readout that replaces it takes focus.
   const refocusRef = useRef(false);
   const [typed, setTyped] = useState<string | null>(null);
+  // The text the editor opened with: confirming it unchanged keeps the
+  // tempo as it is, fraction and all, rather than rounding it (#1696).
+  const seededRef = useRef<string | null>(null);
   // Guards against the input's blur re-applying a value after Enter/Escape.
   const editingRef = useRef(false);
 
@@ -66,7 +78,9 @@ export function TempoPill({
 
   const openEditor = () => {
     editingRef.current = true;
-    setTyped(bpm.toFixed(0));
+    const seeded = formatBpm(bpm);
+    seededRef.current = seeded;
+    setTyped(seeded);
   };
 
   const closeEditor = (apply: boolean) => {
@@ -77,7 +91,11 @@ export function TempoPill({
     refocusRef.current = true;
     setTyped(null);
     const parsed = Number.parseFloat(typed);
-    if (apply && Number.isFinite(parsed)) {
+    if (
+      apply &&
+      typed.trim() !== seededRef.current &&
+      Number.isFinite(parsed)
+    ) {
       setBpm(parsed);
     }
   };
@@ -148,6 +166,7 @@ export function TempoPill({
       <button
         aria-label="Decrease tempo"
         className="tempo-pill__adjust"
+        disabled={bpm <= BPM_MIN}
         onClick={() => adjust(-BPM_STEP)}
         type="button"
       >
@@ -180,7 +199,7 @@ export function TempoPill({
         </span>
       ) : (
         <button
-          aria-label={`Tempo ${shown.toFixed(0)} BPM. Edit value`}
+          aria-label={`Tempo ${formatBpm(shown)} BPM. Edit value`}
           className="tempo-pill__readout"
           onKeyDown={(event) => {
             if (event.key === "Enter") {
@@ -202,12 +221,13 @@ export function TempoPill({
           title="Drag up or down to change the tempo, or hold still to type one"
           type="button"
         >
-          {shown.toFixed(0)} BPM
+          {formatBpm(shown)} BPM
         </button>
       )}
       <button
         aria-label="Increase tempo"
         className="tempo-pill__adjust"
+        disabled={bpm >= BPM_MAX}
         onClick={() => adjust(BPM_STEP)}
         type="button"
       >

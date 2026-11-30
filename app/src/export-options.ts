@@ -188,7 +188,10 @@ export function modifiedExportFields(
   );
 }
 
-/** The options with every setting back at Session Settings. */
+/**
+ * The options with every setting back at Session Settings, and the file
+ * name's extension switched to match the session's codec.
+ */
 export function resetExportSettings(
   options: ExportOptions,
   session: SessionSettings,
@@ -196,7 +199,10 @@ export function resetExportSettings(
   return createExportOptions(
     session,
     { inQ: options.inQ, outQ: options.outQ },
-    options.fileName,
+    switchExportExtension(
+      options.fileName,
+      exportContainer(session.encoding.videoCodec),
+    ),
   );
 }
 

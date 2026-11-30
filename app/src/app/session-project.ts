@@ -56,6 +56,8 @@ import { createTextClip } from "../text-clip.ts";
 import { signatureById } from "../time-signature.ts";
 import { ZOOM_MAX, ZOOM_MIN } from "../zoom.ts";
 import {
+  BPM_MAX,
+  BPM_MIN,
   DEFAULT_LANES,
   FILL_CLIP_ACCENT,
   FILL_CLIP_TINT,
@@ -213,13 +215,23 @@ export function pickMediaByPath(
   return items.find((item) => item.name.toLowerCase() === targetBase);
 }
 
+// A session edited by hand, or written by another tool such as an Ableton
+// import, can hold any tempo. Keep it within the BPM control's range, and
+// treat a tempo that isn't a number like a missing one.
+export function readSessionBpm(value: unknown) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 120;
+  }
+  return clamp(value, BPM_MIN, BPM_MAX);
+}
+
 export function sessionToProject(
   loadedSession: ProjectSession,
   mediaItems: MediaItem[],
 ) {
   // Stacked clips on one layer would hide all but the top one.
   const { session, ...overlaps } = resolveSessionOverlaps(loadedSession);
-  const bpm = session.timeline?.bpm ?? 120;
+  const bpm = readSessionBpm(session.timeline?.bpm);
   const fps = session.timeline?.fps ?? 30;
   const lanes = (session.mainTracks ?? LEGACY_DEFAULT_LANES).map<Lane>(
     (track) => ({

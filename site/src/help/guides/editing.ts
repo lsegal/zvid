@@ -253,17 +253,21 @@ export const editing: Guide = {
             ],
             [
               "**BPM**",
-              "The session tempo, from 60 to 220. The − and + buttons step by 5.",
+              "The session tempo, from 60 to 220. The − and + buttons step by 5. Drag the readout up or down to change it, holding [[Shift]] for finer steps. Hold the pointer still on it, or focus it and press [[Enter]], to type a tempo: [[Enter]] applies it and [[Esc]] cancels. Typed tempos are rounded to whole BPM and kept within 60–220.",
             ],
             [
               "**Time Sig**",
-              "The time signature. The − and + buttons step from 1/1 to 12/8, including /3, /5 and /7 beats; or type any signature as N/M, such as 7/5, and press [[Enter]].",
+              "The time signature. The − and + buttons, or [[↑]] and [[↓]] in the field, step from 1/1 to 12/8, including /3, /5 and /7 beats. Or type any signature as N/M, such as 7/5, and press [[Enter]]; [[Esc]] cancels. Both numbers must be from 1 to 99, and anything else puts back the current signature.",
             ],
             [
               "Grid",
               "Adapts to your zoom, from whole bars down to 1/32 notes. Snapping uses whatever the grid shows.",
             ],
           ],
+        },
+        {
+          type: "p",
+          text: "Clips are placed in beats. When you change the tempo, every clip keeps its bar and beat position, so it starts earlier or later in time. When you change the time signature, clips stay at the same moment and the bar lines move around them, so a clip can start in a different bar.",
         },
         { type: "h3", text: "Zoom and pan" },
         {

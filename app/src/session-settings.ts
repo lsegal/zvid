@@ -150,6 +150,8 @@ export const UNSUPPORTED_CODEC_REASON = "Not supported on this device";
 const REFERENCE_BITRATE_MBPS = 12;
 const REFERENCE_PIXELS = 1920 * 1080;
 const REFERENCE_FPS = 30;
+/** The lowest custom video bitrate, in Mbps, an export accepts. */
+export const MIN_CUSTOM_BITRATE_MBPS = 0.5;
 const QUALITY_FACTORS: Record<Exclude<VideoQuality, "custom">, number> = {
   low: 0.35,
   medium: 0.6,
@@ -170,7 +172,7 @@ export function presetBitrateMbps(
     QUALITY_FACTORS[quality] *
     pixels ** 0.95 *
     rate ** 0.75;
-  return Math.max(0.5, Math.round(mbps * 2) / 2);
+  return Math.max(MIN_CUSTOM_BITRATE_MBPS, Math.round(mbps * 2) / 2);
 }
 
 /** The video bitrate, in Mbps, the settings export at. */
@@ -332,10 +334,10 @@ export function validateSessionSettings(
     encoding.quality === "custom" &&
     !(
       Number.isFinite(encoding.customBitrateMbps) &&
-      (encoding.customBitrateMbps ?? 0) > 0
+      (encoding.customBitrateMbps ?? 0) >= MIN_CUSTOM_BITRATE_MBPS
     )
   ) {
-    errors.bitrate = "Bitrate must be greater than 0 Mbps.";
+    errors.bitrate = `Bitrate must be at least ${MIN_CUSTOM_BITRATE_MBPS} Mbps.`;
   }
   if (
     encoding.videoCodec !== "auto" &&

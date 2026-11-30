@@ -22,7 +22,7 @@ export const exportGuide: Guide = {
         },
         {
           type: "p",
-          text: "A dot marks every setting you've changed from Session Settings, and **Reset to session settings** puts them back. Reopen Export for the same session and your last choices are still there.",
+          text: "A dot marks every setting you've changed from Session Settings, and **Reset to session settings** puts them back. Reopen Export for the same session and your last choices are still there, until the page reloads. After a reload, even of the same autosaved session, the dialog starts again from Session Settings and the default range.",
         },
       ],
     },
@@ -35,9 +35,12 @@ export const exportGuide: Guide = {
           items: [
             "Drag the **In** and **Out** markers on the range strip. They snap to beats; hold [[Shift]] to snap to frames instead.",
             "Or type them: `mm:ss:ff`, `hh:mm:ss:ff`, `ss:ff` or plain seconds. **Reset range** goes back to the default.",
+            "The last field of a timecode is frames, and must be below the frame rate: `0:30` is rejected at 15 fps but valid at 30. A typed value snaps to the nearest frame, and anything that doesn't parse quietly reverts to the previous value.",
+            "In and Out always stay at least one frame apart. Typing In past Out, or Out before In, puts it one frame from the other marker. Out can go past the end of the content.",
             "Press [[I]] and [[O]] to set them at the playhead, [[Space]] to play, and [[Enter]] to export.",
             "The transport steps by frames, jumps to In and Out, and can loop the range.",
             "By default the range runs from the first clip to the session length, or the end of the last clip.",
+            "In and Out keep their musical positions when you change the frame rate, so the timecode readout and frame count change with it.",
           ],
         },
       ],
@@ -62,12 +65,12 @@ export const exportGuide: Guide = {
             ],
             [
               "Quality",
-              "Low, Medium, High or Custom. High is 12 Mbps at 1080p 30 fps and scales with size and frame rate; Medium is 60% of that and Low 35%. Custom takes a bitrate in Mbps.",
+              "Low, Medium, High or Custom. High is 12 Mbps at 1080p 30 fps and scales with size and frame rate; Medium is 60% of that and Low 35%. Custom takes a bitrate in Mbps, from 0.5 up in steps of 0.5.",
             ],
             ["Audio", "128, 192, 256 or 320 kbps, at 44.1 or 48 kHz"],
             [
               "File name",
-              "The session name, with the right extension for the codec",
+              "The session name, with the right extension for the codec. The extension always follows the codec, so `take.mp4` saves as `take.webm` under VP8 or VP9. The characters `/ : * ? \" < > | \\` become `-`, and a name that's only an extension saves as `zvid-session`.",
             ],
           ],
         },
@@ -85,7 +88,7 @@ export const exportGuide: Guide = {
         },
         {
           type: "p",
-          text: "Under the settings, zvid estimates the file size and shows the duration and frame count.",
+          text: "Under the settings, zvid estimates the file size and shows the duration and frame count. The estimate comes from the target bitrate and is an upper bound: simple content can come out far smaller, sometimes kilobytes where the estimate says hundreds of megabytes.",
         },
       ],
     },
