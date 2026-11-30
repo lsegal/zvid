@@ -1,5 +1,11 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
+import {
+  addVideoClip,
+  frameCount,
+  openExportDialog,
+  pick,
+} from "./export-dialog-helpers.ts";
 
 // Playwright, not a component test: these run real exports and real
 // preview playback in the app.
@@ -8,7 +14,6 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 // timeline and override the session's output settings for this export only.
 // Its Session Settings pre-fill and overrides are covered by
 // ExportDialog.component.test.tsx.
-const VIDEO = new URL("./fixtures/test-pattern.mp4", import.meta.url);
 
 test.use({ viewport: { width: 1600, height: 1200 } });
 
@@ -23,14 +28,6 @@ test.beforeEach(async ({ page }) => {
   await addVideoClip(page);
 });
 
-// Picks an option from one of the dialog's dropdowns.
-async function pick(dialog: Locator, name: string, option: string) {
-  await dialog.getByRole("combobox", { name, exact: true }).click();
-  await dialog
-    .page()
-    .getByRole("option", { name: option, exact: true })
-    .click();
-}
 
 function frameRate(dialog: Locator) {
   return dialog.getByRole("combobox", { name: "Frame rate" });
@@ -40,37 +37,7 @@ async function frameRateValue(dialog: Locator) {
   return ((await frameRate(dialog).textContent()) ?? "").replace(" fps", "");
 }
 
-async function addVideoClip(page: Page) {
-  const base64 = (await readFile(VIDEO)).toString("base64");
-  const dataTransfer = await page.evaluateHandle((data) => {
-    const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
-    const transfer = new DataTransfer();
-    transfer.items.add(
-      new File([bytes], "test-pattern.mp4", { type: "video/mp4" }),
-    );
-    return transfer;
-  }, base64);
-  const target = '[data-source-track-drop-target="new-track"]';
-  for (const type of ["dragenter", "dragover", "drop"]) {
-    await page.dispatchEvent(target, type, { dataTransfer });
-  }
-  await expect(page.locator(".source-span")).toHaveCount(1, {
-    timeout: 30_000,
-  });
-  // Ctrl/Cmd-click on a source clip drops it on the arrangement.
-  await page.locator(".source-span").click({ modifiers: ["ControlOrMeta"] });
-  await expect(page.locator(".clip-card")).toHaveCount(1);
-  await expect(page.locator(".preview-placeholder")).toHaveCount(0, {
-    timeout: 30_000,
-  });
-}
 
-async function openExportDialog(page: Page) {
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
 
 // Returns the payload bounds of the first `type` box in data[start, end).
 function findBox(data: Buffer, start: number, end: number, type: string) {
@@ -105,12 +72,6 @@ function readDurationSeconds(mp4: Buffer) {
   return duration / timescale;
 }
 
-async function frameCount(dialog: Locator) {
-  const text = await dialog.locator("[data-export-estimate]").textContent();
-  const match = text?.match(/\((\d+) frames\)/);
-  if (!match) throw new Error(`No frame count in "${text}"`);
-  return Number(match[1]);
-}
 
 test("File ▸ Export ▸ Video… opens the export dialog", async ({ page }) => {
   await page.getByRole("menuitem", { name: "File", exact: true }).click();
