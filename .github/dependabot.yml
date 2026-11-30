@@ -8,6 +8,10 @@ updates:
       - /.github/actions/*
     schedule:
       interval: weekly
+    # Wait a week before proposing a new action release, so a compromised or
+    # yanked release has time to be caught before it lands here.
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns:
