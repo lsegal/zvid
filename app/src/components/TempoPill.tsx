@@ -19,6 +19,8 @@ const FINE_FACTOR = 10;
 const DRAG_THRESHOLD_PX = 3;
 
 // The timeline toolbar's tempo readout, with buttons that step it by 5 BPM.
+// As with the time signature's, each button is disabled at its end of the
+// range, where it would change nothing.
 // As on a Knob's value, dragging the readout up or down raises or lowers the
 // tempo, committing on release, and holding the pointer still on it, or
 // pressing Enter, types one in.
@@ -148,6 +150,7 @@ export function TempoPill({
       <button
         aria-label="Decrease tempo"
         className="tempo-pill__adjust"
+        disabled={bpm <= BPM_MIN}
         onClick={() => adjust(-BPM_STEP)}
         type="button"
       >
@@ -208,6 +211,7 @@ export function TempoPill({
       <button
         aria-label="Increase tempo"
         className="tempo-pill__adjust"
+        disabled={bpm >= BPM_MAX}
         onClick={() => adjust(BPM_STEP)}
         type="button"
       >

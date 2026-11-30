@@ -756,7 +756,12 @@
   transition: background 160ms ease;
 }
 
-.tempo-pill__adjust:hover {
+.tempo-pill__adjust:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tempo-pill__adjust:not(:disabled):hover {
   background: rgb(var(--tint) / 0.14);
 }
 
