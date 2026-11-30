@@ -89,7 +89,11 @@ export function TempoPill({
     refocusRef.current = true;
     setTyped(null);
     const parsed = Number.parseFloat(typed);
-    if (apply && typed.trim() !== seededRef.current && Number.isFinite(parsed)) {
+    if (
+      apply &&
+      typed.trim() !== seededRef.current &&
+      Number.isFinite(parsed)
+    ) {
       setBpm(parsed);
     }
   };
