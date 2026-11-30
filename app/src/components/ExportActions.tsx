@@ -219,7 +219,8 @@ function ExportProgressStatus({ model }: { model: ExportDialogModel }) {
 
 type ExportStatusProps = {
   model: ExportDialogModel;
-  estimateBytes: number;
+  /** The estimated file size, or undefined while it can't be known. */
+  estimateBytes?: number;
   durationSeconds: number;
   frameCount: number;
 };
@@ -234,7 +235,9 @@ export function ExportStatus({
   return (
     <div className="export-status" data-export-status="">
       <span className="export-status__estimate" data-export-estimate="">
-        ≈ {formatFileSize(estimateBytes)} ·{" "}
+        {estimateBytes === undefined
+          ? null
+          : `≈ ${formatFileSize(estimateBytes)} · `}
         {formatTimecode(durationSeconds, model.options.fps)} ({frameCount}{" "}
         frames)
       </span>

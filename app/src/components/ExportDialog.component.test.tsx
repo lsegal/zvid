@@ -192,6 +192,8 @@ describe("ExportDialog", () => {
       .toBeVisible();
     await expect.element(exportButton).toBeDisabled();
     await expect.element(dialog.getByText("1000 Mbps")).not.toBeInTheDocument();
+    // No file size is estimated from an invalid bitrate.
+    await expect.element(dialog.getByText(/≈/)).not.toBeInTheDocument();
 
     await bitrate.fill("200");
     await expect
@@ -199,6 +201,7 @@ describe("ExportDialog", () => {
       .not.toBeInTheDocument();
     await expect.element(exportButton).toBeEnabled();
     await expect.element(dialog.getByText("200 Mbps")).toBeVisible();
+    await expect.element(dialog.getByText(/≈/)).toBeVisible();
   });
 
   describe("Share", () => {
