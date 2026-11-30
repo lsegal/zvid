@@ -25,8 +25,8 @@ import { DesktopAppDialog } from "./DesktopAppDialog";
 import { DropdownMenuEntries } from "./DropdownMenuEntries";
 import type { KeyMapControls } from "./fx/key-map-context";
 import { KeyInputControl, MidiInputControl } from "./InputModeControl";
-import { MidiInLight } from "./midi/MidiActivityLight";
 import { MenuChevron } from "./MenuChevron";
+import { MidiInLight } from "./midi/MidiActivityLight";
 import { ShareLinkIconButton } from "./ShareLinkButton";
 import {
   DropdownMenu,

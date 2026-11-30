@@ -22,7 +22,11 @@ export type MidiActivityEntry = {
 };
 
 export type MidiActivity = {
-  record: (input: MidiInputInfo, data: ArrayLike<number>, active: boolean) => void;
+  record: (
+    input: MidiInputInfo,
+    data: ArrayLike<number>,
+    active: boolean,
+  ) => void;
   // The last message from `deviceId`, or from any active input without one.
   last: (deviceId?: string) => MidiActivityEntry | undefined;
   isLit: (deviceId?: string) => boolean;
@@ -30,17 +34,17 @@ export type MidiActivity = {
 };
 
 const SYSTEM_NAMES: Record<number, string> = {
-  0xf0: "SysEx",
-  0xf1: "MIDI Time Code",
-  0xf2: "Song Position",
-  0xf3: "Song Select",
-  0xf6: "Tune Request",
-  0xf8: "Clock",
-  0xfa: "Start",
-  0xfb: "Continue",
-  0xfc: "Stop",
-  0xfe: "Active Sensing",
-  0xff: "Reset",
+  240: "SysEx",
+  241: "MIDI Time Code",
+  242: "Song Position",
+  243: "Song Select",
+  246: "Tune Request",
+  248: "Clock",
+  250: "Start",
+  251: "Continue",
+  252: "Stop",
+  254: "Active Sensing",
+  255: "Reset",
 };
 
 /** A message's type, channel and numbers, as the lights' tooltips read. */

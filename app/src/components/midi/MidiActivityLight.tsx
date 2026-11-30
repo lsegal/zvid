@@ -16,11 +16,15 @@ export function MidiActivityLight({
   deviceId,
   label,
   className,
+  decorative = false,
 }: {
   activity?: MidiActivity;
   deviceId?: string;
   label: string;
   className?: string;
+  // Hidden from assistive tech where it would join a name, as in a list
+  // option; its tooltip still shows on hover.
+  decorative?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -47,6 +51,7 @@ export function MidiActivityLight({
       element.setAttribute("aria-label", text);
     };
     update();
+    describe();
     element.addEventListener("pointerenter", describe);
     element.addEventListener("focus", describe);
     const stop = activity.subscribe(update);
@@ -58,12 +63,13 @@ export function MidiActivityLight({
   }, [activity, deviceId, label]);
   return (
     <span
+      aria-hidden={decorative || undefined}
       aria-live="off"
       className={["midi-activity-light", className].filter(Boolean).join(" ")}
       data-active="false"
       data-midi-activity={deviceId ?? "all"}
       ref={ref}
-      role="img"
+      role={decorative ? undefined : "img"}
     />
   );
 }

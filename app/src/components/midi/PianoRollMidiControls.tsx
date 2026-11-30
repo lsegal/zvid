@@ -61,6 +61,7 @@ function deviceSelection({ enabled, device, access, inputs }: MidiInputState) {
       label: midiInputLabel(input),
       adornment: (
         <MidiActivityLight
+          decorative
           deviceId={input.id}
           label={`MIDI in from ${midiInputLabel(input)}`}
         />

@@ -132,6 +132,10 @@ export const audio: Guide = {
         },
         {
           type: "p",
+          text: "To check a controller is sending, watch the **IN** light beside the **MIDI** switch in the top bar while MIDI is on. Its dot fills while a device MIDI plays from sends anything, and hovering it shows the last message: the device, its type (Note On, CC, Pitch Bend…), channel and values, and how long ago it came. The **MIDI device** list has a light beside each device, which lights when that device sends whether it's chosen or not, so you can tell which is which. In **Record**'s MIDI tab, each device a take records from has its own light. zvid doesn't send MIDI, so there's no OUT light.",
+        },
+        {
+          type: "p",
           text: "To use any other controller, or give a control a different job, switch **MIDI** to its map mode, click a knob or fader in a device, and move the control. It drives that knob from then on, in place of anything it did by default. A fader that sends pitch bend, as in Mackie mode, maps the same way and shows its channel, as `PB 3`. A keyboard's pitch wheel isn't mapped while you're holding a key. Delete removes the mapping. Mappings are saved with the session and go away with their device.",
         },
         {
