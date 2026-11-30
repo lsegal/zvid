@@ -1,5 +1,10 @@
 import { useEffect } from "react";
-import { type SaveFailure, useSaveFailure } from "../save-health.ts";
+import {
+  type SaveFailure,
+  type SaveHealth,
+  saveHealth,
+  useSaveFailure,
+} from "../save-health.ts";
 import "./save-failure-banner.css";
 
 export const SAVE_FAILURE_TITLE = "This session is not being saved.";
@@ -11,8 +16,14 @@ export function describeSaveFailure(failure: SaveFailure) {
 // Stays up while the latest autosave or File › Save failed, until a save
 // succeeds, and asks before the tab closes, so the user knows their work is
 // unprotected before it is gone.
-export function SaveFailureBanner({ onExport }: { onExport: () => void }) {
-  const failure = useSaveFailure();
+export function SaveFailureBanner({
+  health = saveHealth,
+  onExport,
+}: {
+  health?: SaveHealth;
+  onExport: () => void;
+}) {
+  const failure = useSaveFailure(health);
 
   useEffect(() => {
     if (!failure) {
