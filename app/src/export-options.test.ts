@@ -146,6 +146,16 @@ describe("overrides", () => {
     assert.deepEqual(modifiedExportFields(reset, session), []);
   });
 
+  it("switch the file name's extension back to the session's container on reset", () => {
+    const changed = options({
+      fileName: "my take.webm",
+      encoding: { ...session.encoding, videoCodec: "vp9" },
+    });
+    const reset = resetExportSettings(changed, session);
+    assert.equal(reset.encoding.videoCodec, session.encoding.videoCodec);
+    assert.equal(reset.fileName, "my take.mp4");
+  });
+
   it("stay when reopened, while untouched settings follow the session", () => {
     const remembered = options({ fps: 60, inQ: 1, outQ: 3 });
     const changedSession: SessionSettings = {

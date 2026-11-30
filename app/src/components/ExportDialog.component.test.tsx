@@ -122,6 +122,12 @@ describe("ExportDialog", () => {
     await expect.element(frameRate(dialog)).toHaveTextContent("60 fps");
     await expect.element(dialog.getByLabelText("Width")).toHaveValue(1280);
 
+    // A WebM codec switches the file name to .webm.
+    await pick(dialog, "Video codec", "VP9 (WebM)");
+    await expect
+      .element(dialog.getByLabelText("File name"))
+      .toHaveValue(expect.stringMatching(/\.webm$/));
+
     // Reset restores the Session Settings, which never changed.
     await dialog
       .getByRole("button", { name: "Reset to session settings" })
@@ -129,6 +135,9 @@ describe("ExportDialog", () => {
     await expect.element(frameRate(dialog)).toHaveTextContent("30 fps");
     await expect.element(dialog.getByLabelText("Width")).toHaveValue(1920);
     await expect.element(dialog.getByLabelText("Height")).toHaveValue(1080);
+    await expect
+      .element(dialog.getByLabelText("File name"))
+      .toHaveValue(expect.stringMatching(/\.mp4$/));
     expect(modifiedDots(dialog).elements()).toHaveLength(0);
   });
 
