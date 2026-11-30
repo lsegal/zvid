@@ -1,11 +1,15 @@
-// The public y-webrtc relay is the only built-in signaling server. zvid's own
-// worker (../signaling) was the first default until its idle pings cost too
-// much to keep running; it stays available to self-host. y-webrtc connects to
-// every URL, and peers find each other through any one they share.
+// zvid's own worker (../signaling) and the public y-webrtc relay are the
+// built-in signaling servers. y-webrtc connects to every URL, and peers find
+// each other through any one they share, so either can go down without
+// breaking sharing. The worker answers keepalive pings without waking its
+// Durable Object, so idle clients stay cheap.
 export const ZVID_SIGNALING_URL = "wss://zvid-signaling.lsegal.workers.dev";
 export const PUBLIC_SIGNALING_URL = "wss://y-webrtc-eu.fly.dev";
 
-export const BUILT_IN_SIGNALING_URLS = [PUBLIC_SIGNALING_URL];
+export const BUILT_IN_SIGNALING_URLS = [
+  ZVID_SIGNALING_URL,
+  PUBLIC_SIGNALING_URL,
+];
 
 // Earlier defaults, persisted as the user's setting; they move to the current
 // default instead of pinning the user to an old server list.

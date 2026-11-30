@@ -10,8 +10,11 @@ import {
 const DEFAULT = BUILT_IN_SIGNALING_URLS.join(", ");
 
 describe("signaling defaults", () => {
-  it("uses only the public relay", () => {
-    assert.deepEqual(BUILT_IN_SIGNALING_URLS, [PUBLIC_SIGNALING_URL]);
+  it("uses zvid's worker and the public relay, so either can be down", () => {
+    assert.deepEqual(BUILT_IN_SIGNALING_URLS, [
+      ZVID_SIGNALING_URL,
+      PUBLIC_SIGNALING_URL,
+    ]);
   });
 
   it("uses the default when nothing is stored", () => {
@@ -27,6 +30,13 @@ describe("signaling defaults", () => {
     ]) {
       assert.equal(migrateLegacyStoredSignaling(stored, DEFAULT), DEFAULT);
     }
+  });
+
+  it("moves the relay-only default to the current default", () => {
+    assert.equal(
+      migrateLegacyStoredSignaling(PUBLIC_SIGNALING_URL, DEFAULT),
+      DEFAULT,
+    );
   });
 
   it("moves earlier single-server defaults to the current default", () => {
