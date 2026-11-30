@@ -6,7 +6,10 @@
 export const ZVID_SIGNALING_URL = "wss://zvid-signaling.lsegal.workers.dev";
 export const PUBLIC_SIGNALING_URL = "wss://y-webrtc-eu.fly.dev";
 
-export const BUILT_IN_SIGNALING_URLS = [ZVID_SIGNALING_URL, PUBLIC_SIGNALING_URL];
+export const BUILT_IN_SIGNALING_URLS = [
+  ZVID_SIGNALING_URL,
+  PUBLIC_SIGNALING_URL,
+];
 
 // Earlier defaults, persisted as the user's setting; they move to the current
 // default instead of pinning the user to an old server list.

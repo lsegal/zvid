@@ -33,7 +33,10 @@ describe("signaling defaults", () => {
   });
 
   it("moves the relay-only default to the current default", () => {
-    assert.equal(migrateLegacyStoredSignaling(PUBLIC_SIGNALING_URL, DEFAULT), DEFAULT);
+    assert.equal(
+      migrateLegacyStoredSignaling(PUBLIC_SIGNALING_URL, DEFAULT),
+      DEFAULT,
+    );
   });
 
   it("moves earlier single-server defaults to the current default", () => {
