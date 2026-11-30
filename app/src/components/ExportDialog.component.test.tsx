@@ -191,9 +191,7 @@ describe("ExportDialog", () => {
       .element(dialog.getByText("Bitrate must be at most 200 Mbps."))
       .toBeVisible();
     await expect.element(exportButton).toBeDisabled();
-    await expect
-      .element(dialog.getByText("1000 Mbps"))
-      .not.toBeInTheDocument();
+    await expect.element(dialog.getByText("1000 Mbps")).not.toBeInTheDocument();
 
     await bitrate.fill("200");
     await expect
