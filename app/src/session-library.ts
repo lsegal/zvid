@@ -3,6 +3,8 @@
 // workspace store, an entry holds only the serialized session (see
 // workspace-session.ts); its media stays in the media cache.
 
+import { createIdbConnection, openIdbDatabase } from "./idb-connection.ts";
+
 const DB_NAME = "zvid-session-library";
 const DB_VERSION = 1;
 const ENTRIES_STORE = "entries";
@@ -149,86 +151,75 @@ function transactionDone(transaction: IDBTransaction) {
 export function createSessionLibraryStore(
   factory?: IDBFactory,
 ): SessionLibraryStore {
-  let dbPromise: Promise<IDBDatabase> | null = null;
-
-  const openDatabase = () => {
-    if (!dbPromise) {
-      const indexedDB = factory ?? globalThis.indexedDB;
-      if (!indexedDB) {
-        return Promise.reject(new Error("IndexedDB is unavailable"));
-      }
-      dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-        request.onupgradeneeded = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains(ENTRIES_STORE)) {
-            database.createObjectStore(ENTRIES_STORE, { keyPath: "id" });
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () =>
-          reject(request.error ?? new Error("Failed to open session library"));
-      });
-      dbPromise.catch(() => {
-        dbPromise = null;
-      });
-    }
-    return dbPromise;
-  };
+  const connection = createIdbConnection(() =>
+    openIdbDatabase(
+      factory ?? globalThis.indexedDB,
+      DB_NAME,
+      DB_VERSION,
+      (database) => {
+        if (!database.objectStoreNames.contains(ENTRIES_STORE)) {
+          database.createObjectStore(ENTRIES_STORE, { keyPath: "id" });
+        }
+      },
+    ),
+  );
 
   return {
-    async list() {
-      const database = await openDatabase();
-      const transaction = database.transaction(ENTRIES_STORE, "readonly");
-      const raw = await requestResult(
-        transaction.objectStore(ENTRIES_STORE).getAll(),
-      );
-      return sortSessionLibrary(
-        raw.filter(isEntry).map((entry) => toSummary(normalizeEntry(entry))),
-      );
+    list() {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(ENTRIES_STORE, "readonly");
+        const raw = await requestResult(
+          transaction.objectStore(ENTRIES_STORE).getAll(),
+        );
+        return sortSessionLibrary(
+          raw.filter(isEntry).map((entry) => toSummary(normalizeEntry(entry))),
+        );
+      });
     },
 
-    async get(id) {
-      const database = await openDatabase();
-      const transaction = database.transaction(ENTRIES_STORE, "readonly");
-      const raw: unknown = await requestResult(
-        transaction.objectStore(ENTRIES_STORE).get(id),
-      );
-      return isEntry(raw) ? normalizeEntry(raw) : null;
+    get(id) {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(ENTRIES_STORE, "readonly");
+        const raw: unknown = await requestResult(
+          transaction.objectStore(ENTRIES_STORE).get(id),
+        );
+        return isEntry(raw) ? normalizeEntry(raw) : null;
+      });
     },
 
-    async put(entry) {
-      const database = await openDatabase();
-      const transaction = database.transaction(ENTRIES_STORE, "readwrite");
-      transaction.objectStore(ENTRIES_STORE).put(entry);
-      await transactionDone(transaction);
-    },
-
-    async update(id, patch) {
-      const database = await openDatabase();
-      const transaction = database.transaction(ENTRIES_STORE, "readwrite");
-      const store = transaction.objectStore(ENTRIES_STORE);
-      const raw: unknown = await requestResult(store.get(id));
-      if (!isEntry(raw)) {
+    put(entry) {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(ENTRIES_STORE, "readwrite");
+        transaction.objectStore(ENTRIES_STORE).put(entry);
         await transactionDone(transaction);
-        return false;
-      }
-      store.put({ ...normalizeEntry(raw), ...patch, id });
-      await transactionDone(transaction);
-      return true;
+      });
     },
 
-    async delete(id) {
-      const database = await openDatabase();
-      const transaction = database.transaction(ENTRIES_STORE, "readwrite");
-      transaction.objectStore(ENTRIES_STORE).delete(id);
-      await transactionDone(transaction);
+    update(id, patch) {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(ENTRIES_STORE, "readwrite");
+        const store = transaction.objectStore(ENTRIES_STORE);
+        const raw: unknown = await requestResult(store.get(id));
+        if (!isEntry(raw)) {
+          await transactionDone(transaction);
+          return false;
+        }
+        store.put({ ...normalizeEntry(raw), ...patch, id });
+        await transactionDone(transaction);
+        return true;
+      });
+    },
+
+    delete(id) {
+      return connection.run(async (database) => {
+        const transaction = database.transaction(ENTRIES_STORE, "readwrite");
+        transaction.objectStore(ENTRIES_STORE).delete(id);
+        await transactionDone(transaction);
+      });
     },
 
     close() {
-      const pending = dbPromise;
-      dbPromise = null;
-      void pending?.then((database) => database.close()).catch(() => {});
+      connection.close();
     },
   };
 }
