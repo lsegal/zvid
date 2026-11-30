@@ -30,7 +30,9 @@ pnpm install
 pnpm run deploy
 ```
 
-After deploy, Cloudflare will give you a Worker URL such as:
+The deployed worker answers at `wss://signal.zvid.app`, a Custom Domain set by `routes` in [wrangler.toml](wrangler.toml) (Wrangler creates its DNS record in the `zvid.app` zone on deploy), and at `wss://zvid-signaling.lsegal.workers.dev` (`workers_dev`), which stays up as a fallback. The workflow checks both answer a y-webrtc ping after each deploy.
+
+When you deploy your own copy, drop or change the `routes` entry (it names zvid's domain), and Cloudflare will give you a Worker URL such as:
 
 ```txt
 wss://zvid-signaling.<your-account>.workers.dev

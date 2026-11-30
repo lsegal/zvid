@@ -55,26 +55,38 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
-      # Opens a WebSocket to the deployed worker and expects a pong for a
-      # y-webrtc ping. Retries while the new version propagates.
+      # Opens a WebSocket to each deployed endpoint (the signal.zvid.app
+      # Custom Domain and the workers.dev fallback) and expects a pong for a
+      # y-webrtc ping. Retries while the new version propagates and, on the
+      # first deploy, while the Custom Domain's DNS record and certificate
+      # are provisioned.
       - name: Check WebSocket signaling
         env:
-          SIGNALING_URL: wss://zvid-signaling.lsegal.workers.dev
+          SIGNALING_URLS: wss://signal.zvid.app wss://zvid-signaling.lsegal.workers.dev
         run: |
-          for _ in 1 2 3 4 5 6; do
-            node -e '
-              const ws = new WebSocket(process.env.SIGNALING_URL);
-              const timer = setTimeout(() => process.exit(1), 10000);
-              ws.onopen = () => ws.send(JSON.stringify({ type: "ping" }));
-              ws.onmessage = (event) => {
-                if (JSON.parse(event.data).type !== "pong") return;
-                clearTimeout(timer);
-                ws.close();
-                process.exit(0);
-              };
-              ws.onerror = () => process.exit(1);
-            ' && exit 0
-            sleep 10
+          status=0
+          for url in $SIGNALING_URLS; do
+            ok=
+            for _ in $(seq 1 30); do
+              SIGNALING_URL="$url" node -e '
+                const ws = new WebSocket(process.env.SIGNALING_URL);
+                const timer = setTimeout(() => process.exit(1), 10000);
+                ws.onopen = () => ws.send(JSON.stringify({ type: "ping" }));
+                ws.onmessage = (event) => {
+                  if (JSON.parse(event.data).type !== "pong") return;
+                  clearTimeout(timer);
+                  ws.close();
+                  process.exit(0);
+                };
+                ws.onerror = () => process.exit(1);
+              ' && ok=1 && break
+              sleep 10
+            done
+            if [ -n "$ok" ]; then
+              echo "$url answered a ping"
+            else
+              echo "::error::$url did not answer a ping"
+              status=1
+            fi
           done
-          echo "::error::$SIGNALING_URL did not answer a ping"
-          exit 1
+          exit $status
