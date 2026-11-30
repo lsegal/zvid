@@ -28,7 +28,6 @@ test.beforeEach(async ({ page }) => {
   await addVideoClip(page);
 });
 
-
 function frameRate(dialog: Locator) {
   return dialog.getByRole("combobox", { name: "Frame rate" });
 }
@@ -36,8 +35,6 @@ function frameRate(dialog: Locator) {
 async function frameRateValue(dialog: Locator) {
   return ((await frameRate(dialog).textContent()) ?? "").replace(" fps", "");
 }
-
-
 
 // Returns the payload bounds of the first `type` box in data[start, end).
 function findBox(data: Buffer, start: number, end: number, type: string) {
@@ -71,7 +68,6 @@ function readDurationSeconds(mp4: Buffer) {
       : mp4.readUInt32BE(mvhd.start + 16);
   return duration / timescale;
 }
-
 
 test("File ▸ Export ▸ Video… opens the export dialog", async ({ page }) => {
   await page.getByRole("menuitem", { name: "File", exact: true }).click();

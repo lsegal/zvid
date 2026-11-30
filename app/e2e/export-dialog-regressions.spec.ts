@@ -49,10 +49,12 @@ test("Reset to session settings keeps the file name in step with the codec", asy
   await pick(dialog, "Video codec", "VP9 (WebM)");
   await expect(fileName(dialog)).toHaveValue("zvid-session.webm");
 
-  await dialog.getByRole("button", { name: "Reset to session settings" }).click();
-  await expect(dialog.getByRole("combobox", { name: "Video codec" })).toHaveText(
-    /Auto/,
-  );
+  await dialog
+    .getByRole("button", { name: "Reset to session settings" })
+    .click();
+  await expect(
+    dialog.getByRole("combobox", { name: "Video codec" }),
+  ).toHaveText(/Auto/);
   await expect(fileName(dialog)).toHaveValue("zvid-session.mp4");
   expect(await exportedName(page, dialog)).toBe("zvid-session.mp4");
 });
@@ -83,9 +85,9 @@ test.describe("typed file names", () => {
 test.describe("typed In and Out timecodes", () => {
   test("invalid input reverts to the previous value", async ({ page }) => {
     const dialog = await openExportDialog(page);
-    await expect(dialog.getByRole("combobox", { name: "Frame rate" })).toHaveText(
-      "15 fps",
-    );
+    await expect(
+      dialog.getByRole("combobox", { name: "Frame rate" }),
+    ).toHaveText("15 fps");
     for (const field of [inField(dialog), outField(dialog)]) {
       const before = await field.inputValue();
       // Frames must be under the frame rate, 15 here.
@@ -152,12 +154,12 @@ test("reopening keeps this export's overrides", async ({ page }) => {
   await typeTimecode(outField(dialog), "00:03:00");
 
   const expectOverrides = async () => {
-    await expect(dialog.getByRole("combobox", { name: "Frame rate" })).toHaveText(
-      "24 fps",
-    );
-    await expect(dialog.getByRole("combobox", { name: "Video codec" })).toHaveText(
-      "VP9 (WebM)",
-    );
+    await expect(
+      dialog.getByRole("combobox", { name: "Frame rate" }),
+    ).toHaveText("24 fps");
+    await expect(
+      dialog.getByRole("combobox", { name: "Video codec" }),
+    ).toHaveText("VP9 (WebM)");
     await expect(fileName(dialog)).toHaveValue("zvid-session.webm");
     await expect(inField(dialog)).toHaveValue("00:01:00");
     await expect(outField(dialog)).toHaveValue("00:03:00");
