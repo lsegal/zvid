@@ -8,6 +8,11 @@ import {
   parseIceServers,
   summarizeCollaboration,
 } from "../collaboration-diagnostics.ts";
+import {
+  type PersistedCollaborationSettings,
+  readPersistedCollaborationSettings,
+  readSignalingOverride,
+} from "../collaboration-storage.ts";
 import { loadIceServers, resolveRelayIceServersUrl } from "../ice-servers.ts";
 import {
   type InviteParams,
@@ -16,13 +21,14 @@ import {
 } from "../share-invite.ts";
 import {
   BUILT_IN_SIGNALING_URLS,
-  resolveStoredSignaling,
+  resolveSignaling,
   splitSignalingUrls,
 } from "../signaling-servers.ts";
 import {
   COLLAB_STORAGE_KEY,
   JOINED_ROOM_STORAGE_KEY,
   PALETTE,
+  SIGNALING_OVERRIDE_STORAGE_KEY,
 } from "./constants.ts";
 import type { CollaborationMode, CollaborationRemoteCursor } from "./types.ts";
 import { logClient, pickRandom } from "./util.ts";
@@ -196,27 +202,35 @@ export function getInitialCollaborationConfig() {
     return defaults;
   }
 
-  let stored: Partial<typeof defaults> = {};
+  let stored: PersistedCollaborationSettings = {};
   try {
-    const raw = window.localStorage.getItem(COLLAB_STORAGE_KEY);
-    if (raw) {
-      stored = JSON.parse(raw) as Partial<typeof defaults>;
-    }
+    stored = readPersistedCollaborationSettings(
+      window.localStorage,
+      COLLAB_STORAGE_KEY,
+    );
   } catch (error) {
     logClient("collaboration:storage:read:error", {
       message: error instanceof Error ? error.message : String(error),
     });
   }
 
+  let signalingOverride: string | undefined;
+  try {
+    signalingOverride = readSignalingOverride(
+      window.sessionStorage,
+      SIGNALING_OVERRIDE_STORAGE_KEY,
+    );
+  } catch {
+    // Without session storage there is no override.
+  }
+
   const invite = readPageInvite();
   const paramRoom = invite.room;
   const room = paramRoom || defaults.room;
   const password = invite.password || defaults.password;
-  // Invites don't choose the signaling servers; joiners use their own.
-  const signaling = resolveStoredSignaling(
-    stored.signaling,
-    defaults.signaling,
-  );
+  // Invites and saved settings don't choose the signaling servers; they come
+  // from the build's config unless this tab set an override.
+  const signaling = resolveSignaling(signalingOverride, defaults.signaling);
 
   return {
     room,

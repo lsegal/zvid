@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import {
   BUILT_IN_SIGNALING_URLS,
   PUBLIC_SIGNALING_URL,
-  resolveStoredSignaling,
+  resolveSignaling,
   ZVID_SIGNALING_URL,
 } from "./signaling-servers.ts";
 
@@ -18,22 +18,22 @@ describe("signaling defaults", () => {
     ]);
   });
 
-  it("uses the default when nothing is stored", () => {
-    assert.equal(resolveStoredSignaling(undefined, DEFAULT), DEFAULT);
-    assert.equal(resolveStoredSignaling(" , ", DEFAULT), DEFAULT);
+  it("uses the default without an override", () => {
+    assert.equal(resolveSignaling(undefined, DEFAULT), DEFAULT);
+    assert.equal(resolveSignaling(" , ", DEFAULT), DEFAULT);
   });
 
-  it("uses a stored setting as stored", () => {
+  it("uses an override as given", () => {
     assert.equal(
-      resolveStoredSignaling(PUBLIC_SIGNALING_URL, DEFAULT),
+      resolveSignaling(PUBLIC_SIGNALING_URL, DEFAULT),
       PUBLIC_SIGNALING_URL,
     );
     assert.equal(
-      resolveStoredSignaling("wss://old-default.example", DEFAULT),
+      resolveSignaling("wss://old-default.example", DEFAULT),
       "wss://old-default.example",
     );
     assert.equal(
-      resolveStoredSignaling(
+      resolveSignaling(
         `${PUBLIC_SIGNALING_URL},wss://mine.example`,
         DEFAULT,
       ),

@@ -25,10 +25,7 @@ test.afterAll(async () => {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript((url) => {
-    window.localStorage.setItem(
-      "zvid-collaboration",
-      JSON.stringify({ signaling: url }),
-    );
+    window.sessionStorage.setItem("zvid-signaling-override", url);
   }, signaling.url);
   await page.goto("/");
   await expect(page.locator(".mobile-topbar")).toBeVisible();

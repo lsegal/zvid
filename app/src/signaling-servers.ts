@@ -18,8 +18,8 @@ export function splitSignalingUrls(value: string) {
     .filter(Boolean);
 }
 
-// The stored signaling setting as stored, or the current default when unset.
-export function resolveStoredSignaling(
+// The signaling override as given, or the configured default when unset.
+export function resolveSignaling(
   value: string | undefined,
   fallback: string,
 ) {
