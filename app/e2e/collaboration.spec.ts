@@ -48,7 +48,13 @@ async function openApp(
     blockableServe = false,
     clock = false,
     signalingUrl = signaling.url,
-  }: { blockableServe?: boolean; clock?: boolean; signalingUrl?: string } = {},
+    storedSettings,
+  }: {
+    blockableServe?: boolean;
+    clock?: boolean;
+    signalingUrl?: string;
+    storedSettings?: Record<string, string>;
+  } = {},
 ) {
   const context = await browser.newContext({
     permissions: ["clipboard-read", "clipboard-write"],
@@ -58,13 +64,15 @@ async function openApp(
   if (blockableServe) {
     await blockableMediaServe(context);
   }
-  // Point the app's signaling setting at the local server.
+  // Point this tab's signaling override at the local server.
   await context.addInitScript((url) => {
-    window.localStorage.setItem(
-      "zvid-collaboration",
-      JSON.stringify({ signaling: url }),
-    );
+    window.sessionStorage.setItem("zvid-signaling-override", url);
   }, signalingUrl);
+  if (storedSettings) {
+    await context.addInitScript((settings) => {
+      window.localStorage.setItem("zvid-collaboration", settings);
+    }, JSON.stringify(storedSettings));
+  }
   const page = await context.newPage();
   // A fake clock lets a test skip the connection timeouts instead of
   // waiting them out; time still runs normally until it fast-forwards.
@@ -514,4 +522,30 @@ test("an unreachable signaling server is reported", async ({ browser }) => {
   await expect(
     guest.getByRole("dialog", { name: "Connection diagnostics" }),
   ).toContainText("Signaling ws://127.0.0.1:9Unreachable");
+});
+
+test("a signaling server saved by an older version is dropped for the configured one", async ({
+  browser,
+}) => {
+  const guest = await openApp(browser, "/?room=stale-profile", {
+    storedSettings: {
+      signaling: "ws://127.0.0.1:9",
+      name: "Velvet Tape",
+      color: "#ff7c7c",
+    },
+  });
+  await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
+    timeout: 15_000,
+  });
+  await connectionStatus(guest).click();
+  const diagnostics = guest.getByRole("dialog", {
+    name: "Connection diagnostics",
+  });
+  await expect(diagnostics).toContainText(`Signaling ${signaling.url}`);
+  await expect(diagnostics).not.toContainText(/127\.0\.0\.1:9(?!\d)/);
+  // The stale server is removed from storage; the name and color stay.
+  const stored = await guest.evaluate(() =>
+    JSON.parse(window.localStorage.getItem("zvid-collaboration") ?? "{}"),
+  );
+  expect(stored).toEqual({ name: "Velvet Tape", color: "#ff7c7c" });
 });

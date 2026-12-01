@@ -57,7 +57,12 @@ export const MAX_WAND_LAYERS = 3;
 
 export const SOURCE_TRACK_DRAG_CLEAR_DELAY_MS = 80;
 
+// The collaborator's name and color. Signaling servers are never saved here.
 export const COLLAB_STORAGE_KEY = "zvid-collaboration";
+
+// Per-tab signaling servers, used only when set explicitly (tests pointing at
+// a local server). The app never writes the resolved default here.
+export const SIGNALING_OVERRIDE_STORAGE_KEY = "zvid-signaling-override";
 
 // Per-tab record of the room this tab joined, so a refresh can rejoin it even
 // though the password is scrubbed from the address bar.

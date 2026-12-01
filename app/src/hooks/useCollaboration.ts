@@ -34,6 +34,7 @@ import {
   type CollaborationController,
   createCollaborationController,
 } from "../collaboration";
+import { buildPersistedCollaborationSettings } from "../collaboration-storage.ts";
 import type { ProjectHistoryAction } from "../project-history";
 import {
   migrateEffectAnimation,
@@ -234,18 +235,19 @@ export function useCollaboration({
     try {
       window.localStorage.setItem(
         COLLAB_STORAGE_KEY,
-        JSON.stringify({
-          signaling: collaborationSignaling,
-          name: collaborationName,
-          color: collaborationColor,
-        }),
+        JSON.stringify(
+          buildPersistedCollaborationSettings({
+            name: collaborationName,
+            color: collaborationColor,
+          }),
+        ),
       );
     } catch (error) {
       logClient("collaboration:storage:write:error", {
         message: error instanceof Error ? error.message : String(error),
       });
     }
-  }, [collaborationColor, collaborationName, collaborationSignaling]);
+  }, [collaborationColor, collaborationName]);
 
   const applyRemoteProjectState = useCallback(
     (remoteSnapshot: ProjectState) => {
