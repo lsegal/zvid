@@ -5,6 +5,7 @@ import { addEffect } from "../src/fx/stack/ops.ts";
 import type { SessionEffect } from "../src/fx/stack/types.ts";
 import { writeProjectArchive } from "../src/project-archive.ts";
 import type { ProjectSession } from "../src/session.ts";
+import { readSavedPayload } from "./saved-session.ts";
 
 // The FX Animation section (#1730) in the running app: malformed animation
 // settings in an opened session load clamped, typed knob values clamp, and
@@ -147,36 +148,6 @@ async function historyLabels(page: Page) {
 
 async function expectUndo(page: Page, label: string) {
   await expect.poll(async () => (await historyLabels(page)).undo).toBe(label);
-}
-
-// The autosaved session, as the reload restores it.
-function readSavedPayload(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<string | null>((resolve, reject) => {
-        const request = indexedDB.open("zvid-workspace");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains("sessions")) {
-            database.close();
-            resolve(null);
-            return;
-          }
-          const get = database
-            .transaction("sessions", "readonly")
-            .objectStore("sessions")
-            .get("current");
-          get.onerror = () => reject(get.error);
-          get.onsuccess = () => {
-            database.close();
-            resolve(
-              (get.result as { payload?: string } | undefined)?.payload ?? null,
-            );
-          };
-        };
-      }),
-  );
 }
 
 // The saved Pixelate animations, once the autosave includes `ready`.

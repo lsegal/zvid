@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { readSavedPayload } from "./saved-session.ts";
 
 // Kept in Playwright: undo, IndexedDB persistence and the drawer badge need the whole app; MediaRangeBar.component.test.tsx covers the rest.
 // In/Out points on media in the Media tab: shown in the Media drawer,
@@ -55,35 +56,6 @@ async function seekMedia(page: Page, seconds: number) {
     .getByRole("slider", { name: "Media position" })
     .fill(String(seconds));
   await page.locator(".media-preview__picture").click();
-}
-
-function readSavedPayload(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<string | null>((resolve, reject) => {
-        const request = indexedDB.open("zvid-workspace");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains("sessions")) {
-            database.close();
-            resolve(null);
-            return;
-          }
-          const get = database
-            .transaction("sessions", "readonly")
-            .objectStore("sessions")
-            .get("current");
-          get.onerror = () => reject(get.error);
-          get.onsuccess = () => {
-            database.close();
-            resolve(
-              (get.result as { payload?: string } | undefined)?.payload ?? null,
-            );
-          };
-        };
-      }),
-  );
 }
 
 test("In/Out points are badged, undone, kept and cleared", async ({ page }) => {

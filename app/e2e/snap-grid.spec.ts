@@ -3,6 +3,7 @@
 // session restore and save can show.
 import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { readSavedPayload } from "./saved-session.ts";
 
 // Snapping always follows the zoom-adaptive grid (#732), also in a session
 // saved with an old snap mode. A four-second test pattern at 120 BPM spans
@@ -69,36 +70,6 @@ async function dragBy(page: Page, span: Locator, deltaPx: number) {
   await page.mouse.down();
   await page.mouse.move(x + deltaPx, y, { steps: 8 });
   await page.mouse.up();
-}
-
-// The saved session payload, or null when nothing is saved.
-function readSavedPayload(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<string | null>((resolve, reject) => {
-        const request = indexedDB.open("zvid-workspace");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains("sessions")) {
-            database.close();
-            resolve(null);
-            return;
-          }
-          const get = database
-            .transaction("sessions", "readonly")
-            .objectStore("sessions")
-            .get("current");
-          get.onerror = () => reject(get.error);
-          get.onsuccess = () => {
-            database.close();
-            resolve(
-              (get.result as { payload?: string } | undefined)?.payload ?? null,
-            );
-          };
-        };
-      }),
-  );
 }
 
 test("a session saved with a snap mode loads and snaps adaptively", async ({

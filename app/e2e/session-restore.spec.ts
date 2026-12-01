@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { addLayers } from "./layers.ts";
+import { readSavedPayload } from "./saved-session.ts";
 
 // Playwright, not a component test: it reloads the page and opens second tabs
 // against the session saved in IndexedDB.
@@ -50,35 +51,6 @@ async function startNewSession(page: Page) {
   if (await prompt.isVisible()) {
     await prompt.getByRole("button", { name: "Don't Save" }).click();
   }
-}
-
-function readSavedPayload(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<string | null>((resolve, reject) => {
-        const request = indexedDB.open("zvid-workspace");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains("sessions")) {
-            database.close();
-            resolve(null);
-            return;
-          }
-          const get = database
-            .transaction("sessions", "readonly")
-            .objectStore("sessions")
-            .get("current");
-          get.onerror = () => reject(get.error);
-          get.onsuccess = () => {
-            database.close();
-            resolve(
-              (get.result as { payload?: string } | undefined)?.payload ?? null,
-            );
-          };
-        };
-      }),
-  );
 }
 
 // Waits until the autosave has written a session that mentions `text`.
