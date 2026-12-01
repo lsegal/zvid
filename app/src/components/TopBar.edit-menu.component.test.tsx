@@ -5,8 +5,11 @@ import {
   EDITOR_TEST_TIMEOUT,
   renderEditor,
   sessionWithLayers,
+  testPatternVideo,
+  withMedia,
   withTestPatternTrack,
 } from "../component-test/editor.tsx";
+import { setViewport } from "../component-test/viewport.ts";
 import { TopBar } from "./TopBar";
 
 // The top-bar Edit menu mirrors the clip, layer and Audio row right-click
@@ -201,5 +204,72 @@ describe(TopBar, { timeout: EDITOR_TEST_TIMEOUT }, () => {
     await openSubmenu(/^Clip: /);
     await userEvent.click(page.getByRole("menuitem", { name: /^Delete/ }));
     await expect.poll(() => pasted().length).toBe(0);
+  });
+
+  test("Edit ▸ Clip truncates a long clip name and stays on screen", async () => {
+    // Imported file names, and so clip names, are often this long. The clip
+    // is named after the file without its extension.
+    const name = `Screen Recording 2026-12-01 at 10.23.45 AM ${"take ".repeat(30).trim()}`;
+    await renderEditor({
+      project: withMedia(
+        [{ ...testPatternVideo(), name: `${name}.mov` }],
+        sessionWithLayers(1),
+      ),
+    });
+    await expect
+      .poll(() => document.querySelectorAll(".source-span").length)
+      .toBe(1);
+    await userEvent.click(
+      page.elementLocator(
+        document.querySelector(".source-span") as HTMLElement,
+      ),
+      { modifiers: [MOD] },
+    );
+    await expect
+      .poll(() => document.querySelector(".clip-card")?.className)
+      .toMatch(/clip-card--selected/);
+
+    // The FX panel title stays on one line, with the full name as a tooltip.
+    const title = document.querySelector(
+      ".fx-panel__toggle > span",
+    ) as HTMLElement;
+    expect(title.title).toContain(name);
+    expect(title.getClientRects()).toHaveLength(1);
+    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+
+    for (const width of [1280, 900]) {
+      await setViewport({ width, height: 720 });
+      const trigger = page
+        .getByRole("menuitem", { name: "Edit", exact: true })
+        .element()
+        .getBoundingClientRect();
+      const menu = (await openEditMenu()).element().getBoundingClientRect();
+      // A normal width, under its trigger.
+      expect(menu.width).toBeLessThanOrEqual(400);
+      expect(Math.abs(menu.left - trigger.left)).toBeLessThan(8);
+
+      // The label is cut off, with the full name as a tooltip.
+      const item = page.getByRole("menuitem", { name: /^Clip: / });
+      await expect.element(item).toHaveAttribute("title", `Clip: ${name}`);
+      const label = item
+        .element()
+        .querySelector(".dropdown-menu-entry-label") as HTMLElement;
+      expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+
+      // The submenu opens beside it, fully on screen.
+      const submenu = (await openSubmenu(/^Clip: /))
+        .element()
+        .getBoundingClientRect();
+      for (const rect of [menu, submenu]) {
+        expect(rect.left).toBeGreaterThanOrEqual(0);
+        expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+      }
+      // Escape once the menus are closed would clear the selection.
+      const openMenus = () => page.getByRole("menu").elements().length;
+      for (let open = openMenus(); open > 0; open = openMenus()) {
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(openMenus).toBeLessThan(open);
+      }
+    }
   });
 });
