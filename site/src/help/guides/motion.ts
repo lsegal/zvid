@@ -25,6 +25,10 @@ export const motion: Guide = {
         },
         {
           type: "p",
+          text: "Click the chevron in the Animation title to fold the section into a narrow strip, and click the strip to open it again. It stays folded when you turn Animation off and back on. Animation knobs take typed values like any other knob; see [Working with devices](../audio/#devices). A value past a control's range is clamped to it, so a Phase of 720 becomes 360°.",
+        },
+        {
+          type: "p",
           text: "A small trace in the Animation title draws what the knobs are doing: the in-and-out curve across a clip, the recent swings on hits, or the LFO's wave. It moves while you play.",
         },
         {
@@ -103,11 +107,11 @@ export const motion: Guide = {
             ],
             [
               "Amplitude",
-              "−10× to 10×. At 1×, a knob swings up to a quarter of its range; negative values swing the other way.",
+              "−10× to 10×; the default varies by effect. Most start at 0.5×; Move at 0.2×; Transform, Zoom & Pan, Contrast, Levels, Opacity, Color, Shape and Text at 0.3×; Analog Glitch and Digital Glitch at 0.6×. At 1×, a knob swings up to a quarter of its range; negative values swing the other way.",
             ],
             [
               "Motion",
-              "**Bounce** is one push that settles, **Wobble** a damped swing both ways, **Single** one smooth rise and fall, **None** a jump.",
+              "**Bounce** is one push that settles, **Wobble** a damped swing both ways, **Single** one smooth rise and fall, **None** a jump. The default varies by effect: Wobble for Colorize, Move, Negative Split, Analog Glitch, Distortion and Refraction, and Single for the rest.",
             ],
             [
               "Parameters",
@@ -156,10 +160,13 @@ export const motion: Guide = {
               "4 Bars, 2 Bars, 1 Bar, 1/2, 1/4, 1/8, 1/16 and 1/32, each with dotted (D) and triplet (T) values down to 1/16 (1/8). Bars follow the time signature.",
             ],
             ["Rate, free", "0.05–20 Hz (1 Hz)"],
-            ["Depth", "−10× to 10×. Negative values flip the wave."],
+            [
+              "Depth",
+              "−10× to 10×. Negative values flip the wave. It starts at the effect's Reactive Amplitude, so the LFO sweeps as far as the music would push the knobs.",
+            ],
             [
               "Phase",
-              "0–360° (0°). Offset two effects to make them alternate.",
+              "0–360° (0°). 360° is the same as 0°. Offset two effects to make them alternate.",
             ],
           ],
         },
