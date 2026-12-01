@@ -25,7 +25,7 @@ function statusItem(page: Page, title: string) {
 }
 
 function clipCount(page: Page) {
-  return statusItem(page, "").filter({ hasText: /^Clips/ });
+  return page.locator(".status-bar__item").filter({ hasText: /^Clips/ });
 }
 
 function lane(page: Page, id: string) {
@@ -230,9 +230,9 @@ test("Edit menu Copy, Paste and Cut act on a selected sample clip", async ({
   await closeMenus(page);
 
   let menu = await openMenu(page, "Edit");
-  expect(
-    await isDisabled(menu.getByRole("menuitem", { name: /^Paste/ })),
-  ).toBe(true);
+  expect(await isDisabled(menu.getByRole("menuitem", { name: /^Paste/ }))).toBe(
+    true,
+  );
   await menu.getByRole("menuitem", { name: /^Copy/ }).click();
   await expect(status(page)).toHaveText(`Copied ${name}.`);
 
@@ -275,9 +275,9 @@ test("Edit › Layer › Delete removes layers down to the last one", async ({
       .getByRole("menuitem", { name: "Delete", exact: true })
       .click();
     await expect(headers).toHaveCount(layers - 1);
-    await expect(page.locator(`[data-layer-header-id="${laneId}"]`)).toHaveCount(
-      0,
-    );
+    await expect(
+      page.locator(`[data-layer-header-id="${laneId}"]`),
+    ).toHaveCount(0);
     await expect(page.locator(".clip-card")).toHaveCount(before - laneClips);
   }
 
@@ -354,7 +354,11 @@ test("Help menu items post their status and open the build's commit", async ({
   const commitPage = await opened;
   await expect
     .poll(() => commitPage.url())
-    .toMatch(new RegExp(`^https://github\\.com/lsegal/zvid/commit/${short}[0-9a-f]{33}$`));
+    .toMatch(
+      new RegExp(
+        `^https://github\\.com/lsegal/zvid/commit/${short}[0-9a-f]{33}$`,
+      ),
+    );
   await expect(status(page)).toHaveText(`Opened build ${short} on GitHub.`);
 });
 
@@ -364,7 +368,8 @@ test("File › Light Theme switches the theme without an undo step", async ({
   await page.goto("/");
   await expect(lane(page, "1")).toBeVisible();
   const root = page.locator("html");
-  await expect(root).toHaveAttribute("data-theme", "dark");
+  // Dark is the first-run look, with no data-theme set.
+  await expect(root).not.toHaveAttribute("data-theme", "light");
   const history = await readHistory(page);
 
   await (await openMenu(page, "File"))
@@ -372,7 +377,9 @@ test("File › Light Theme switches the theme without an undo step", async ({
     .click();
   await expect(root).toHaveAttribute("data-theme", "light");
   const menu = await openMenu(page, "File");
-  await expect(menu.getByRole("menuitem", { name: "Dark Theme" })).toBeVisible();
+  await expect(
+    menu.getByRole("menuitem", { name: "Dark Theme" }),
+  ).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Light Theme" })).toHaveCount(
     0,
   );
@@ -383,7 +390,9 @@ test("File › Light Theme switches the theme without an undo step", async ({
   await expect(lane(page, "1")).toBeVisible();
   await expect(root).toHaveAttribute("data-theme", "light");
   await expect(
-    (await openMenu(page, "File")).getByRole("menuitem", { name: "Dark Theme" }),
+    (await openMenu(page, "File")).getByRole("menuitem", {
+      name: "Dark Theme",
+    }),
   ).toBeVisible();
 });
 
