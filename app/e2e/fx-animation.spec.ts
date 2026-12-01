@@ -521,7 +521,7 @@ test("a reload keeps the mode, LFO settings and collapsed state", async ({
     page,
     ([saved]) =>
       (saved?.lfo as { phase?: unknown } | undefined)?.phase === 45 &&
-      (saved?.lfo as { shape?: unknown }).shape === "Saw Down",
+      (saved?.lfo as { shape?: unknown } | undefined)?.shape === "Saw Down",
   );
 
   await page.reload();
