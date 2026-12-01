@@ -77,7 +77,16 @@
   color: var(--ink);
 }
 
+.fx-panel__toggle > span {
+  /* A long clip name stays on one line, cut off with an ellipsis. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fx-panel__toggle svg {
+  flex: none;
   width: 16px;
   height: 16px;
   transition: transform 160ms ease;

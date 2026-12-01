@@ -11,6 +11,9 @@
 .context-menu {
   position: fixed;
   min-width: 196px;
+  /* A long label, such as Edit ▸ Clip: <imported file name>, is cut off with
+     an ellipsis instead of stretching the menu past its trigger. */
+  max-width: min(360px, calc(100vw - 8px));
   max-height: calc(100vh - 8px);
   padding: 4px;
   overflow-y: auto;
@@ -55,6 +58,9 @@
 
 .context-menu__label {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Sits closer to its label than the item's gap to the shortcut. */
@@ -67,12 +73,14 @@
 }
 
 .context-menu__shortcut {
+  flex: none;
   color: var(--muted);
   font-family: 'IBM Plex Mono', monospace;
   font-size: 0.7rem;
 }
 
 .context-menu__chevron {
+  flex: none;
   width: 12px;
   height: 12px;
   margin-left: auto;
