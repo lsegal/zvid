@@ -73,7 +73,9 @@ async function selectLayer(page: Page, id: string) {
 
 // The selected layer's Pixelate device, and its Animation section.
 function device(page: Page) {
-  return page.locator('.fx-panel section.fx-device-panel[aria-label="Pixelate"]');
+  return page.locator(
+    '.fx-panel section.fx-device-panel[aria-label="Pixelate"]',
+  );
 }
 
 function section(page: Page) {
@@ -114,10 +116,7 @@ async function typeValue(scope: Locator, label: string, value: string) {
 
 async function pickOption(scope: Locator, label: string, option: string) {
   await select(scope, label).click();
-  await scope
-    .page()
-    .getByRole("option", { name: option, exact: true })
-    .click();
+  await scope.page().getByRole("option", { name: option, exact: true }).click();
   await expect(select(scope, label)).toHaveText(option);
 }
 
@@ -190,7 +189,7 @@ async function savedAnimations(
     .poll(
       async () => {
         const payload = await readSavedPayload(page);
-        animations = payload ? findAnimations(JSON.parse(payload)) : [];
+        animations = payload ? findAnimations(savedPresent(payload)) : [];
         return ready(animations);
       },
       { timeout: 30_000 },
@@ -199,7 +198,29 @@ async function savedAnimations(
   return animations;
 }
 
-// Every Pixelate effect's `animation` anywhere in a saved payload.
+// The saved session's present state. The payload stores each object once
+// in a node table, as `{ a: [...] }` or `{ o: {...} }`, and refers to it
+// as `[id]`.
+function savedPresent(payload: string) {
+  const { nodes, present } = JSON.parse(payload) as {
+    nodes: ({ a: unknown[] } | { o: Record<string, unknown> })[];
+    present: unknown;
+  };
+  const decode = (child: unknown): unknown => {
+    if (!Array.isArray(child)) {
+      return child;
+    }
+    const node = nodes[child[0] as number];
+    return "a" in node
+      ? node.a.map(decode)
+      : Object.fromEntries(
+          Object.entries(node.o).map(([key, value]) => [key, decode(value)]),
+        );
+  };
+  return decode(present);
+}
+
+// Every Pixelate effect's `animation` in a saved state.
 function findAnimations(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) {
     return value.flatMap(findAnimations);
@@ -246,6 +267,8 @@ test.afterEach(() => {
 test("malformed animation settings in an opened session load clamped", async ({
   page,
 }) => {
+  // Four layers and a wait for the autosave.
+  test.slow();
   await openSession(page, [
     lfoAnimation({
       rate: 0,
@@ -421,7 +444,7 @@ test("turning Animation off and on keeps its settings and collapsed state", asyn
 
   // Unticking the only knob leaves none moving.
   await animation.getByRole("button", { name: "Parameters: 1 of 1" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Pixels" }).click();
+  await page.getByRole("menuitemcheckbox").first().click();
   await expect(animation).toContainText("Parameters: 0 of 1");
   await page.keyboard.press("Escape");
 
@@ -513,6 +536,8 @@ test("Duplicate copies the Animation settings", async ({ page }) => {
 test("a reload keeps the mode, LFO settings and collapsed state", async ({
   page,
 }) => {
+  // Waits for the autosave and reloads twice.
+  test.slow();
   await openSession(page, [lfoAnimation()]);
   const animation = section(page);
   await pickOption(animation, "Shape", "Saw Down");
