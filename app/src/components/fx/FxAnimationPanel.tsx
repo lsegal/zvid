@@ -291,6 +291,7 @@ export function FxReactiveKnobs({
         <Knob
           accent={device.accent}
           defaultValue={defaults?.reactivity ?? 1}
+          displayScale={100}
           format={formatThreshold}
           label="Reactivity"
           max={1}

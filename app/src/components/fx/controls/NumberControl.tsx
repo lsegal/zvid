@@ -1,4 +1,7 @@
-import { getParameterFormat } from "../../../fx-chain";
+import {
+  getParameterDisplayScale,
+  getParameterFormat,
+} from "../../../fx-chain";
 import { Fader } from "../../ui/Fader";
 import { Knob } from "../../ui/Knob";
 import { useKeyMapControls } from "../key-map-context";
@@ -53,6 +56,7 @@ function LiveNumberControl({
   ) : (
     <Knob
       {...shared}
+      displayScale={getParameterDisplayScale(device.effectName, parameter.key)}
       bipolar={parameter.min < 0 && parameter.max > 0}
       taper={parameter.taper}
     />

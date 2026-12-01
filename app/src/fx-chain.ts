@@ -14,6 +14,8 @@ import {
   getEffectDomain,
   isEffectSupportedIn,
 } from "./fx-registry.ts";
+import { formatPercent, formatSignedPercent } from "./fx/params.ts";
+import { formatShapePercent } from "./fx/effects/transient-shaper/transient-shaper.ts";
 import {
   type FxDevice,
   type FxDeviceGroup,
@@ -182,6 +184,19 @@ export function getParameterFormat(effectName: string, key: string) {
     (parameter) => parameter.key === key,
   );
   return definition?.kind === "number" ? definition.format : formatRawNumber;
+}
+
+// Formats that read a 0–1 value out as a percentage.
+const PERCENT_FORMATS: ReadonlySet<(value: number) => string> = new Set([
+  formatPercent,
+  formatSignedPercent,
+  formatShapePercent,
+]);
+
+// What a parameter's readout multiplies its value by, so typing a value
+// into its knob uses the readout's units: 100 for a percentage.
+export function getParameterDisplayScale(effectName: string, key: string) {
+  return PERCENT_FORMATS.has(getParameterFormat(effectName, key)) ? 100 : 1;
 }
 
 // Knobs fill at most two rows left to right, and never fewer than two
