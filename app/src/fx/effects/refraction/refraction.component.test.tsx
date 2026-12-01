@@ -132,8 +132,8 @@ describe("Refraction", { timeout: 60_000 }, () => {
       .element(panel().getByRole("slider", { name: "Angle" }))
       .not.toBeInTheDocument();
     const before = await preview();
-    await typeValue(panel(), "Scale", "1");
-    await typeValue(panel(), "Amount", "1");
+    await typeValue(panel(), "Scale", "100");
+    await typeValue(panel(), "Amount", "100");
     await expect
       .element(panel().getByRole("slider", { name: "Amount" }))
       .toHaveAttribute("aria-valuetext", "100%");

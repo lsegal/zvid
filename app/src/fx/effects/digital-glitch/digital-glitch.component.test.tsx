@@ -125,9 +125,9 @@ describe("Digital Glitch", { timeout: 60_000 }, () => {
 
     // Glitching every block at full displacement and crush moves the
     // picture.
-    await typeValue(glitch, "Amount", "1");
-    await typeValue(glitch, "Displace", "1");
-    await typeValue(glitch, "Color Crush", "1");
+    await typeValue(glitch, "Amount", "100");
+    await typeValue(glitch, "Displace", "100");
+    await typeValue(glitch, "Color Crush", "100");
     await expect
       .element(glitch.getByRole("slider", { name: "Color Crush", exact: true }))
       .toHaveAttribute("aria-valuetext", "100%");
