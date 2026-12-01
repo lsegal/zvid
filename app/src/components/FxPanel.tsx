@@ -170,7 +170,7 @@ export function FxPanel({
           onClick={toggleInspectorCollapsed}
           type="button"
         >
-          <span>{fxPanelTitle}</span>
+          <span title={fxPanelTitle}>{fxPanelTitle}</span>
           <ChevronDownIcon aria-hidden="true" />
         </button>
 

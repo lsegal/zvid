@@ -16,17 +16,22 @@ export function trimSeparators(entries: readonly ContextMenuEntry[]) {
   return trimmed;
 }
 
-/** A submenu named after what its actions apply to, e.g. "Clip: Intro". */
+/**
+ * A submenu named after what its actions apply to, e.g. "Clip: Intro". The
+ * menu cuts a long name off with an ellipsis, so the tooltip gives it whole.
+ */
 export function selectionSubmenu(
   id: string,
   kind: string,
   name: string,
   entries: readonly ContextMenuEntry[],
 ): ContextMenuItem {
+  const label = `${kind}: ${name}`;
   return {
     type: "item",
     id,
-    label: `${kind}: ${name}`,
+    label,
+    title: label,
     submenu: trimSeparators(entries),
   };
 }

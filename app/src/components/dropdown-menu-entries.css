@@ -1,0 +1,19 @@
+/*
+ * Dropdown items built from context-menu entries (DropdownMenuEntries.tsx),
+ * such as the top bar's File and Edit menus.
+ */
+
+/* A long label, such as Edit ▸ Clip: <imported file name>, is cut off with
+   an ellipsis (its item's title gives it whole) instead of stretching the
+   menu past its trigger and pushing its submenu off screen. */
+.dropdown-menu-entry-label {
+  min-width: 0;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdown-menu-sub-chevron {
+  flex: none;
+}

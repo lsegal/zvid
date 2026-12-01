@@ -8,6 +8,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "./ui/dropdown-menu";
+import "./dropdown-menu-entries.css";
 
 /**
  * Renders context-menu entries (context-menu.ts) as dropdown items, so a
@@ -28,7 +29,7 @@ export function DropdownMenuEntries({
       return (
         <DropdownMenuSub key={entry.id}>
           <DropdownMenuSubTrigger disabled={entry.disabled} title={entry.title}>
-            <span>{entry.label}</span>
+            <span className="dropdown-menu-entry-label">{entry.label}</span>
             <ChevronRightIcon
               aria-hidden="true"
               className="dropdown-menu-sub-chevron"
@@ -48,7 +49,7 @@ export function DropdownMenuEntries({
         onSelect={() => entry.onSelect?.()}
         title={entry.title}
       >
-        <span>{entry.label}</span>
+        <span className="dropdown-menu-entry-label">{entry.label}</span>
         {entry.shortcut ? (
           <DropdownMenuShortcut>{entry.shortcut}</DropdownMenuShortcut>
         ) : null}
