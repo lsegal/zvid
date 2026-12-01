@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { readSavedPayload } from "./saved-session.ts";
 
 // Kept in Playwright: it loads the opening sample, holds back and restores
 // its media through the media cache, and reloads the page against the
@@ -98,36 +99,6 @@ async function walkUndoLabels(page: Page) {
     })
     .toBe(labels[0] ?? "Undo Open session");
   return labels;
-}
-
-// The autosaved session payload, or null when nothing is saved.
-function readSavedPayload(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<string | null>((resolve, reject) => {
-        const request = indexedDB.open("zvid-workspace");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains("sessions")) {
-            database.close();
-            resolve(null);
-            return;
-          }
-          const get = database
-            .transaction("sessions", "readonly")
-            .objectStore("sessions")
-            .get("current");
-          get.onerror = () => reject(get.error);
-          get.onsuccess = () => {
-            database.close();
-            resolve(
-              (get.result as { payload?: string } | undefined)?.payload ?? null,
-            );
-          };
-        };
-      }),
-  );
 }
 
 // Waits until the autosave has stopped changing and returns it. A reload

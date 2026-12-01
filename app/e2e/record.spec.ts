@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { readSavedPayload } from "./saved-session.ts";
 
 // Kept in Playwright: recording runs getUserMedia and MediaRecorder end to
 // end through the app's playback, undo, export and saved session.
@@ -403,35 +404,5 @@ function countAppRenders(page: Page, durationMs: number) {
 function mediaRequests(page: Page) {
   return page.evaluate(
     () => (window as unknown as { mediaRequests: number }).mediaRequests,
-  );
-}
-
-// The saved session payload, or null when nothing is saved.
-function readSavedPayload(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<string | null>((resolve, reject) => {
-        const request = indexedDB.open("zvid-workspace");
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains("sessions")) {
-            database.close();
-            resolve(null);
-            return;
-          }
-          const get = database
-            .transaction("sessions", "readonly")
-            .objectStore("sessions")
-            .get("current");
-          get.onerror = () => reject(get.error);
-          get.onsuccess = () => {
-            database.close();
-            resolve(
-              (get.result as { payload?: string } | undefined)?.payload ?? null,
-            );
-          };
-        };
-      }),
   );
 }
