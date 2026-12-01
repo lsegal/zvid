@@ -3,6 +3,8 @@
 // state that is kept in localStorage.
 
 import { parseLayerIdList, serializeLayerIdList } from "./composition-order.ts";
+import { formatShapePercent } from "./fx/effects/transient-shaper/transient-shaper.ts";
+import { formatPercent, formatSignedPercent } from "./fx/params.ts";
 import {
   FX_EFFECT_DEFINITIONS,
   type FxEffectCategory,
@@ -14,8 +16,6 @@ import {
   getEffectDomain,
   isEffectSupportedIn,
 } from "./fx-registry.ts";
-import { formatPercent, formatSignedPercent } from "./fx/params.ts";
-import { formatShapePercent } from "./fx/effects/transient-shaper/transient-shaper.ts";
 import {
   type FxDevice,
   type FxDeviceGroup,

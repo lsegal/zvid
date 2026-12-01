@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { toggleLayerId } from "./composition-order.ts";
-import {
-  STEREO_EFFECT_NAME,
-  WIDTH_KEY,
-} from "./fx/effects/stereo/stereo.ts";
+import { STEREO_EFFECT_NAME, WIDTH_KEY } from "./fx/effects/stereo/stereo.ts";
 import {
   ATTACK_KEY,
   TRANSIENT_SHAPER_EFFECT_NAME,
@@ -26,8 +23,8 @@ import {
   getDefaultLaneId,
   getDropSlot,
   getFxClipName,
-  getParameterDisplayScale,
   getFxPanelTitle,
+  getParameterDisplayScale,
   getParameterFormat,
   getStackMoveIndex,
   groupAddableEffects,
@@ -1167,7 +1164,10 @@ describe("Order Layers menu", () => {
 describe("getParameterDisplayScale", () => {
   it("types percent knobs in percent and others in their stored units", () => {
     assert.equal(getParameterDisplayScale("Pixelate", "_NumPixels"), 100);
-    assert.equal(getParameterDisplayScale(TRANSIENT_SHAPER_EFFECT_NAME, ATTACK_KEY), 100);
+    assert.equal(
+      getParameterDisplayScale(TRANSIENT_SHAPER_EFFECT_NAME, ATTACK_KEY),
+      100,
+    );
     assert.equal(getParameterDisplayScale("Colorize", "_HueOffset"), 1);
     assert.equal(getParameterDisplayScale(STEREO_EFFECT_NAME, WIDTH_KEY), 1);
   });
