@@ -118,8 +118,8 @@ describe("Delay", { timeout: 90_000 }, () => {
     // bursts and the average level rises well above the dry level.
     await userEvent.click(delay.getByRole("button", { name: "Enable Delay" }));
     await typeValue(delay, "Time", "100");
-    await typeValue(delay, "Mix", "1");
-    await typeValue(delay, "Feedback", "0.9");
+    await typeValue(delay, "Mix", "100");
+    await typeValue(delay, "Feedback", "90");
     await expect
       .element(delay.getByRole("slider", { name: "Feedback" }))
       .toHaveAttribute("aria-valuetext", "90%");

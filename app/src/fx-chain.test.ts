@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { toggleLayerId } from "./composition-order.ts";
+import { STEREO_EFFECT_NAME, WIDTH_KEY } from "./fx/effects/stereo/stereo.ts";
+import {
+  ATTACK_KEY,
+  TRANSIENT_SHAPER_EFFECT_NAME,
+} from "./fx/effects/transient-shaper/transient-shaper.ts";
 import {
   addableEffectsFor,
   canMoveDevice,
@@ -19,6 +24,7 @@ import {
   getDropSlot,
   getFxClipName,
   getFxPanelTitle,
+  getParameterDisplayScale,
   getParameterFormat,
   getStackMoveIndex,
   groupAddableEffects,
@@ -1152,5 +1158,17 @@ describe("Order Layers menu", () => {
     const added = [...layers, { id: "6", number: 6, name: "Layer 6" }];
     assert.equal(describeArrangedLayers("1", added), "Layers: 5 of 6");
     assert.equal(describeArrangedLayers("1,9", layers.slice(1)), "Layers: All");
+  });
+});
+
+describe("getParameterDisplayScale", () => {
+  it("types percent knobs in percent and others in their stored units", () => {
+    assert.equal(getParameterDisplayScale("Pixelate", "_NumPixels"), 100);
+    assert.equal(
+      getParameterDisplayScale(TRANSIENT_SHAPER_EFFECT_NAME, ATTACK_KEY),
+      100,
+    );
+    assert.equal(getParameterDisplayScale("Colorize", "_HueOffset"), 1);
+    assert.equal(getParameterDisplayScale(STEREO_EFFECT_NAME, WIDTH_KEY), 1);
   });
 });

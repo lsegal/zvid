@@ -13,6 +13,7 @@ import type { FxNumberTaper } from "../../fx/types.ts";
 import type { KeyMapButtonProps } from "../fx/key-map-context.ts";
 import { automationAccent } from "./automation-accent.ts";
 import "./knob.css";
+import { knobEditText, parseKnobText } from "./knob-text.ts";
 
 export type KnobProps = {
   value: number;
@@ -27,6 +28,12 @@ export type KnobProps = {
   accent: string;
   label: string;
   format?: (value: number) => string;
+  /**
+   * What the readout multiplies the value by, such as 100 for a 0–1 value
+   * read out as a percentage, so the type-in editor shows and parses the
+   * readout's units.
+   */
+  displayScale?: number;
   /** Fires continuously while the value changes. */
   onChange: (value: number) => void;
   /** Fires once when a drag, wheel, keyboard, reset, or typed edit ends. */
@@ -103,6 +110,7 @@ export function Knob({
   accent,
   label,
   format = defaultFormat,
+  displayScale = 1,
   onChange,
   onCommit,
   disabled = false,
@@ -314,7 +322,7 @@ export function Knob({
       return;
     }
     flushCommit();
-    setDraft(String(currentRef.current));
+    setDraft(knobEditText(currentRef.current, displayScale));
     editingRef.current = true;
     setEditing(true);
   };
@@ -325,8 +333,8 @@ export function Knob({
     }
     editingRef.current = false;
     setEditing(false);
-    const parsed = Number.parseFloat(draft);
-    if (apply && Number.isFinite(parsed)) {
+    const parsed = parseKnobText(draft, displayScale);
+    if (apply && parsed !== undefined) {
       setAndCommit(parsed);
     }
     dialRef.current?.focus();

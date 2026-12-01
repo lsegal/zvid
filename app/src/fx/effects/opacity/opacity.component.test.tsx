@@ -260,7 +260,7 @@ describe("the Opacity device", { timeout: 60_000 }, () => {
       )
       .toHaveAttribute("aria-pressed", "true");
 
-    await typeValue(fade, "Opacity", "0.4");
+    await typeValue(fade, "Opacity", "40");
     await expect.element(knob).toHaveAttribute("aria-valuetext", "40%");
     const stored = project.effects.find(
       (effect) => effect.effectName === "Opacity",

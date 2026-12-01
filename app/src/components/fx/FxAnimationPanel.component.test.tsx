@@ -300,6 +300,44 @@ describe("FX Animation", { timeout: 60_000 }, () => {
     ).toHaveLength(0);
   });
 
+  test("typing into a percent knob uses the readout's percent", async () => {
+    await openLayer();
+    await addPixelate();
+    const pixelate = section("Pixelate");
+    const animation = () => section("Pixelate animation");
+    await userEvent.click(
+      animation()
+        .getByRole("group", { name: "Mode" })
+        .getByRole("button", { name: "Reactive" }),
+    );
+
+    // The editor opens with the value as it reads, and "50" sets 50%.
+    const reactivity = animation().getByRole("slider", { name: "Reactivity" });
+    await userEvent.dblClick(
+      animation().getByRole("button", { name: /^Reactivity: 100%/ }),
+    );
+    const reactivityInput = animation().getByRole("textbox", {
+      name: "Reactivity value",
+    });
+    await expect.element(reactivityInput).toHaveValue("100");
+    await userEvent.fill(reactivityInput, "50");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(reactivity).toHaveAttribute("aria-valuetext", "50%");
+
+    // An effect knob that reads a percentage, typed with a trailing "%".
+    const pixelSize = pixelate.getByRole("slider", { name: "Pixel Size" });
+    await userEvent.dblClick(
+      pixelate.getByRole("button", { name: /^Pixel Size: 50%/ }),
+    );
+    const pixelSizeInput = pixelate.getByRole("textbox", {
+      name: "Pixel Size value",
+    });
+    await expect.element(pixelSizeInput).toHaveValue("50");
+    await userEvent.fill(pixelSizeInput, "25%");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(pixelSize).toHaveAttribute("aria-valuetext", "25%");
+  });
+
   test("Reactive settings saved before Amplitude open with it at the old Reactivity", async () => {
     // A session saved before #1428, when Reactivity scaled the swing and
     // there was no Amplitude.
