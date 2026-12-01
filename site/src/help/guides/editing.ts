@@ -337,7 +337,7 @@ export const editing: Guide = {
         {
           type: "figure",
           shot: "editing-edit-menu",
-          alt: "The Edit menu open, with Undo, Redo, Cut, Copy, Paste and submenus for the selected clip, layer and Audio.",
+          alt: "The Edit menu open with nothing selected: Undo, Redo, Cut, Copy, Paste and the Audio submenu.",
           width: 560,
         },
         {
@@ -347,15 +347,15 @@ export const editing: Guide = {
           rows: [
             [
               "**File**",
-              "New Session · Open › Session… and Samples › Default, MIDI · Import Media · Locate Offline Media… · Media Storage… · Session Settings… · Connect to Share · Save · Export › Video…, Project…",
+              "New Session · Open › Session… and Samples › Default, MIDI · Import Media · Locate Offline Media… (reads **All Media Linked** and is disabled when nothing is offline) · Media Storage… · Session Settings… · Media Sync Status… (only while media sync is showing) · **Light Theme** / **Dark Theme** · Connect to Share (**Disconnect from Share** while connected) · Save · Export › Video…, Project…",
             ],
             [
               "**Edit**",
-              "Undo and Redo, named after the change · Cut, Copy, Paste · submenus for the current **Selection**, **Clip**, **Layer** and **Audio**",
+              "Undo and Redo, named after the change · Cut, Copy, Paste · **Selection** (while there's a range selection) · **Clip: <name>** (while a layer clip is selected) · **Layer: <name>** (while a layer is selected) · **Audio** › Recompute audio",
             ],
             [
               "**Help**",
-              "Getting Started · Install Capture Plugin · Download Desktop App (in the desktop app: Check for Updates…)",
+              "Getting Started (a short hint in the status bar) · Install Capture Plugin · Download Desktop App (in the desktop app: Check for Updates…) · the build label at the bottom (`zvid`, the build's commit and its build date), which opens that commit on GitHub",
             ],
             [
               "Clip actions",
@@ -379,6 +379,14 @@ export const editing: Guide = {
               "Rename… · Duplicate · Delete · Move up · Move down",
             ],
           ],
+        },
+        {
+          type: "p",
+          text: "A selected source clip gives Edit's Cut, Copy and Paste but no **Clip** submenu; right-click the clip for its other actions. **New Session** shows its shortcut only in the desktop app, because browsers keep that shortcut for a new window. **Light Theme** / **Dark Theme** switches the whole app between themes; it isn't a session setting and isn't an undo step.",
+        },
+        {
+          type: "p",
+          text: "Opening a session or sample from **File › Open** is itself an undo step (**Undo Open session**); see [Undo and history](#undo).",
         },
         {
           type: "p",
