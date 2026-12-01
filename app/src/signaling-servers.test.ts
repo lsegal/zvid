@@ -33,10 +33,7 @@ describe("signaling defaults", () => {
       "wss://old-default.example",
     );
     assert.equal(
-      resolveSignaling(
-        `${PUBLIC_SIGNALING_URL},wss://mine.example`,
-        DEFAULT,
-      ),
+      resolveSignaling(`${PUBLIC_SIGNALING_URL},wss://mine.example`, DEFAULT),
       `${PUBLIC_SIGNALING_URL}, wss://mine.example`,
     );
   });

@@ -19,10 +19,7 @@ export function splitSignalingUrls(value: string) {
 }
 
 // The signaling override as given, or the configured default when unset.
-export function resolveSignaling(
-  value: string | undefined,
-  fallback: string,
-) {
+export function resolveSignaling(value: string | undefined, fallback: string) {
   const urls = splitSignalingUrls(value ?? "");
   return urls.length ? urls.join(", ") : fallback;
 }

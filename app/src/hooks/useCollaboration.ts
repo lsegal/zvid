@@ -20,7 +20,6 @@ import {
   rememberJoinedRoom,
 } from "../app/collaboration-config.ts";
 import { COLLAB_STORAGE_KEY, INITIAL_PROJECT_STATE } from "../app/constants.ts";
-import { buildPersistedCollaborationSettings } from "../collaboration-storage.ts";
 import type {
   ArrangementClip,
   CollaborationMode,
@@ -35,6 +34,7 @@ import {
   type CollaborationController,
   createCollaborationController,
 } from "../collaboration";
+import { buildPersistedCollaborationSettings } from "../collaboration-storage.ts";
 import type { ProjectHistoryAction } from "../project-history";
 import {
   migrateEffectAnimation,

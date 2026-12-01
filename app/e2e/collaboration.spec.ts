@@ -542,7 +542,7 @@ test("a signaling server saved by an older version is dropped for the configured
     name: "Connection diagnostics",
   });
   await expect(diagnostics).toContainText(`Signaling ${signaling.url}`);
-  await expect(diagnostics).not.toContainText("127.0.0.1:9");
+  await expect(diagnostics).not.toContainText(/127\.0\.0\.1:9(?!\d)/);
   // The stale server is removed from storage; the name and color stay.
   const stored = await guest.evaluate(() =>
     JSON.parse(window.localStorage.getItem("zvid-collaboration") ?? "{}"),
