@@ -5,6 +5,8 @@ import {
   beatsToFrames,
   createTempoMap,
   createWarpMap,
+  LoopTooShortError,
+  MAX_LOOP_PASSES,
   secondsToFrames,
   unrollClipLoop,
 } from "./time.ts";
@@ -233,6 +235,23 @@ describe("unrollClipLoop", () => {
         { arrStartBeat: 19, arrEndBeat: 20, contentStartBeat: 0 },
       ],
     );
+  });
+
+  it("refuses a loop that would unroll past the pass limit", () => {
+    assert.equal(
+      unrollClipLoop({ ...base, loopEnd: 0.0625 }, { maxPasses: 192 }).segments
+        .length,
+      192,
+    );
+    assert.throws(
+      () => unrollClipLoop({ ...base, loopEnd: 0.0625 }, { maxPasses: 191 }),
+      LoopTooShortError,
+    );
+    assert.throws(
+      () => unrollClipLoop({ ...base, loopEnd: 0.00001 }),
+      LoopTooShortError,
+    );
+    assert.ok(MAX_LOOP_PASSES >= 10_000);
   });
 
   it("emits nothing for an empty clip", () => {

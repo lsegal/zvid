@@ -261,10 +261,24 @@ export type UnrollOptions = {
    */
   isWarped?: boolean;
   tempoMap?: TempoMap;
+  /** Most loop passes to unroll. Defaults to `MAX_LOOP_PASSES`. */
+  maxPasses?: number;
 };
 
 // Content left over after float error, below which no segment is emitted.
 const EPSILON = 1e-9;
+
+/**
+ * Loop passes one clip may unroll into. A one-beat loop reaches it after
+ * more than an hour at 120 BPM, so only a damaged or hand-edited set with a
+ * vanishingly short loop hits it.
+ */
+export const MAX_LOOP_PASSES = 10_000;
+
+/** Thrown by `unrollClipLoop` when a loop would unroll past `maxPasses`. */
+export class LoopTooShortError extends RangeError {
+  name = "LoopTooShortError";
+}
 
 /**
  * Unrolls one arrangement clip into the contiguous segments it plays, in
@@ -278,12 +292,15 @@ const EPSILON = 1e-9;
  * A warped clip's content advances one beat per arrangement beat. An unwarped
  * clip's content advances one second per arrangement second, measured with
  * `options.tempoMap`.
+ *
+ * Throws `LoopTooShortError` when the loop would repeat more than
+ * `options.maxPasses` times.
  */
 export function unrollClipLoop(
   clip: ArrangementClip,
   options: UnrollOptions = {},
 ): UnrolledClip {
-  const { isWarped = true, tempoMap } = options;
+  const { isWarped = true, tempoMap, maxPasses = MAX_LOOP_PASSES } = options;
   if (!isWarped && !tempoMap) {
     throw new TypeError("Unrolling an unwarped clip needs a tempo map");
   }
@@ -314,6 +331,11 @@ export function unrollClipLoop(
     let position = clip.loopStart + (offset < 0 ? offset + loopLength : offset);
     let elapsed = 0;
     while (contentLength - elapsed > EPSILON) {
+      if (segments.length >= maxPasses) {
+        throw new LoopTooShortError(
+          `A loop of ${loopLength} unrolls into more than ${maxPasses} passes`,
+        );
+      }
       let passEnd = elapsed + clip.loopEnd - position;
       if (contentLength - passEnd <= EPSILON) {
         passEnd = contentLength;

@@ -32,6 +32,7 @@ import {
   beatsToFrames,
   createTempoMap,
   createWarpMap,
+  LoopTooShortError,
   secondsToFrames,
   type TempoMap,
   type UnrolledClip,
@@ -49,7 +50,9 @@ export type AlsSkipReason =
   /** No ZVID Capture take overlaps the clip. */
   | "no-take"
   /** The clip, or one unrolled segment of it, rounds to zero frames. */
-  | "shorter-than-frame";
+  | "shorter-than-frame"
+  /** The clip's loop is so short it would unroll into too many passes. */
+  | "loop-too-short";
 
 export interface AlsSkippedClip {
   trackId: string;
@@ -89,6 +92,30 @@ export interface AlsImportResult {
 const DEFAULT_FPS = 30;
 
 /**
+ * A set that parsed but can't be converted, such as one without a usable
+ * tempo. The message completes "<file> could not be read: …".
+ */
+export class AlsConvertError extends Error {
+  name = "AlsConvertError";
+}
+
+/** Throws `AlsConvertError` when no tempo in `doc` is usable. */
+function assertUsableTempo(doc: AlsDocument) {
+  const hasTempo =
+    doc.tempo > 0 ||
+    doc.tempoAutomation.some(
+      (point) => Number.isFinite(point.time) && point.bpm > 0,
+    );
+  if (!hasTempo) {
+    throw new AlsConvertError(
+      Number.isFinite(doc.tempo)
+        ? `its tempo (${doc.tempo} BPM) is out of range`
+        : "it has no usable tempo",
+    );
+  }
+}
+
+/**
  * The `<name>.wav` mixdown next to a `.als` file. The caller checks whether it
  * exists before passing it as `audioFilename`.
  */
@@ -102,6 +129,7 @@ export function convertAls(
   doc: AlsDocument,
   options: AlsImportOptions = {},
 ): AlsImportResult {
+  assertUsableTempo(doc);
   const tempoMap = createTempoMap(
     doc.tempoAutomation.map((point) => ({ beat: point.time, bpm: point.bpm })),
     doc.tempo,
@@ -140,11 +168,6 @@ export function convertAls(
     const trackTakes = track.isVideoTrack ? trackRecordings(track) : [];
     const matchTake = TAKE_MATCHERS[captureDevice(track)];
     for (const clip of track.clips) {
-      const content = clipContent(clip, tempoMap);
-      const recording = trackTakes.length
-        ? matchTake(trackTakes, clip, content, tempoMap)
-        : undefined;
-      const importedVideo = !track.isVideoTrack && isVideoSample(clip);
       const skip = (
         reason: AlsSkipReason,
         clipId = sessionClipId(track, clip),
@@ -156,6 +179,18 @@ export function convertAls(
           clipName: clip.name,
           reason,
         });
+      let content: ClipContent;
+      try {
+        content = clipContent(clip, tempoMap);
+      } catch (error) {
+        if (!(error instanceof LoopTooShortError)) throw error;
+        skip("loop-too-short");
+        continue;
+      }
+      const recording = trackTakes.length
+        ? matchTake(trackTakes, clip, content, tempoMap)
+        : undefined;
+      const importedVideo = !track.isVideoTrack && isVideoSample(clip);
       if (clip.disabled) skip("disabled");
       else if (track.isVideoTrack && !trackTakes.length) skip("no-recording");
       else if (track.isVideoTrack && !recording) skip("no-take");
@@ -204,7 +239,10 @@ export function convertAls(
   const projectDuration =
     transport.loopOn && transport.loopLength > 0
       ? beatsToFrames(transport.loopStart + transport.loopLength, tempoMap, fps)
-      : Math.max(0, ...clips.map((clip) => clip.frameStart + clip.frameCount));
+      : clips.reduce(
+          (end, clip) => Math.max(end, clip.frameStart + clip.frameCount),
+          0,
+        );
   const playPosition = Number.isFinite(transport.currentTime)
     ? beatsToFrames(transport.currentTime, tempoMap, fps)
     : 0;
