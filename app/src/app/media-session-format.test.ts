@@ -6,7 +6,10 @@ import {
   DEFAULT_SESSION_ENCODING,
 } from "../session-settings.ts";
 import { INITIAL_PROJECT_STATE } from "./constants.ts";
-import { adoptPendingMediaFormat } from "./media-session-format.ts";
+import {
+  adoptedMediaFormatNotes,
+  adoptPendingMediaFormat,
+} from "./media-session-format.ts";
 import { hydrateProjectMedia } from "./session-project.ts";
 import type { ProjectState } from "./types.ts";
 
@@ -137,5 +140,53 @@ describe("adoptPendingMediaFormat", () => {
     assert.equal(next.canvasWidth, 1280);
     assert.equal(next.canvasHeight, 720);
     assert.equal(next.fps, 24);
+  });
+});
+
+describe("adoptedMediaFormatNotes", () => {
+  it("notes mixed sizes when relinked takes set the canvas", () => {
+    const project = importedSet([
+      offlineTake("a"),
+      offlineTake("b"),
+      offlineTake("c"),
+    ]);
+    const next = hydrateProjectMedia(project, [
+      readTake("a", 1920, 1080, 30),
+      readTake("b", 1280, 720, 30),
+      readTake("c", 1920, 1080, 30),
+    ]);
+    assert.deepEqual(adoptedMediaFormatNotes(project, next), [
+      "2 recordings were 1920×1080, 1 was 1280×720; canvas set to 1920×1080.",
+    ]);
+  });
+
+  it("gives no note when every relinked take has the same size", () => {
+    const project = importedSet([offlineTake("a"), offlineTake("b")]);
+    const next = hydrateProjectMedia(project, [
+      readTake("a", 1280, 720, 25),
+      readTake("b", 1280, 720, 25),
+    ]);
+    assert.deepEqual(adoptedMediaFormatNotes(project, next), []);
+  });
+
+  it("waits until the last take is read", () => {
+    const project = importedSet([offlineTake("a"), offlineTake("b")]);
+    const first = hydrateProjectMedia(project, [readTake("a", 1920, 1080, 30)]);
+    assert.deepEqual(adoptedMediaFormatNotes(project, first), []);
+
+    const second = hydrateProjectMedia(first, [readTake("b", 1280, 720, 30)]);
+    assert.deepEqual(adoptedMediaFormatNotes(first, second), [
+      "1 recording was 1920×1080, 1 was 1280×720; canvas set to 1920×1080.",
+    ]);
+  });
+
+  it("gives no note once the format was adopted", () => {
+    const project = importedSet([offlineTake("a"), offlineTake("b")]);
+    const adopted = hydrateProjectMedia(project, [
+      readTake("a", 1920, 1080, 30),
+      readTake("b", 1280, 720, 30),
+    ]);
+    const again = hydrateProjectMedia(adopted, [readTake("b", 1280, 720, 30)]);
+    assert.deepEqual(adoptedMediaFormatNotes(adopted, again), []);
   });
 });
