@@ -4,6 +4,7 @@ import {
   PALETTE,
   RELINK_DURATION_TOLERANCE_SECONDS,
 } from "../app/constants.ts";
+import { adoptedMediaFormatNotes } from "../app/media-session-format.ts";
 import {
   hydrateProjectMedia,
   mediaFrameRate,
@@ -37,7 +38,6 @@ import {
   createMediaRelinker,
   type MediaRelinkCandidate,
 } from "../media-relink";
-import { adoptedMediaFormatNotes } from "../app/media-session-format.ts";
 import { revokeObjectUrl } from "../object-url-retention.ts";
 import {
   matchOfflineMedia,
