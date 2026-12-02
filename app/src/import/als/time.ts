@@ -17,6 +17,8 @@ export type TempoPoint = {
 export type TempoMap = {
   beatsToSeconds(beats: number): number;
   secondsToBeats(seconds: number): number;
+  /** Tempo in effect at `beats`; at a step, the tempo after it. */
+  bpmAtBeat(beats: number): number;
 };
 
 /**
@@ -121,6 +123,10 @@ export function createTempoMap(
 
   return {
     beatsToSeconds: (beat) => secondsIn(regionOfBeat(beat), beat),
+    bpmAtBeat(beat) {
+      const region = regionOfBeat(beat);
+      return region.anchorBpm + region.rate * (beat - region.anchorBeat);
+    },
     secondsToBeats(seconds) {
       let index = 0;
       while (

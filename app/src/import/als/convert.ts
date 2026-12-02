@@ -228,7 +228,10 @@ export function convertAls(
     clips,
     selections: [],
     timeline: {
-      bpm: doc.tempo,
+      // One session BPM can't follow tempo changes, so take the tempo at
+      // the start of the arrangement, where bar 1 lines up with Live. The
+      // saved Manual value follows wherever the playhead last left it.
+      bpm: tempoMap.bpmAtBeat(0),
       fps,
       ...(dimensions && {
         canvasWidth: dimensions[0],

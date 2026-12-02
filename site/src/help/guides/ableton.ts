@@ -169,7 +169,7 @@ export const ableton: Guide = {
             "Each arrangement clip on a track with ZVID Capture plays the take recorded under it. Where takes overlap, the one covering the most of the clip wins, then the newest.",
             "Audio clips whose sample is a video file play as video.",
             "In a set with no video, every audio and MIDI track comes in: audio clips play their samples, and MIDI clips become placeholders you can link video to.",
-            "Warp markers and tempo changes, including automation, place every clip at the right moment. The session takes the set's tempo.",
+            "Warp markers and tempo changes, including automation, place every clip at the right moment. The session takes the tempo at the start of the arrangement, so bar 1 lines up with Live's.",
             "Looped clips are unrolled into one clip per pass. Disabled clips are skipped.",
             "The loop brace, when it's on, sets the session length, and the playhead stays where you left it.",
             "Canvas size and frame rate come from your recordings.",
