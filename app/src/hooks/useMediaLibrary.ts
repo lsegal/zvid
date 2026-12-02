@@ -4,6 +4,7 @@ import {
   PALETTE,
   RELINK_DURATION_TOLERANCE_SECONDS,
 } from "../app/constants.ts";
+import { adoptedMediaFormatNotes } from "../app/media-session-format.ts";
 import {
   hydrateProjectMedia,
   mediaFrameRate,
@@ -183,7 +184,7 @@ export function useMediaLibrary({
           0,
         );
         if (!result) {
-          return;
+          return undefined;
         }
 
         if (
@@ -204,14 +205,15 @@ export function useMediaLibrary({
           previewUrl,
         };
         seedLocalMediaItems([analyzed]);
-        hydrateProject((current) =>
-          hydrateProjectMedia(current, [toShareableMediaItem(analyzed)]),
-        );
+        const shareable = toShareableMediaItem(analyzed);
+        hydrateProject((current) => hydrateProjectMedia(current, [shareable]));
+        return shareable;
       } catch (error) {
         logClient("media:adopt:analyze:error", {
           mediaId,
           message: error instanceof Error ? error.message : String(error),
         });
+        return undefined;
       }
     },
     [hydrateProject, seedLocalMediaItems],
@@ -294,8 +296,13 @@ export function useMediaLibrary({
         return { previewUrl, warning };
       }
 
-      await analyzeAdoptedMedia(mediaId, blob, existing, previewUrl);
-      return { previewUrl, warning };
+      const analyzed = await analyzeAdoptedMedia(
+        mediaId,
+        blob,
+        existing,
+        previewUrl,
+      );
+      return { previewUrl, warning, ...(analyzed && { analyzed }) };
     },
     [
       analyzeAdoptedMedia,
@@ -442,6 +449,7 @@ export function useMediaLibrary({
 
 export type MediaLibraryCommandsInputs = {
   projectMediaItems: MediaItem[];
+  projectSnapshotRef: { current: ProjectState };
   refuseReadOnlyEdit: () => boolean;
   commitProjectChange: (label: string, updater: ProjectUpdater) => void;
   seedLocalMediaItems: (items: MediaItem[]) => void;
@@ -465,6 +473,7 @@ export type MediaImportResult = { imported: MediaItem[]; error?: string };
 // useMediaLibrary, so useMediaImport calls this hook after it.
 export function useMediaLibraryCommands({
   projectMediaItems,
+  projectSnapshotRef,
   refuseReadOnlyEdit,
   commitProjectChange,
   seedLocalMediaItems,
@@ -677,13 +686,18 @@ export function useMediaLibraryCommands({
 
   // Rows show a spinner from the moment a batch starts until their own file
   // has been verified and adopted, so progress is visible item by item.
-  function createOfflineMediaRelinker() {
+  // Collects what reading each linked file found into `analyzed`.
+  function createOfflineMediaRelinker(analyzed: MediaItem[]) {
     return createMediaRelinker({
       offlineMedia,
       mediaItemsById,
       adoptMediaBlob: async (mediaId, blob, options) => {
         try {
-          return await adoptMediaBlob(mediaId, blob, options);
+          const result = await adoptMediaBlob(mediaId, blob, options);
+          if (result.analyzed) {
+            analyzed.push(result.analyzed);
+          }
+          return result;
         } finally {
           updateRelinkingMediaIds([mediaId], false);
         }
@@ -706,20 +720,36 @@ export function useMediaLibraryCommands({
     });
   }
 
-  // Replaces a status that still says the session's media is offline.
-  function reportRelink(report: RelinkReport) {
+  // Links offline media with `relink` and reports it, replacing a status
+  // that still says the session's media is offline. Linked takes that set a
+  // pending canvas add the note an import gives when their sizes differ.
+  async function relinkAndReport(
+    relink: (
+      relinker: ReturnType<typeof createOfflineMediaRelinker>,
+    ) => Promise<RelinkReport>,
+  ) {
+    const before = projectSnapshotRef.current;
+    const analyzed: MediaItem[] = [];
+    const report = await relink(createOfflineMediaRelinker(analyzed));
     const linked = report.outcomes.filter(
       (outcome) => outcome.status === "linked",
     ).length;
     if (!linked) {
       return report;
     }
+
+    const notes = adoptedMediaFormatNotes(
+      before,
+      hydrateProjectMedia(before, analyzed),
+    );
     setStatus(
-      `Linked ${pluralize(linked, "media file")}. ${
+      [
+        `Linked ${pluralize(linked, "media file")}.`,
         report.remainingOffline > 0
           ? `${pluralize(report.remainingOffline, "media file")} still offline.`
-          : "All media is online."
-      }`,
+          : "All media is online.",
+        ...notes,
+      ].join(" "),
     );
     return report;
   }
@@ -732,8 +762,8 @@ export function useMediaLibraryCommands({
     const ids = matches.map(({ item }) => item.id);
     updateRelinkingMediaIds(ids, true);
     try {
-      return reportRelink(
-        await createOfflineMediaRelinker().relinkMedia(candidates),
+      return await relinkAndReport((relinker) =>
+        relinker.relinkMedia(candidates),
       );
     } finally {
       updateRelinkingMediaIds(ids, false);
@@ -746,8 +776,8 @@ export function useMediaLibraryCommands({
   ) {
     updateRelinkingMediaIds([itemId], true);
     try {
-      return reportRelink(
-        await createOfflineMediaRelinker().relinkMediaItem(itemId, candidate),
+      return await relinkAndReport((relinker) =>
+        relinker.relinkMediaItem(itemId, candidate),
       );
     } finally {
       updateRelinkingMediaIds([itemId], false);

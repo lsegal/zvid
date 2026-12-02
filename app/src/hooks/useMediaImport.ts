@@ -11,7 +11,10 @@ import { useSourceTrackDrop } from "./useSourceTrackDrop.ts";
 
 export type MediaImportInputs = {
   project: ProjectState;
-  store: Pick<ProjectStore, "refuseReadOnlyEdit" | "commitProjectChange">;
+  store: Pick<
+    ProjectStore,
+    "refuseReadOnlyEdit" | "commitProjectChange" | "projectSnapshotRef"
+  >;
   media: Pick<
     AppMedia,
     | "mediaItems"
@@ -58,7 +61,7 @@ export function useMediaImport({
   setStatus,
 }: MediaImportInputs) {
   const { mediaItems: projectMediaItems, sourceSpans, snapEnabled } = project;
-  const { refuseReadOnlyEdit, commitProjectChange } = store;
+  const { refuseReadOnlyEdit, commitProjectChange, projectSnapshotRef } = store;
   const {
     mediaItems,
     mediaItemsById,
@@ -82,6 +85,7 @@ export function useMediaImport({
   });
   const mediaCommands = useMediaLibraryCommands({
     projectMediaItems,
+    projectSnapshotRef,
     refuseReadOnlyEdit,
     commitProjectChange,
     seedLocalMediaItems,

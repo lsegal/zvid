@@ -326,6 +326,8 @@ export type LocalMediaOverride = {
 export type AdoptMediaResult = {
   previewUrl: string;
   warning?: string;
+  // What reading the file found, when it was read.
+  analyzed?: MediaItem;
 };
 
 // Tracks the offline refs of a just-opened session until cache hydration
