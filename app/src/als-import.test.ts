@@ -34,12 +34,13 @@ const LAYERS_SET = `<?xml version="1.0" encoding="UTF-8"?>
 // 120 BPM in 4/4, whose clips loop a 4-beat pattern.
 function midiOnlySet(
   tracks: Array<{ name: string; start: number; end: number }>,
+  { tempo = 120, loopEnd = 4 } = {},
 ) {
   const clip = (start: number, end: number) => `
     <MidiClip Id="0" Time="${start}">
       <CurrentStart Value="${start}" /><CurrentEnd Value="${end}" />
       <Loop>
-        <LoopStart Value="0" /><LoopEnd Value="4" /><StartRelative Value="0" />
+        <LoopStart Value="0" /><LoopEnd Value="${loopEnd}" /><StartRelative Value="0" />
         <LoopOn Value="true" />
         <HiddenLoopStart Value="0" /><HiddenLoopEnd Value="4" />
       </Loop>
@@ -59,7 +60,7 @@ function midiOnlySet(
   <LiveSet>
     <Tracks>${midiTracks.join("")}</Tracks>
     <MainTrack><DeviceChain><Mixer>
-      <Tempo><Manual Value="120" /></Tempo>
+      <Tempo><Manual Value="${tempo}" /></Tempo>
       <TimeSignature><Manual Value="201" /></TimeSignature>
     </Mixer></DeviceChain></MainTrack>
     <Transport>
@@ -162,6 +163,37 @@ describe("importAls", () => {
   it("rejects a set whose structure cannot be read", async () => {
     const message = await importError(gzip(LAYERS_SET));
     assert.match(message, /Song\.als could not be read: .*main track/);
+  });
+
+  it("rejects a set whose tempo is out of range", async () => {
+    const tracks = [{ name: "Keys", start: 0, end: 16 }];
+    for (const tempo of [0, -5]) {
+      const message = await importError(gzip(midiOnlySet(tracks, { tempo })));
+      assert.equal(
+        message,
+        `Song.als could not be read: its tempo (${tempo} BPM) is out of range.`,
+      );
+    }
+  });
+
+  it("skips a clip whose loop is too short to unroll", async () => {
+    const imported = await importAls(
+      gzip(
+        midiOnlySet(
+          [
+            { name: "Keys", start: 0, end: 16 },
+            { name: "Bass", start: 0, end: 8 },
+          ],
+          { loopEnd: 0.00001 },
+        ),
+      ),
+      "microLoop.als",
+    );
+    assert.deepEqual(imported.clips, []);
+    assert.deepEqual(imported.importReport?.skippedTracks, [
+      "10-0 on Keys (loop too short to import)",
+      "11-0 on Bass (loop too short to import)",
+    ]);
   });
 
   it("imports a set without Layers tracks as placeholder clips", async () => {
