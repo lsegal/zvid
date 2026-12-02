@@ -12,10 +12,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 //
 // Each set is gzip-compressed Live XML written to a temp folder by the test,
 // so no binary .als is committed.
-const VIDEO = new URL(
-  "./fixtures/test-pattern-audio-20s.mp4",
-  import.meta.url,
-).pathname;
+const VIDEO = new URL("./fixtures/test-pattern-audio-20s.mp4", import.meta.url)
+  .pathname;
 const VIDEO_NAME = "test-pattern-audio-20s.mp4";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
@@ -292,9 +290,7 @@ test("a set whose sample is a video imports it offline, and relinking brings it 
 
   // File › Locate Offline Media… › Locate Files… links the mp4.
   await page.getByRole("menuitem", { name: "File", exact: true }).click();
-  await page
-    .getByRole("menuitem", { name: /^Locate Offline Media/ })
-    .click();
+  await page.getByRole("menuitem", { name: /^Locate Offline Media/ }).click();
   const dialog = page.getByRole("dialog", { name: "Offline Media" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(VIDEO_NAME);
@@ -307,10 +303,9 @@ test("a set whose sample is a video imports it offline, and relinking brings it 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  await expect(span.locator(".source-span__body small")).toHaveText(
-    "online",
-    { timeout: 30_000 },
-  );
+  await expect(span.locator(".source-span__body small")).toHaveText("online", {
+    timeout: 30_000,
+  });
   await expect(span.locator(".source-span__body small")).toHaveCSS(
     "text-transform",
     "uppercase",
@@ -323,9 +318,8 @@ test("a set whose sample is a video imports it offline, and relinking brings it 
         span
           .locator(".source-span__tile, .source-span__thumb")
           .evaluateAll((tiles) =>
-            tiles.some(
-              (tile) =>
-                (tile as HTMLElement).style.backgroundImage.startsWith("url("),
+            tiles.some((tile) =>
+              (tile as HTMLElement).style.backgroundImage.startsWith("url("),
             ),
           ),
       { timeout: 30_000 },
@@ -427,7 +421,8 @@ test("Export Project suggests a .zvd name for an imported set", async ({
   await expect
     .poll(() =>
       page.evaluate(
-        () => (window as unknown as { suggestedNames: string[] }).suggestedNames,
+        () =>
+          (window as unknown as { suggestedNames: string[] }).suggestedNames,
       ),
     )
     .toEqual(["Groove.zvd"]);
