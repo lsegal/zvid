@@ -760,7 +760,7 @@ describe("convertAls with synthetic sets", () => {
     // 120 BPM up to beat 16, then a step to 90; Manual was saved after it.
     const automation = [
       { time: -63072000, bpm: 120 },
-      { time: 16, bpm: 90 },
+      { time: 16, bpm: 120 },
       { time: 16, bpm: 90 },
     ];
     const clips = [
@@ -809,6 +809,22 @@ describe("convertAls with synthetic sets", () => {
         }),
       );
       assert.equal(session.timeline?.bpm, 100);
+    });
+
+    it("matches the tempo the clips are placed with", () => {
+      // Without a point at beat 16 holding 120, Live's far-away first point
+      // ramps to 90 across 63 million beats, so the set is at 90 from bar 1.
+      const { session } = convertAls(
+        doc([videoTrack({ clips })], {
+          tempo: 120,
+          tempoAutomation: [
+            { time: -63072000, bpm: 120 },
+            { time: 16, bpm: 90 },
+          ],
+        }),
+      );
+      assert.ok(Math.abs((session.timeline?.bpm ?? 0) - 90) < 1e-4);
+      assert.equal(session.clips?.[0].frameCount, 80);
     });
 
     it("keeps Manual without automation points", () => {
