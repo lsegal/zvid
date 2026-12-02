@@ -1,4 +1,5 @@
 import {
+  AlsConvertError,
   type AlsSkippedClip,
   type AlsSkipReason,
   convertAls,
@@ -111,6 +112,7 @@ const SKIP_REASONS: Record<AlsSkipReason, string> = {
   "no-recording": "no Layers recording",
   "no-take": "no ZVID take at its position",
   "shorter-than-frame": "shorter than a frame",
+  "loop-too-short": "loop too short to import",
 };
 
 function describeClip(clip: AlsSkippedClip) {
@@ -157,10 +159,17 @@ async function convertAlsXml(
     throw new AlsImportError(`${name} could not be read: ${reason}.`);
   }
 
-  const { session, summary } = convertAls(doc, {
-    sessionFile: path,
-    audioFilename: options.audioFilename,
-  });
+  let converted: ReturnType<typeof convertAls>;
+  try {
+    converted = convertAls(doc, {
+      sessionFile: path,
+      audioFilename: options.audioFilename,
+    });
+  } catch (error) {
+    if (!(error instanceof AlsConvertError)) throw error;
+    throw new AlsImportError(`${name} could not be read: ${error.message}.`);
+  }
+  const { session, summary } = converted;
   return {
     ...session,
     importReport: {
