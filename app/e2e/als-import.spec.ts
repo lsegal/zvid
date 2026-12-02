@@ -25,15 +25,17 @@ type Clip = {
   end: number;
   /** An audio clip's sample path. */
   sample?: string;
+  /** Turns the clip's content loop on with this length in beats. */
+  loopLength?: number;
 };
 
 type Track = { kind: "audio" | "midi"; name: string; clips: Clip[] };
 
 function clipXml(clip: Clip, id: number) {
-  const length = clip.end - clip.start;
+  const length = clip.loopLength ?? clip.end - clip.start;
   const loop = `<Loop>
       <LoopStart Value="0" /><LoopEnd Value="${length}" /><StartRelative Value="0" />
-      <LoopOn Value="false" />
+      <LoopOn Value="${clip.loopLength !== undefined}" />
       <HiddenLoopStart Value="0" /><HiddenLoopEnd Value="${length}" />
     </Loop>`;
   if (clip.kind === "midi") {
@@ -68,19 +70,47 @@ function trackXml(track: Track, index: number) {
 </${element}>`;
 }
 
-// A Live 12 set at 120 BPM in 4/4.
-function liveSet(tracks: Track[]) {
+type SetOptions = {
+  /** The tempo control's saved Manual value. */
+  tempo?: number;
+  /** Tempo automation as `[beat, bpm]` events, in order. */
+  tempoEvents?: [number, number][];
+  transport?: {
+    currentTime?: number;
+    loopOn?: boolean;
+    loopStart?: number;
+    loopLength?: number;
+  };
+};
+
+// A Live 12 set in 4/4, at 120 BPM unless the options say otherwise.
+function liveSet(tracks: Track[], options: SetOptions = {}) {
+  const { tempo = 120, tempoEvents = [], transport = {} } = options;
+  const events = tempoEvents.map(
+    ([beat, bpm], index) =>
+      `<FloatEvent Id="${index + 1}" Time="${beat}" Value="${bpm}" />`,
+  );
+  const envelopes = events.length
+    ? `<AutomationEnvelopes><Envelopes>
+      <AutomationEnvelope Id="0">
+        <EnvelopeTarget><PointeeId Value="8" /></EnvelopeTarget>
+        <Automation><Events>${events.join("")}</Events></Automation>
+      </AutomationEnvelope>
+    </Envelopes></AutomationEnvelopes>`
+    : "";
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Ableton MajorVersion="5" MinorVersion="12.0_12049" Creator="Ableton Live 12.0.5">
   <LiveSet>
     <Tracks>${tracks.map(trackXml).join("\n")}</Tracks>
-    <MainTrack><DeviceChain><Mixer>
-      <Tempo><Manual Value="120" /></Tempo>
+    <MainTrack>${envelopes}<DeviceChain><Mixer>
+      <Tempo><Manual Value="${tempo}" /><AutomationTarget Id="8" /></Tempo>
       <TimeSignature><Manual Value="201" /></TimeSignature>
     </Mixer></DeviceChain></MainTrack>
     <Transport>
-      <CurrentTime Value="0" /><LoopOn Value="false" />
-      <LoopStart Value="0" /><LoopLength Value="16" />
+      <CurrentTime Value="${transport.currentTime ?? 0}" />
+      <LoopOn Value="${transport.loopOn ?? false}" />
+      <LoopStart Value="${transport.loopStart ?? 0}" />
+      <LoopLength Value="${transport.loopLength ?? 16}" />
     </Transport>
   </LiveSet>
 </Ableton>`;
@@ -287,6 +317,9 @@ test("a set whose sample is a video imports it offline, and relinking brings it 
   );
   const offlineCount = page.locator(".track-label__offline");
   await expect(offlineCount).toHaveCount(1);
+  // Nothing could be probed, so the session has the fallback format.
+  const resolution = statusItem(page, "Resolution:");
+  await expect(resolution).toHaveText("Res1080x1920 · 30 fps");
 
   // File › Locate Offline Media… › Locate Files… links the mp4.
   await page.getByRole("menuitem", { name: "File", exact: true }).click();
@@ -311,6 +344,10 @@ test("a set whose sample is a video imports it offline, and relinking brings it 
     "uppercase",
   );
   await expect(offlineCount).toHaveCount(0);
+  // The session takes the relinked video's size and frame rate (#1741).
+  await expect(resolution).toHaveText("Res160x90 · 12 fps", {
+    timeout: 30_000,
+  });
   // Its frames are drawn once the video is decoded.
   await expect
     .poll(
@@ -426,4 +463,188 @@ test("Export Project suggests a .zvd name for an imported set", async ({
       ),
     )
     .toEqual(["Groove.zvd"]);
+});
+
+// A span's start and end in seconds on the Time ruler, scaled by the pixel
+// positions of the ruler's own timecode labels.
+async function spanSeconds(page: Page, span: Locator) {
+  const markers = await page.locator(".ruler-marker").evaluateAll((elements) =>
+    elements.flatMap((element) => {
+      const match = element.textContent?.match(/^(\d+):(\d+):(\d+)$/);
+      if (!match) return [];
+      // fps is 30 for these sets.
+      const seconds =
+        Number(match[1]) * 60 + Number(match[2]) + Number(match[3]) / 30;
+      return [
+        { px: Number.parseFloat((element as HTMLElement).style.left), seconds },
+      ];
+    }),
+  );
+  const first = markers[0];
+  const last = markers[markers.length - 1];
+  const pxPerSecond = (last.px - first.px) / (last.seconds - first.seconds);
+  const { left, width } = await span.evaluate((element) => ({
+    left: Number.parseFloat((element as HTMLElement).style.left),
+    width: Number.parseFloat((element as HTMLElement).style.width),
+  }));
+  return [left / pxPerSecond, (left + width) / pxPerSecond];
+}
+
+test("a set with tempo automation opens at its starting tempo and places clips by the automation", async ({
+  page,
+}) => {
+  // 120 BPM until beat 16, then a step to 90. The saved Manual value is 90,
+  // where the playhead last left the tempo control (#1742).
+  const set = liveSet(
+    [
+      {
+        kind: "audio",
+        name: "Drums",
+        clips: [
+          { kind: "audio", start: 0, end: 4, sample: "/Users/nobody/kick.wav" },
+          {
+            kind: "audio",
+            start: 16,
+            end: 20,
+            sample: "/Users/nobody/kick.wav",
+          },
+        ],
+      },
+    ],
+    {
+      tempo: 90,
+      tempoEvents: [
+        [-63072000, 120],
+        [16, 120],
+        [16, 90],
+      ],
+    },
+  );
+  await page.goto("/");
+  await openSession(page, await writeSet("Tempo.als", gzip(set)));
+  await expect(notice(page)).toContainText("Imported 1 track and 2 clips", {
+    timeout: 30_000,
+  });
+
+  await expect(statusItem(page, "Timeline:")).toHaveText("Tempo120 BPM");
+
+  // On the Time ruler, beats 0–4 at 120 BPM are 0–2 s, and beats 16–20 are
+  // 8 s plus 4 beats at 90 BPM: 8–10.67 s.
+  await page.getByRole("button", { name: "Time", exact: true }).click();
+  await expect(statusItem(page, "Timeline:")).toHaveText("Time120 BPM");
+  const spans = page.locator("[data-source-span-id]");
+  await expect(spans).toHaveCount(2);
+  const [firstStart, firstEnd] = await spanSeconds(page, spans.nth(0));
+  expect(firstStart).toBeCloseTo(0, 2);
+  expect(firstEnd).toBeCloseTo(2, 2);
+  const [secondStart, secondEnd] = await spanSeconds(page, spans.nth(1));
+  expect(secondStart).toBeCloseTo(8, 2);
+  expect(secondEnd).toBeCloseTo(32 / 3, 2);
+});
+
+test("a set's loop brace sets the session length and its playhead position is kept", async ({
+  page,
+}) => {
+  // The loop brace covers beats 0–2 and the playhead is at beat 400.
+  const set = liveSet(
+    [
+      {
+        kind: "midi",
+        name: "Keys",
+        clips: [{ kind: "midi", start: 0, end: 8 }],
+      },
+    ],
+    {
+      transport: {
+        loopOn: true,
+        loopStart: 0,
+        loopLength: 2,
+        currentTime: 400,
+      },
+    },
+  );
+  await page.goto("/");
+  await openSession(page, await writeSet("Transport.als", gzip(set)));
+  await expect(notice(page)).toContainText("Imported 1 track and 1 clip", {
+    timeout: 30_000,
+  });
+
+  // Beat 400 in 4/4 is bar 101.
+  await expect(
+    page.locator(".status-bar__item", { hasText: /^Pos/ }),
+  ).toHaveText("Pos101.1.1");
+
+  // The session ends at the brace's end, 2 beats in, rather than after the
+  // 8-beat clip.
+  await page.getByRole("menuitem", { name: "File", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "Session Settings…", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Session Settings" });
+  const length = dialog.getByRole("group", { name: "Session length" });
+  await expect(
+    length.getByRole("button", { name: "Beats: 0.2.0. Edit value" }),
+  ).toBeVisible();
+  await expect(
+    length.getByRole("button", { name: "Timecode: 00:01:00. Edit value" }),
+  ).toBeVisible();
+  await expect(
+    length.getByText("Set: the timeline, preview and export end here."),
+  ).toBeVisible();
+});
+
+test("a 0 BPM set is reported with a readable message", async ({ page }) => {
+  await openNoVideoSet(page);
+  const set = liveSet(
+    [
+      {
+        kind: "midi",
+        name: "Keys",
+        clips: [{ kind: "midi", start: 0, end: 8 }],
+      },
+    ],
+    { tempo: 0 },
+  );
+
+  await openSession(page, await writeSet("Zero.als", gzip(set)));
+
+  const error = page.locator(".import-notice--error");
+  await expect(error).toBeVisible({ timeout: 30_000 });
+  await expect(error.locator(".import-notice__title")).toHaveText(
+    "Could not open Zero.als",
+  );
+  await expect(error).toContainText(
+    "Zero.als could not be read: its tempo (0 BPM) is out of range.",
+  );
+  // Nothing was imported over the previous session.
+  await expect(sourceTracks(page)).toHaveCount(2);
+  await expect(statusItem(page, "Session:")).toContainText("Groove.als");
+});
+
+test("a clip with a tiny loop is skipped with a readable message and the rest opens", async ({
+  page,
+}) => {
+  const set = liveSet([
+    {
+      kind: "midi",
+      name: "Keys",
+      clips: [
+        { kind: "midi", start: 0, end: 8, loopLength: 0.00001 },
+        { kind: "midi", start: 8, end: 12 },
+      ],
+    },
+  ]);
+  await page.goto("/");
+  await openSession(page, await writeSet("Tiny.als", gzip(set)));
+
+  await expect(notice(page)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".import-notice--error")).toHaveCount(0);
+  await expect(notice(page).locator(".import-notice__title")).toHaveText(
+    "Imported Tiny.als",
+  );
+  await expect(notice(page)).toContainText(
+    "Imported 1 track and 1 clip as placeholders.",
+  );
+  await expect(notice(page)).toContainText("(loop too short to import)");
+  await expect(page.locator("[data-source-span-id]")).toHaveCount(1);
 });
