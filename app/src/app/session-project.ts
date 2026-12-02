@@ -63,6 +63,7 @@ import {
   FILL_CLIP_TINT,
   LEGACY_DEFAULT_LANES,
 } from "./constants.ts";
+import { adoptPendingMediaFormat } from "./media-session-format.ts";
 import {
   chooseSourceSpanForWindow,
   quartersToSeconds,
@@ -101,9 +102,11 @@ export function hydrateProjectMedia(
     return current;
   }
 
-  return patchProjectState(current, {
-    mediaItems: mergeMediaItemsById(current.mediaItems, incoming),
-  });
+  return adoptPendingMediaFormat(
+    patchProjectState(current, {
+      mediaItems: mergeMediaItemsById(current.mediaItems, incoming),
+    }),
+  );
 }
 
 export function patchProjectState(
