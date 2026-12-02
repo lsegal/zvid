@@ -55,6 +55,7 @@ import {
 import { createTextClip } from "../text-clip.ts";
 import { signatureById } from "../time-signature.ts";
 import { ZOOM_MAX, ZOOM_MIN } from "../zoom.ts";
+import { adoptPendingMediaFormat } from "./media-session-format.ts";
 import {
   BPM_MAX,
   BPM_MIN,
@@ -101,9 +102,11 @@ export function hydrateProjectMedia(
     return current;
   }
 
-  return patchProjectState(current, {
-    mediaItems: mergeMediaItemsById(current.mediaItems, incoming),
-  });
+  return adoptPendingMediaFormat(
+    patchProjectState(current, {
+      mediaItems: mergeMediaItemsById(current.mediaItems, incoming),
+    }),
+  );
 }
 
 export function patchProjectState(

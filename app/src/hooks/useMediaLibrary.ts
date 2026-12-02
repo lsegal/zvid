@@ -38,7 +38,11 @@ import {
   type MediaRelinkCandidate,
 } from "../media-relink";
 import { revokeObjectUrl } from "../object-url-retention.ts";
-import { matchOfflineMedia, type OfflineMediaEntry } from "../relink";
+import {
+  matchOfflineMedia,
+  type OfflineMediaEntry,
+  type RelinkReport,
+} from "../relink";
 import { addMediaToSourceTrack } from "../source-track-media.ts";
 
 type ProjectUpdater = (current: ProjectState) => ProjectState;
@@ -702,6 +706,24 @@ export function useMediaLibraryCommands({
     });
   }
 
+  // Replaces a status that still says the session's media is offline.
+  function reportRelink(report: RelinkReport) {
+    const linked = report.outcomes.filter(
+      (outcome) => outcome.status === "linked",
+    ).length;
+    if (!linked) {
+      return report;
+    }
+    setStatus(
+      `Linked ${pluralize(linked, "media file")}. ${
+        report.remainingOffline > 0
+          ? `${pluralize(report.remainingOffline, "media file")} still offline.`
+          : "All media is online."
+      }`,
+    );
+    return report;
+  }
+
   async function relinkOfflineMedia(candidates: MediaRelinkCandidate[]) {
     const { matches } = matchOfflineMedia(
       offlineMedia.map((entry) => entry.item),
@@ -710,7 +732,9 @@ export function useMediaLibraryCommands({
     const ids = matches.map(({ item }) => item.id);
     updateRelinkingMediaIds(ids, true);
     try {
-      return await createOfflineMediaRelinker().relinkMedia(candidates);
+      return reportRelink(
+        await createOfflineMediaRelinker().relinkMedia(candidates),
+      );
     } finally {
       updateRelinkingMediaIds(ids, false);
     }
@@ -722,9 +746,8 @@ export function useMediaLibraryCommands({
   ) {
     updateRelinkingMediaIds([itemId], true);
     try {
-      return await createOfflineMediaRelinker().relinkMediaItem(
-        itemId,
-        candidate,
+      return reportRelink(
+        await createOfflineMediaRelinker().relinkMediaItem(itemId, candidate),
       );
     } finally {
       updateRelinkingMediaIds([itemId], false);

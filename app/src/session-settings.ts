@@ -458,7 +458,11 @@ export function applySessionSettings(
   const changed = (Object.keys(patch) as Array<keyof typeof patch>).some(
     (key) => !Object.is(project[key], patch[key]),
   );
-  return changed ? { ...project, ...patch } : project;
+  // Settings chosen here are the session's own, no longer a fallback for
+  // media still to be read.
+  return changed
+    ? { ...project, ...patch, mediaFormatPending: undefined }
+    : project;
 }
 
 /**

@@ -282,6 +282,11 @@ export type ProjectState = {
   effects: SessionEffect[];
   // The session length from the opened session, in frames at `fps`.
   projectDurationFrames?: number;
+  // Set on an imported Live set that opened without reading its takes, so
+  // its canvas and frame rate are a fallback until its video media is read
+  // (see `adoptPendingMediaFormat`). Changing them in Session Settings
+  // clears it.
+  mediaFormatPending?: boolean;
   // When set, source clips can't be moved, resized or retimed and source
   // tracks can't be deleted or reordered. Unset reads as unlocked.
   sourceTracksLocked?: boolean;

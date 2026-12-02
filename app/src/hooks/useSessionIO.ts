@@ -48,6 +48,7 @@ import {
   normalizeSession,
   type SessionOpenResponse,
 } from "../session";
+import { lacksSessionFormat } from "../session-format.ts";
 import { createSessionLibraryId } from "../session-library.ts";
 import {
   PROJECT_FILE_EXTENSION,
@@ -197,6 +198,11 @@ export function useSessionIO({
         clips: project.arrangementClips,
         effects: project.effects,
         projectDurationFrames: project.projectDurationFrames,
+        // An imported set whose takes were not read keeps the fallback
+        // canvas until they come online.
+        mediaFormatPending: payload.alsImport
+          ? lacksSessionFormat(session) || undefined
+          : undefined,
         sourceTracksLocked: project.sourceTracksLocked,
         keyMappings: project.keyMappings,
         midiMappings: project.midiMappings,
