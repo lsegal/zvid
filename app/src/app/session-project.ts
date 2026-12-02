@@ -55,7 +55,6 @@ import {
 import { createTextClip } from "../text-clip.ts";
 import { signatureById } from "../time-signature.ts";
 import { ZOOM_MAX, ZOOM_MIN } from "../zoom.ts";
-import { adoptPendingMediaFormat } from "./media-session-format.ts";
 import {
   BPM_MAX,
   BPM_MIN,
@@ -64,6 +63,7 @@ import {
   FILL_CLIP_TINT,
   LEGACY_DEFAULT_LANES,
 } from "./constants.ts";
+import { adoptPendingMediaFormat } from "./media-session-format.ts";
 import {
   chooseSourceSpanForWindow,
   quartersToSeconds,
