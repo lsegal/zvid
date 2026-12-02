@@ -756,6 +756,85 @@ describe("convertAls with synthetic sets", () => {
     assert.equal(session.playPosition, 30);
   });
 
+  describe("session BPM with tempo automation", () => {
+    // 120 BPM up to beat 16, then a step to 90; Manual was saved after it.
+    const automation = [
+      { time: -63072000, bpm: 120 },
+      { time: 16, bpm: 120 },
+      { time: 16, bpm: 90 },
+    ];
+    const clips = [
+      audioClip({ id: 1, currentStart: 0, currentEnd: 4 }),
+      audioClip({ id: 2, currentStart: 16, currentEnd: 20 }),
+    ];
+
+    it("takes the tempo at the start of the arrangement, not Manual", () => {
+      const { session } = convertAls(
+        doc([videoTrack({ clips })], {
+          tempo: 90,
+          tempoAutomation: automation,
+        }),
+      );
+      assert.equal(session.timeline?.bpm, 120);
+      assert.deepEqual(
+        session.clips?.map(({ frameStart, frameCount }) => ({
+          frameStart,
+          frameCount,
+        })),
+        [
+          { frameStart: 0, frameCount: 60 },
+          { frameStart: 240, frameCount: 80 },
+        ],
+      );
+    });
+
+    it("ignores a missing Manual value when automation exists", () => {
+      const { session } = convertAls(
+        doc([videoTrack({ clips })], {
+          tempo: Number.NaN,
+          tempoAutomation: automation,
+        }),
+      );
+      assert.equal(session.timeline?.bpm, 120);
+    });
+
+    it("uses the ramp's tempo at beat 0", () => {
+      const { session } = convertAls(
+        doc([videoTrack()], {
+          tempo: 140,
+          tempoAutomation: [
+            { time: -4, bpm: 80 },
+            { time: 4, bpm: 120 },
+          ],
+        }),
+      );
+      assert.equal(session.timeline?.bpm, 100);
+    });
+
+    it("matches the tempo the clips are placed with", () => {
+      // Without a point at beat 16 holding 120, Live's far-away first point
+      // ramps to 90 across 63 million beats, so the set is at 90 from bar 1.
+      const { session } = convertAls(
+        doc([videoTrack({ clips })], {
+          tempo: 120,
+          tempoAutomation: [
+            { time: -63072000, bpm: 120 },
+            { time: 16, bpm: 90 },
+          ],
+        }),
+      );
+      assert.ok(Math.abs((session.timeline?.bpm ?? 0) - 90) < 1e-4);
+      assert.equal(session.clips?.[0].frameCount, 80);
+    });
+
+    it("keeps Manual without automation points", () => {
+      const { session } = convertAls(
+        doc([videoTrack()], { tempo: 96, tempoAutomation: [] }),
+      );
+      assert.equal(session.timeline?.bpm, 96);
+    });
+  });
+
   it("uses the most common recording format for the canvas and fps", () => {
     const { session } = convertAls(
       doc([

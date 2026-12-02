@@ -84,6 +84,24 @@ describe("createTempoMap", () => {
     }
   });
 
+  it("reports the tempo in effect at a beat", () => {
+    const map = createTempoMap(
+      [
+        { beat: -63072000, bpm: 120 },
+        { beat: 4, bpm: 120 },
+        { beat: 8, bpm: 60 },
+        { beat: 8, bpm: 90 },
+      ],
+      100,
+    );
+    assert.equal(map.bpmAtBeat(0), 120);
+    assert.equal(map.bpmAtBeat(6), 90);
+    // At a step, the tempo after it; past the last point, that point's.
+    assert.equal(map.bpmAtBeat(8), 90);
+    assert.equal(map.bpmAtBeat(100), 90);
+    assert.equal(createTempoMap([], 75).bpmAtBeat(0), 75);
+  });
+
   it("measures time from beat 0 when automation starts after it", () => {
     const map = createTempoMap(
       [
