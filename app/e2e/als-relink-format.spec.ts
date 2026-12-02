@@ -15,9 +15,9 @@ import { expect, type Page, test } from "@playwright/test";
 const TAKE = fileURLToPath(
   new URL("./fixtures/test-pattern-audio-20s.mp4", import.meta.url),
 );
-// 320×180 at 24 fps, 3 s.
+// 320×180 at 24 fps, 3 s. Live sets take only MP4 and QuickTime video.
 const WIDE_TAKE = fileURLToPath(
-  new URL("./fixtures/test-pattern-audio-vp9.webm", import.meta.url),
+  new URL("./fixtures/test-pattern-320x180.mp4", import.meta.url),
 );
 
 // One audio track per take, each playing it from beat 4 for two beats, with
