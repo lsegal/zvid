@@ -12,5 +12,10 @@
     "@cloudflare/workers-types": "^4.20260416.0",
     "typescript": "^5.8.3",
     "wrangler": "^4.169.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "ws@>=8.0.0 <8.23.0": "^8.23.0"
+    }
   }
 }
