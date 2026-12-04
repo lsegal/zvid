@@ -149,9 +149,14 @@ export function useRecording({
   const sourceTracksRef = useRef(sourceTracks);
   sourceTracksRef.current = sourceTracks;
 
+  // The names the armed tracks had when the last pass started, so a track
+  // deleted mid-pass is still named in its notices.
+  const passTrackNamesRef = useRef<ReadonlyMap<string, string>>(new Map());
+
   const trackName = useCallback(
     (trackId: string) =>
       sourceTracksRef.current.find((track) => track.id === trackId)?.name ??
+      passTrackNamesRef.current.get(trackId) ??
       "Source Track",
     [],
   );
@@ -360,6 +365,11 @@ export function useRecording({
       .map((track) => track.id)
       .filter((id) => armedTrackIds.has(id));
     if (!trackIds.length) return;
+    passTrackNamesRef.current = new Map(
+      sourceTracksRef.current
+        .filter((track) => trackIds.includes(track.id))
+        .map((track) => [track.id, track.name]),
+    );
     if (
       resolveRecordSource(
         getRecordSourcePrefs(),
@@ -491,6 +501,17 @@ export function useRecording({
     }
   }, [isPlaying, phase, stopRecording]);
 
+  // Deleting every track the pass records into ends it, as nothing is left
+  // to record into; their takes are reported as deleted when it saves.
+  useEffect(() => {
+    const pass = passRef.current;
+    if (phase !== "recording" || !pass) return;
+    const remaining = new Set(sourceTracks.map((track) => track.id));
+    if (!pass.trackIds.some((trackId) => remaining.has(trackId))) {
+      void stopRecording();
+    }
+  }, [phase, sourceTracks, stopRecording]);
+
   // Leaving the editor mid-pass releases the devices.
   useEffect(
     () => () => {
@@ -521,6 +542,8 @@ export function useRecording({
     failureNotice,
     isRecording: phase === "recording",
     isStartingRecording: phase === "starting",
+    // From Record until the pass's takes are saved.
+    isPassOpen: phase !== "idle",
     liveTakes,
     midiTake,
     toggleRecording,

@@ -244,6 +244,48 @@ test("clicking the ruler while recording ends the take and keeps playing", async
   await pause.click();
 });
 
+test("undo and redo during a pass keep recording and the take (#1760)", async ({
+  page,
+}) => {
+  // A second track added and undone leaves a step to redo.
+  const rows = page.locator(".track-row--source[data-source-track-id]");
+  await page
+    .locator(".track-row--source-drop")
+    .getByRole("button", { name: "Track", exact: true })
+    .click();
+  await expect(rows).toHaveCount(2);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(rows).toHaveCount(1);
+
+  await armFirstTrack(page);
+  await recordButton(page).click();
+  await expect(page.locator(".live-recording-clip")).toBeVisible();
+  await page.waitForTimeout(1000);
+
+  // The newest undo step added the track being recorded.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator(".status-bar__message")).toContainText(
+    "Stop recording before you undo.",
+  );
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(page.locator(".status-bar__message")).toContainText(
+    "Stop recording before you redo.",
+  );
+  await expect(recordButton(page)).toHaveClass(/transport-button--recording/);
+  await expect(trackRow(page)).toHaveClass(/track-row--armed/);
+  await expect(rows).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Pause playback" }).click();
+  const span = trackRow(page).locator(".source-span");
+  await expect(span).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Afterward one undo removes the take and leaves the track.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(span).toHaveCount(0);
+  await expect(trackRow(page)).toBeVisible();
+});
+
 test("a recorded take plays in the arrangement and exports", async ({
   page,
 }) => {
@@ -413,6 +455,38 @@ test("a take that can't be kept shows an error naming its track", async ({
   await expect(trackRow(page).locator(".source-span")).toHaveCount(0);
   await alert.getByRole("button", { name: "Dismiss" }).click();
   await expect(alert).toHaveCount(0);
+});
+
+test("deleting the only recording track ends the pass and names it in the notice", async ({
+  page,
+}) => {
+  await armFirstTrack(page);
+  await recordButton(page).click();
+  await expect(page.locator(".live-recording-clip")).toBeVisible();
+  await page.waitForTimeout(1500);
+
+  await trackRow(page).locator(".track-label--source").click({
+    button: "right",
+  });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(trackRow(page)).toHaveCount(0);
+
+  // Nothing is left to record into, so Record goes out while playback keeps
+  // running, and the take is reported under the deleted track's name.
+  await expect(recordButton(page)).not.toHaveClass(
+    /transport-button--recording/,
+  );
+  await expect(
+    page.getByRole("button", { name: "Pause playback" }),
+  ).toBeVisible();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Couldn't keep 1 recording", {
+    timeout: 30_000,
+  });
+  await expect(alert).toContainText(
+    "Source Track 1: its track was deleted while recording.",
+  );
+  await expect(page.locator(".live-recording-clip")).toHaveCount(0);
 });
 
 // How many times the app renders over `durationMs`: each render hands the
