@@ -249,7 +249,9 @@ test("Space while recording ends playback and recording and saves the take", asy
   await expect(recordButton(page)).not.toHaveClass(
     /transport-button--recording/,
   );
-  await expect(page.getByRole("button", { name: "Play timeline" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Play timeline" }),
+  ).toBeVisible();
   await expect(trackRows(page).first().locator(".source-span")).toHaveCount(1, {
     timeout: 30_000,
   });
