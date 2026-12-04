@@ -213,7 +213,13 @@ export function usePlayback({
         // first, so the pause commits before playback starts again.
         cancelScrubPlaybackResume();
         flushSync(() => setIsPlaying(false));
-        startPlayback(startQ);
+        if (!playbackOpenRef.current) {
+          startPlayback(startQ);
+        } else {
+          // Open-ended playback, as when a jump ends a recording, runs on
+          // from the new spot like pressing Record does (#1762).
+          setIsPlaying(true);
+        }
       }
 
       const timelineScroll = timelineScrollRef.current;
@@ -359,8 +365,12 @@ export function usePlayback({
       setTimelineDragState(null);
       if (event.type === "pointerup" && timelineDragState.wasPlaying) {
         // Batched with stopTimelineAudibleScrub so the player hands the audible
-        // scrub straight over to playback without pausing the media.
-        startPlayback(playbackOriginRef.current);
+        // scrub straight over to playback without pausing the media. Playback
+        // that was open-ended, as while recording, stays open, so a scrub that
+        // ends a recording keeps playing from the new spot (#1762).
+        startPlayback(playbackOriginRef.current, {
+          open: playbackOpenRef.current,
+        });
       }
     };
 
