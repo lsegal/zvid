@@ -521,6 +521,8 @@ export function useRecording({
     failureNotice,
     isRecording: phase === "recording",
     isStartingRecording: phase === "starting",
+    // From Record until the pass's takes are saved.
+    isPassOpen: phase !== "idle",
     liveTakes,
     midiTake,
     toggleRecording,

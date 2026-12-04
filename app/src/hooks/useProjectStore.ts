@@ -203,6 +203,9 @@ export type ProjectHistoryCommandsInputs = {
   projectSnapshotRef: { current: ProjectState };
   undoLabel: string | undefined;
   redoLabel: string | undefined;
+  // Undo and redo wait while a recording pass is open, so neither can remove
+  // a track being recorded and lose its take.
+  isRecordingPassOpen?: boolean;
   refuseReadOnlyEdit: () => boolean;
   setHasUnsavedChanges: Dispatch<SetStateAction<boolean>>;
   finishTextEdit: () => void;
@@ -224,6 +227,7 @@ export function useProjectHistoryCommands({
   projectSnapshotRef,
   undoLabel,
   redoLabel,
+  isRecordingPassOpen = false,
   refuseReadOnlyEdit,
   setHasUnsavedChanges,
   finishTextEdit,
@@ -236,7 +240,14 @@ export function useProjectHistoryCommands({
   setStatus,
 }: ProjectHistoryCommandsInputs) {
   const handleUndo = useCallback(() => {
-    if (!undoLabel || refuseReadOnlyEdit()) {
+    if (!undoLabel) {
+      return;
+    }
+    if (isRecordingPassOpen) {
+      setStatus("Stop recording before you undo.");
+      return;
+    }
+    if (refuseReadOnlyEdit()) {
       return;
     }
 
@@ -254,6 +265,7 @@ export function useProjectHistoryCommands({
   }, [
     dispatchProjectHistory,
     finishTextEdit,
+    isRecordingPassOpen,
     refuseReadOnlyEdit,
     setDragPreviewClips,
     setDragState,
@@ -267,7 +279,14 @@ export function useProjectHistoryCommands({
   ]);
 
   const handleRedo = useCallback(() => {
-    if (!redoLabel || refuseReadOnlyEdit()) {
+    if (!redoLabel) {
+      return;
+    }
+    if (isRecordingPassOpen) {
+      setStatus("Stop recording before you redo.");
+      return;
+    }
+    if (refuseReadOnlyEdit()) {
       return;
     }
 
@@ -285,6 +304,7 @@ export function useProjectHistoryCommands({
   }, [
     dispatchProjectHistory,
     finishTextEdit,
+    isRecordingPassOpen,
     redoLabel,
     refuseReadOnlyEdit,
     setDragPreviewClips,

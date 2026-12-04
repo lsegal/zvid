@@ -202,6 +202,37 @@ test("stopping playback ends the recording, and one undo removes the take", asyn
   await expect(span).toHaveCount(0);
 });
 
+test("undo and redo during a pass keep recording and the take (#1760)", async ({
+  page,
+}) => {
+  await armFirstTrack(page);
+  await recordButton(page).click();
+  await expect(page.locator(".live-recording-clip")).toBeVisible();
+  await page.waitForTimeout(1000);
+
+  // The newest undo step added the track being recorded.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator(".status-bar__message")).toContainText(
+    "Stop recording before you undo.",
+  );
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(page.locator(".status-bar__message")).toContainText(
+    "Stop recording before you redo.",
+  );
+  await expect(recordButton(page)).toHaveClass(/transport-button--recording/);
+  await expect(trackRow(page)).toHaveClass(/track-row--armed/);
+
+  await page.getByRole("button", { name: "Pause playback" }).click();
+  const span = trackRow(page).locator(".source-span");
+  await expect(span).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Afterward one undo removes the take and leaves the track.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(span).toHaveCount(0);
+  await expect(trackRow(page)).toBeVisible();
+});
+
 test("a recorded take plays in the arrangement and exports", async ({
   page,
 }) => {
