@@ -213,12 +213,12 @@ export function usePlayback({
         // first, so the pause commits before playback starts again.
         cancelScrubPlaybackResume();
         flushSync(() => setIsPlaying(false));
-        if (playbackOpenRef.current) {
+        if (!playbackOpenRef.current) {
+          startPlayback(startQ);
+        } else {
           // Open-ended playback, as when a jump ends a recording, runs on
           // from the new spot like pressing Record does (#1762).
           setIsPlaying(true);
-        } else {
-          startPlayback(startQ);
         }
       }
 

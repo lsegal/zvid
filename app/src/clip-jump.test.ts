@@ -112,7 +112,13 @@ describe("arrangement clip Ctrl/Cmd-click", () => {
     );
     assert.match(
       moveTo,
-      /setPlayheadQ\(startQ\);\s*playbackOriginRef\.current = startQ;\s*if \(isPlaying\) \{[^}]*flushSync\(\(\) => setIsPlaying\(false\)\);\s*startPlayback\(startQ\);/,
+      /setPlayheadQ\(startQ\);\s*playbackOriginRef\.current = startQ;\s*if \(isPlaying\) \{[^}]*flushSync\(\(\) => setIsPlaying\(false\)\);\s*if \(!playbackOpenRef\.current\) \{\s*startPlayback\(startQ\);/,
+    );
+    // Open-ended playback, as when the jump ends a recording, keeps playing
+    // from the new spot (#1762).
+    assert.match(
+      moveTo,
+      /startPlayback\(startQ\);\s*\} else \{[^}]*setIsPlaying\(true\);/,
     );
     assert.match(moveTo, /revealScrollLeft\(/);
     const jump = usePlaybackTs.slice(
