@@ -373,6 +373,38 @@ test("a take that can't be kept shows an error naming its track", async ({
   await expect(alert).toHaveCount(0);
 });
 
+test("deleting the only recording track ends the pass and names it in the notice", async ({
+  page,
+}) => {
+  await armFirstTrack(page);
+  await recordButton(page).click();
+  await expect(page.locator(".live-recording-clip")).toBeVisible();
+  await page.waitForTimeout(1500);
+
+  await trackRow(page).locator(".track-label--source").click({
+    button: "right",
+  });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(trackRow(page)).toHaveCount(0);
+
+  // Nothing is left to record into, so Record goes out while playback keeps
+  // running, and the take is reported under the deleted track's name.
+  await expect(recordButton(page)).not.toHaveClass(
+    /transport-button--recording/,
+  );
+  await expect(
+    page.getByRole("button", { name: "Pause playback" }),
+  ).toBeVisible();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Couldn't keep 1 recording", {
+    timeout: 30_000,
+  });
+  await expect(alert).toContainText(
+    "Source Track 1: its track was deleted while recording.",
+  );
+  await expect(page.locator(".live-recording-clip")).toHaveCount(0);
+});
+
 // How many times the app renders over `durationMs`: each render hands the
 // app shell's element new props, which React stores on the element.
 function countAppRenders(page: Page, durationMs: number) {
