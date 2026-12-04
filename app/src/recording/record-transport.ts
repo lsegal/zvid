@@ -1,6 +1,8 @@
 // The transport Record button's rules. Record starts playback from the
 // playhead, or joins playback already running; Record again ends only the
-// recording; stopping playback ends both.
+// recording; stopping playback ends both. A seek while recording pauses
+// playback for a moment, which ends the recording, and playback carries on
+// from the new spot as it does after Record (#1762).
 
 // Saving runs from the end of a pass until its takes are in the session.
 export type RecordPhase = "idle" | "starting" | "recording" | "saving";

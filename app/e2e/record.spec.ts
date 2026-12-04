@@ -202,6 +202,48 @@ test("stopping playback ends the recording, and one undo removes the take", asyn
   await expect(span).toHaveCount(0);
 });
 
+// A ruler click while recording seeks like Record stops (#1762): the take
+// ends and lands, and playback carries on from the clicked spot.
+test("clicking the ruler while recording ends the take and keeps playing", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await armFirstTrack(page);
+  await recordButton(page).click();
+  await expect(page.locator(".live-recording-clip")).toBeVisible();
+  await page.waitForTimeout(1500);
+
+  const box = await page.locator(".ruler-row").boundingBox();
+  if (!box) throw new Error("The ruler has no box.");
+  const clickedX = box.x + box.width * 0.6;
+  await page.mouse.click(clickedX, box.y + box.height / 2);
+
+  await expect(recordButton(page)).not.toHaveClass(
+    /transport-button--recording/,
+  );
+  await expect(recordButton(page)).toHaveAttribute("aria-pressed", "false");
+  const span = trackRow(page).locator(".source-span");
+  await expect(span).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator(".status-bar")).toContainText("Recorded 1 clip.");
+  // Playback runs on from the clicked spot, past where the take ends.
+  const pause = page.getByRole("button", { name: "Pause playback" });
+  await expect(pause).toBeVisible();
+  const takeRight = await span.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return rect.right;
+  });
+  const markerLeft = () =>
+    page
+      .locator(".ruler-row .timeline-playhead-marker")
+      .evaluate((node) => node.getBoundingClientRect().left);
+  expect(await markerLeft()).toBeGreaterThan(takeRight);
+  expect(await markerLeft()).toBeGreaterThanOrEqual(clickedX - 2);
+  const before = await markerLeft();
+  await expect.poll(markerLeft).toBeGreaterThan(before);
+  await expect(pause).toBeVisible();
+  await pause.click();
+});
+
 test("a recorded take plays in the arrangement and exports", async ({
   page,
 }) => {

@@ -75,6 +75,10 @@ export const recording: Guide = {
               "Press Record while recording",
               "Stops recording and keeps playing.",
             ],
+            [
+              "Click or drag the ruler, or jump the playhead, while recording",
+              "Stops recording and keeps playing from the new spot.",
+            ],
             ["Stop playback", "Ends playback and recording together."],
           ],
         },
