@@ -95,9 +95,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
   const { pendingSelection, setPendingSelection, dragState } = selection;
   const { setSelectedClipId, setDragPreviewClips, setDragState } = selection;
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
-  const layout = useAppLayout({
-    sourceTrackCount: sourceTracks.length,
-  });
+  const layout = useAppLayout({ sourceTrackCount: sourceTracks.length });
   const { labelWidth, shortcutLabels, prefersReducedMotion } = layout;
   const mediaDrawer = useMediaDrawer({
     editorGridWidth: layout.editorGridWidth,
@@ -272,6 +270,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
   });
   const historyCommands = useProjectHistoryCommands({
     ...store,
+    isRecordingPassOpen: recording.isPassOpen,
     finishTextEdit: preview.finishTextEdit,
     stopTimelineAudibleScrub: playback.stopTimelineAudibleScrub,
     setIsPlaying,

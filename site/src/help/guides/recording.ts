@@ -140,7 +140,7 @@ export const recording: Guide = {
             "Each take is added to your media and placed on its track where recording started, replacing anything it overlaps, even on locked tracks.",
             'Takes are named after the track and the time, like "Source Track 1 2026-10-14 23.37.12".',
             "Files are recorded by your browser, usually as WebM with VP9 or VP8 video and Opus audio, then tidied up so they seek properly. No re-encoding happens.",
-            "Everything from one pass is a single undo step, **Record**.",
+            "Everything from one pass is a single undo step, **Record**. Undo and Redo do nothing while a pass is recording or saving; stop recording first.",
             'The status bar shows "Saving N recordings…", then "Recorded N clips."',
             "A video or audio take runs as long as you actually recorded. If you change the tempo during a pass, the take covers however many bars that time spans at the tempo it's saved at.",
           ],
