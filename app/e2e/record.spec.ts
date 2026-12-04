@@ -205,6 +205,16 @@ test("stopping playback ends the recording, and one undo removes the take", asyn
 test("undo and redo during a pass keep recording and the take (#1760)", async ({
   page,
 }) => {
+  // A second track added and undone leaves a step to redo.
+  const rows = page.locator(".track-row--source[data-source-track-id]");
+  await page
+    .locator(".track-row--source-drop")
+    .getByRole("button", { name: "Track", exact: true })
+    .click();
+  await expect(rows).toHaveCount(2);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(rows).toHaveCount(1);
+
   await armFirstTrack(page);
   await recordButton(page).click();
   await expect(page.locator(".live-recording-clip")).toBeVisible();
@@ -221,6 +231,7 @@ test("undo and redo during a pass keep recording and the take (#1760)", async ({
   );
   await expect(recordButton(page)).toHaveClass(/transport-button--recording/);
   await expect(trackRow(page)).toHaveClass(/track-row--armed/);
+  await expect(rows).toHaveCount(1);
 
   await page.getByRole("button", { name: "Pause playback" }).click();
   const span = trackRow(page).locator(".source-span");
