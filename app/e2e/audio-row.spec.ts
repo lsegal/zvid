@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { openSessionLocatingMedia, toneWav } from "./session-files.ts";
 
 // Stays in Playwright: it docks the row in the app's timeline, reloads, and
 // edits, imports and plays real media. AudioRow.component.test.tsx covers
@@ -26,30 +27,6 @@ function mixContent(page: Page) {
 // The mix's loudest point as the Audio row drew it.
 async function drawnLevel(page: Page) {
   return Number(await mixContent(page).getAttribute("data-audio-mix-level"));
-}
-
-// A 440 Hz tone as a 16-bit mono WAV.
-function toneWav(seconds: number) {
-  const sampleRate = 8000;
-  const frames = Math.round(seconds * sampleRate);
-  const wav = Buffer.alloc(44 + frames * 2);
-  wav.write("RIFF", 0, "ascii");
-  wav.writeUInt32LE(wav.length - 8, 4);
-  wav.write("WAVEfmt ", 8, "ascii");
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(sampleRate, 24);
-  wav.writeUInt32LE(sampleRate * 2, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write("data", 36, "ascii");
-  wav.writeUInt32LE(frames * 2, 40);
-  for (let index = 0; index < frames; index++) {
-    const sample = Math.sin((2 * Math.PI * 440 * index) / sampleRate);
-    wav.writeInt16LE(Math.round(sample * 10_000), 44 + index * 2);
-  }
-  return wav;
 }
 
 // Drops a test pattern with a loud soundtrack into a new source track. Unlike
@@ -357,23 +334,12 @@ test("a session with a main audio opens with it on a new source track, which pla
       }),
     );
 
-    await page.goto("/");
-    await page.getByRole("menuitem", { name: "File", exact: true }).click();
-    const choosingSession = page.waitForEvent("filechooser");
-    await page.getByRole("menuitem", { name: "Open", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Session…", exact: true }).click();
-    await (await choosingSession).setFiles(join(folder, "Old Song.lvp"));
-
     // A lone session file carries no media, so locate the main audio.
-    await page.locator(".track-label__offline").click();
-    const offlineMedia = page.getByRole("dialog", { name: "Offline Media" });
-    const choosingMedia = page.waitForEvent("filechooser");
-    await offlineMedia.getByRole("button", { name: "Locate Files…" }).click();
-    await (await choosingMedia).setFiles(join(folder, "Song.wav"));
-    await expect(page.locator(".track-label__offline")).toHaveCount(0, {
-      timeout: 30_000,
-    });
-    await page.keyboard.press("Escape");
+    await openSessionLocatingMedia(
+      page,
+      join(folder, "Old Song.lvp"),
+      join(folder, "Song.wav"),
+    );
 
     // The main audio is now a source track named after its file, with one
     // clip, and the Audio row draws it.

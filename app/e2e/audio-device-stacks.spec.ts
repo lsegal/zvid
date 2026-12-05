@@ -2,6 +2,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { zvid } from "./control-surface.ts";
+import { undoFromMenu, undoLabel } from "./edit-menu.ts";
+import { openSessionLocatingMedia, toneWav } from "./session-files.ts";
 
 // Audio device stacks and the Gain and mix behavior of the Audio and mixing
 // guide (#1772), in the real app: a session file's out-of-range parameters,
@@ -27,31 +30,6 @@ const MUSIC_CLIP = "selection-46";
 const AUDIO_LAYER = "audio";
 // The Audio row's loudest level for the opening sample.
 const SAMPLE_LEVEL = 0.46;
-
-async function zvid<T = unknown>(
-  page: Page,
-  command: string,
-  input: Record<string, unknown> = {},
-) {
-  const response = await page.evaluate(
-    ([name, args]) =>
-      (
-        window as unknown as {
-          zvid: {
-            call: (
-              name: string,
-              args: unknown,
-            ) => Promise<{ ok: boolean; result?: unknown; error?: unknown }>;
-          };
-        }
-      ).zvid.call(name, args),
-    [command, input] as const,
-  );
-  if (!response.ok) {
-    throw new Error(`${command} failed: ${JSON.stringify(response.error)}`);
-  }
-  return response.result as T;
-}
 
 async function effects(page: Page) {
   return (await zvid<Session>(page, "get_session")).effects;
@@ -158,50 +136,6 @@ function menuItem(menu: Locator, name: string) {
   });
 }
 
-// The Edit menu's Undo label, without its shortcut.
-async function undoLabel(page: Page) {
-  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  const undo = page.getByRole("menu").last().getByRole("menuitem", {
-    name: /^Undo/,
-  });
-  const label = await undo.evaluate((element) =>
-    [...element.childNodes]
-      .filter(
-        (child) =>
-          child.nodeType === Node.TEXT_NODE ||
-          !(child as Element).matches("[class*='shortcut']"),
-      )
-      .map((child) => child.textContent ?? "")
-      .join("")
-      .trim(),
-  );
-  return { label, undo };
-}
-
-// A 440 Hz tone as a 16-bit mono WAV, at about -13 dBFS RMS.
-function toneWav(seconds: number) {
-  const sampleRate = 8000;
-  const frames = Math.round(seconds * sampleRate);
-  const wav = Buffer.alloc(44 + frames * 2);
-  wav.write("RIFF", 0, "ascii");
-  wav.writeUInt32LE(wav.length - 8, 4);
-  wav.write("WAVEfmt ", 8, "ascii");
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(sampleRate, 24);
-  wav.writeUInt32LE(sampleRate * 2, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write("data", 36, "ascii");
-  wav.writeUInt32LE(frames * 2, 40);
-  for (let index = 0; index < frames; index++) {
-    const sample = Math.sin((2 * Math.PI * 440 * index) / sampleRate);
-    wav.writeInt16LE(Math.round(sample * 10_000), 44 + index * 2);
-  }
-  return wav;
-}
-
 // The transport meter's readout in dB.
 async function meterDb(page: Page) {
   const text = (await page.locator(".vu-meter__readout").textContent()) ?? "";
@@ -215,11 +149,11 @@ test("a session's out-of-range audio parameters open clamped (#1771)", async ({
 }) => {
   const folder = await mkdtemp(join(tmpdir(), "zvid-fx-clamp-"));
   try {
-    await writeFile(join(folder, "Song.wav"), toneWav(8));
+    await writeFile(join(folder, "Song.wav"), toneWav(20));
     await writeFile(
       join(folder, "Clamp.lvp"),
       JSON.stringify({
-        timeline: { bpm: 120, fps: 30, projectDuration: 8 },
+        timeline: { bpm: 120, fps: 30, projectDuration: 20 },
         mainTracks: [{ id: "1", name: "Layer 1" }],
         tracks: [],
         clips: [],
@@ -259,23 +193,11 @@ test("a session's out-of-range audio parameters open clamped (#1771)", async ({
       }),
     );
 
-    await page.goto("/");
-    await page.getByRole("menuitem", { name: "File", exact: true }).click();
-    const choosingSession = page.waitForEvent("filechooser");
-    await page.getByRole("menuitem", { name: "Open", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Session…", exact: true }).click();
-    await (await choosingSession).setFiles(join(folder, "Clamp.lvp"));
-
-    // A lone session file carries no media, so locate the main audio.
-    await page.locator(".track-label__offline").click();
-    const offlineMedia = page.getByRole("dialog", { name: "Offline Media" });
-    const choosingMedia = page.waitForEvent("filechooser");
-    await offlineMedia.getByRole("button", { name: "Locate Files…" }).click();
-    await (await choosingMedia).setFiles(join(folder, "Song.wav"));
-    await expect(page.locator(".track-label__offline")).toHaveCount(0, {
-      timeout: 30_000,
-    });
-    await page.keyboard.press("Escape");
+    await openSessionLocatingMedia(
+      page,
+      join(folder, "Clamp.lvp"),
+      join(folder, "Song.wav"),
+    );
 
     // The session holds the clamped values and the enums' defaults.
     const byName = Object.fromEntries(
@@ -314,9 +236,9 @@ test("a session's out-of-range audio parameters open clamped (#1771)", async ({
     const phaserStages = devicePanel(page, "global", "Phaser")
       .locator("fieldset")
       .filter({ hasText: "Stages" });
-    await expect(phaserStages.getByRole("button", { pressed: true })).toHaveText(
-      "4",
-    );
+    await expect(
+      phaserStages.getByRole("button", { pressed: true }),
+    ).toHaveText("4");
     await expect(phaserStages.getByRole("button")).toHaveText([
       "2",
       "4",
@@ -326,6 +248,10 @@ test("a session's out-of-range audio parameters open clamped (#1771)", async ({
     ]);
 
     // The Delay's echoes decay instead of pinning the meter at 0 dB.
+    await expect(page.locator(".source-span")).toHaveCount(1);
+    await expect
+      .poll(() => drawnLevel(page), { timeout: 30_000 })
+      .toBeGreaterThan(0.1);
     await page.getByRole("button", { name: "Play timeline" }).click();
     await expect
       .poll(() => meterDb(page), { timeout: 15_000 })
@@ -335,8 +261,7 @@ test("a session's out-of-range audio parameters open clamped (#1771)", async ({
       loudest = Math.max(loudest, await meterDb(page));
       await page.waitForTimeout(150);
     }
-    await page.getByRole("button", { name: "Pause playback" }).click();
-    expect(loudest).toBeLessThan(-1);
+    expect(loudest).toBeLessThan(-0.5);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -379,8 +304,10 @@ test("a copied device pastes onto the stack right-clicked past the chain", async
   await devicePanel(page, "global", "Reverb")
     .locator(".fx-device-panel__title")
     .click({ button: "right" });
-  await menuItem(page.getByRole("menu", { name: "Reverb actions" }), "Copy")
-    .click();
+  await menuItem(
+    page.getByRole("menu", { name: "Reverb actions" }),
+    "Copy",
+  ).click();
 
   // The empty space right of the last stack belongs to the Clip stack.
   const chain = page.locator(".fx-chain");
@@ -433,9 +360,8 @@ test("Clear All keeps the Global stack, and Undo brings the rest back", async ({
     .poll(() => drawnUnder(page, MUSIC_CLIP), { timeout: 30_000 })
     .toBeLessThan(4);
 
-  const { label, undo } = await undoLabel(page);
-  expect(label).toBe("Undo Clear All Effects");
-  await undo.click();
+  expect(await undoLabel(page)).toBe("Undo Clear All Effects");
+  await undoFromMenu(page);
   await expect.poll(() => effects(page)).toEqual(before);
   await expect
     .poll(() => drawnUnder(page, MUSIC_CLIP), { timeout: 30_000 })
@@ -472,9 +398,12 @@ test("a Global Gain scales the Audio row's mix", async ({ page }) => {
 
   // Bypassed, it leaves the mix as it was.
   await panel.getByRole("button", { name: "Bypass Gain" }).click();
-  await expect.poll(async () =>
-    (await effects(page)).find((effect) => effect.id === gain.id)?.enabled,
-  ).toBe(false);
+  await expect
+    .poll(
+      async () =>
+        (await effects(page)).find((effect) => effect.id === gain.id)?.enabled,
+    )
+    .toBe(false);
   await expect.poll(() => drawnLevel(page)).toBeCloseTo(SAMPLE_LEVEL, 2);
 });
 

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { undoLabel } from "./edit-menu.ts";
 
 // Playwright, not a unit test: it opens Ableton Live sets through
 // File › Open › Session… in the real app, so the browser's open path, the
@@ -198,28 +199,6 @@ function statusItem(page: Page, title: string) {
 
 function sourceTracks(page: Page) {
   return page.locator("[data-source-track-label-id]");
-}
-
-// The Edit menu's Undo label, without its shortcut.
-async function undoLabel(page: Page) {
-  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  const undo = page.getByRole("menu").last().getByRole("menuitem", {
-    name: /^Undo/,
-  });
-  const label = await undo.evaluate((element) =>
-    [...element.childNodes]
-      .filter(
-        (child) =>
-          child.nodeType === Node.TEXT_NODE ||
-          !(child as Element).matches("[class*='shortcut']"),
-      )
-      .map((child) => child.textContent ?? "")
-      .join("")
-      .trim(),
-  );
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
-  return label;
 }
 
 // A span's start and end in quarter notes, from its inline position and
