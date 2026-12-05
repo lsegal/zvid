@@ -79,21 +79,24 @@ function mixContent(page: Page) {
   return page.locator("[data-audio-row] [data-audio-mix]");
 }
 
-// The mix's loudest point as the Audio row drew it.
+// The mix's loudest point as the Audio row drew it, or NaN while it's
+// computing.
 async function drawnLevel(page: Page) {
-  await expect(mixContent(page)).toHaveAttribute("data-audio-mix", "ready", {
-    timeout: 30_000,
-  });
-  return Number(await mixContent(page).getAttribute("data-audio-mix-level"));
+  const mix = mixContent(page);
+  if ((await mix.getAttribute("data-audio-mix")) !== "ready") {
+    return Number.NaN;
+  }
+  return Number(await mix.getAttribute("data-audio-mix-level"));
 }
 
-// How many waveform pixels the Audio row draws under a clip.
+// The tallest the Audio row draws the waveform under a clip, in canvas
+// pixels: a silent stretch is a flat line.
 function drawnUnder(page: Page, clipId: string) {
   return page.evaluate((id) => {
     const card = document.querySelector(`.clip-card[data-clip-id="${id}"]`);
     if (!card) throw new Error(`no clip card for ${id}`);
     const clip = card.getBoundingClientRect();
-    let drawn = 0;
+    let tallest = 0;
     for (const canvas of document.querySelectorAll<HTMLCanvasElement>(
       "[data-audio-row] .waveform__canvas",
     )) {
@@ -102,31 +105,41 @@ function drawnUnder(page: Page, clipId: string) {
       // Inset from the clip's edges, where its neighbors' waveforms meet it.
       const left = Math.max(clip.left + 4, box.left);
       const right = Math.min(clip.right - 4, box.right);
-      if (right <= left) continue;
       const context = canvas.getContext("2d");
-      if (!context) continue;
+      if (right <= left || !context) continue;
+      const width = Math.max(1, Math.floor((right - left) * scale));
       const pixels = context.getImageData(
         Math.floor((left - box.left) * scale),
         0,
-        Math.max(1, Math.floor((right - left) * scale)),
+        width,
         canvas.height,
       ).data;
-      for (let index = 3; index < pixels.length; index += 4) {
-        if (pixels[index] > 0) drawn += 1;
+      for (let column = 0; column < width; column += 1) {
+        let top = -1;
+        let bottom = -1;
+        for (let row = 0; row < canvas.height; row += 1) {
+          if (pixels[(row * width + column) * 4 + 3] > 0) {
+            if (top < 0) top = row;
+            bottom = row;
+          }
+        }
+        if (top >= 0) tallest = Math.max(tallest, bottom - top + 1);
       }
     }
-    return drawn;
+    return tallest;
   }, clipId);
 }
 
 async function openSample(page: Page) {
   await page.goto("/?sample=1");
+  // The sample's media loads slowly beside other workers.
+  await expect(page.getByText("Media linked")).toBeVisible({
+    timeout: 60_000,
+  });
+  expect(await stack(page, "clip", MUSIC_CLIP)).toEqual(["Gain"]);
   await expect
-    .poll(async () => (await stack(page, "clip", MUSIC_CLIP)).join(), {
-      timeout: 60_000,
-    })
-    .toBe("Gain");
-  await expect.poll(() => drawnLevel(page)).toBeCloseTo(SAMPLE_LEVEL, 2);
+    .poll(() => drawnLevel(page), { timeout: 60_000 })
+    .toBeCloseTo(SAMPLE_LEVEL, 2);
 }
 
 function devicePanel(page: Page, group: string, name: string) {
@@ -396,7 +409,8 @@ test("Clear All keeps the Global stack, and Undo brings the rest back", async ({
   await zvid(page, "select_clip", { clipId: MUSIC_CLIP });
   await expect(devicePanel(page, "clip", "Reverse")).toBeVisible();
   const before = await effects(page);
-  await expect.poll(() => drawnUnder(page, MUSIC_CLIP)).toBeGreaterThan(0);
+  await expect.poll(() => drawnUnder(page, MUSIC_CLIP)).toBeGreaterThan(8);
+  const drawn = await drawnUnder(page, MUSIC_CLIP);
 
   const chain = page.locator(".fx-chain");
   const box = await chain.boundingBox();
@@ -415,13 +429,17 @@ test("Clear All keeps the Global stack, and Undo brings the rest back", async ({
   expect(await stack(page, "layer", AUDIO_LAYER)).toEqual(["Layout"]);
   expect(await stack(page, "global")).toEqual(["Reverb"]);
   // Without its Gain, the clip is silent, and the Audio row draws it flat.
-  await expect.poll(() => drawnUnder(page, MUSIC_CLIP)).toBe(0);
+  await expect
+    .poll(() => drawnUnder(page, MUSIC_CLIP), { timeout: 30_000 })
+    .toBeLessThan(4);
 
   const { label, undo } = await undoLabel(page);
   expect(label).toBe("Undo Clear All Effects");
   await undo.click();
   await expect.poll(() => effects(page)).toEqual(before);
-  await expect.poll(() => drawnUnder(page, MUSIC_CLIP)).toBeGreaterThan(0);
+  await expect
+    .poll(() => drawnUnder(page, MUSIC_CLIP), { timeout: 30_000 })
+    .toBe(drawn);
 });
 
 test("a Global Gain scales the Audio row's mix", async ({ page }) => {
@@ -453,7 +471,7 @@ test("a Global Gain scales the Audio row's mix", async ({ page }) => {
     .toBeCloseTo(SAMPLE_LEVEL * 10 ** 0.5, 1);
 
   // Bypassed, it leaves the mix as it was.
-  await panel.getByRole("button", { name: /^Bypass|^Turn off|power/i }).click();
+  await panel.getByRole("button", { name: "Bypass Gain" }).click();
   await expect.poll(async () =>
     (await effects(page)).find((effect) => effect.id === gain.id)?.enabled,
   ).toBe(false);
