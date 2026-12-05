@@ -18,14 +18,22 @@ export function mapEffects(source: ProjectSession["effects"]) {
       trackId: effect.trackId,
       effectName: effect.effectName,
       parameters: Object.entries(effect.parameters ?? {}).map(
-        ([key, value]) => ({
-          key,
-          value:
-            typeof value.stringValue === "string"
-              ? value.stringValue
-              : formatStoredNumber(value.floatValue ?? 0),
-          numericValue: value.floatValue,
-        }),
+        ([key, value]) => {
+          // Session files are never checked against the types, so a value
+          // that isn't a string or number reads as 0.
+          const floatValue =
+            typeof value?.floatValue === "number"
+              ? value.floatValue
+              : undefined;
+          return {
+            key,
+            value:
+              typeof value?.stringValue === "string"
+                ? value.stringValue
+                : formatStoredNumber(floatValue ?? 0),
+            numericValue: floatValue,
+          };
+        },
       ),
       // Sessions without the flag, including every Layers session, are on.
       enabled: effect.enabled !== false,
