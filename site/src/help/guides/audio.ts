@@ -5,7 +5,7 @@ export const audio: Guide = {
   title: "Audio and mixing",
   accent: "mint",
   summary:
-    "Every clip, track and the whole session has its own effect chain. Instruments play your MIDI, twenty-two audio effects shape the sound, and what you hear in the preview is exactly what you export.",
+    "Every clip, track and the whole session has its own effect chain. Instruments play your MIDI, twenty-one audio effects shape the sound, and what you hear in the preview is exactly what you export.",
   sections: [
     {
       id: "signal-flow",
@@ -104,7 +104,7 @@ export const audio: Guide = {
             ["Reset a knob", "Double-click the knob or fader."],
             [
               "Type a value",
-              "Double-click the value, or focus the knob and press [[Enter]].",
+              "Use the value readout under the control. On a knob, double-click the readout, or focus it and press [[Enter]]; on a fader, click it once. On a Gain fader, type **Mute**, **-inf** or **−∞** for the bottom of its range; numbers outside the range are clamped, so 20 sets +10 dB and −100 sets Mute.",
             ],
             [
               "Fine-tune",
@@ -124,7 +124,7 @@ export const audio: Guide = {
       blocks: [
         {
           type: "p",
-          text: "MIDI clips play through instruments that live on the clip's own stack, under **MIDI** in the Add menu. Arpeggiators rework the notes first, in stack order. Then the **first enabled instrument** plays them, and any instruments after it stay silent. The sound then runs through the clip's audio effects. Create a MIDI clip by right-clicking a source track's lane and choosing **Add MIDI Clip**.",
+          text: "MIDI clips play through the instruments on their source track's stack, under **MIDI** in the Add menu; a new MIDI clip's track gets a Synth if it has no instrument. Arpeggiators rework the notes first, in stack order. Then the **first enabled instrument** plays them, and any instruments after it stay silent. To give one clip its own sound, add an instrument to the clip's own stack: that clip then plays through its own MIDI effects alone, while an Arpeggiator alone on a clip's stack runs ahead of the track's. The sound then runs through the clip's audio effects. Create a MIDI clip by right-clicking a source track's lane and choosing **Add MIDI Clip**.",
         },
         {
           type: "p",
@@ -236,7 +236,7 @@ export const audio: Guide = {
       blocks: [
         {
           type: "p",
-          text: "Twenty-two audio effects, grouped as they are in the Add menu. Ranges are minimum to maximum, and the default is what a new device starts at. Unless noted, every effect works on clips, layers or tracks, and Global.",
+          text: "Twenty-one audio effects, grouped as they are in the Add menu. Ranges are minimum to maximum, and the default is what a new device starts at. Unless noted, every effect works on clips, layers or tracks, and Global.",
         },
         { type: "h3", text: "Volume & Stereo" },
         {
@@ -257,11 +257,11 @@ export const audio: Guide = {
             ],
             [
               "**Tremolo**: pulses the volume with an LFO.",
-              "Sync (On) · Rate 0.1–20 Hz (5 Hz) or Note 1/32 to 1 bar, straight, dotted or triplet (1/8) · Depth 0–100% (50%) · Shape Sine, Triangle, Square",
+              "Sync (On) · Rate 0.1–20 Hz (5 Hz) or Note 1/32 to 1 bar, straight, dotted or triplet (1/8) · Depth 0–100% (50%) · Shape Sine, Triangle, Square (Sine)",
             ],
             [
               "**Auto Pan**: moves the sound left and right.",
-              "Sync (On) · Rate 0.05–20 Hz (1 Hz) or Note 1/32 to 4 bars (1 bar) · Depth 0–100% (100%) · Shape Sine, Triangle, Square",
+              "Sync (On) · Rate 0.05–20 Hz (1 Hz) or Note 1/32 to 4 bars (1 bar) · Depth 0–100% (100%) · Shape Sine, Triangle, Square (Sine)",
             ],
           ],
         },

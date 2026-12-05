@@ -59,7 +59,7 @@ export const features: FeatureSlide[] = [
     accent: "mint",
     kicker: "Instruments built in",
     title: "Write the music, too.",
-    body: "MIDI clips with a piano roll and velocity lane. A Drum Rack with TR-808, TR-909, CR-78 and 8-Bit kits, a Synth, a Granular engine and an Arpeggiator, plus twenty-two audio effects to mix it all.",
+    body: "MIDI clips with a piano roll and velocity lane. A Drum Rack with TR-808, TR-909, CR-78 and 8-Bit kits, a Synth, a Granular engine and an Arpeggiator, plus twenty-one audio effects to mix it all.",
     chips: ["Piano roll", "Drum Rack", "22 audio effects"],
     video: "midi",
     guide: "audio",
