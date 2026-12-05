@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { zvid } from "./control-surface.ts";
 
 // Recording edge cases beyond record.spec.ts (#1763): recording from the
 // middle of the timeline while playing, an armed track with no inputs, a
@@ -32,31 +33,6 @@ type Session = {
   sourceClips: SourceClip[];
   media: { id: string; durationSeconds: number }[];
 };
-
-async function zvid<T = unknown>(
-  page: Page,
-  command: string,
-  input: Record<string, unknown> = {},
-) {
-  const response = await page.evaluate(
-    ([name, args]) =>
-      (
-        window as unknown as {
-          zvid: {
-            call: (
-              name: string,
-              args: unknown,
-            ) => Promise<{ ok: boolean; result?: unknown; error?: unknown }>;
-          };
-        }
-      ).zvid.call(name, args),
-    [command, input] as const,
-  );
-  if (!response.ok) {
-    throw new Error(`${command} failed: ${JSON.stringify(response.error)}`);
-  }
-  return response.result as T;
-}
 
 function session(page: Page) {
   return zvid<Session>(page, "get_session");
