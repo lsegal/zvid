@@ -288,6 +288,10 @@ export function useCollaboration({
     ],
   );
 
+  // Set below each render, so the controller effect doesn't restart when the
+  // handler changes.
+  const shareEndedHandlerRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     if (collaborationMode === "idle") {
       abortPeerMediaTransfers();
@@ -326,6 +330,7 @@ export function useCollaboration({
         },
         onRemoteState: applyRemoteProjectState,
         onConnectionState: setCollaborationState,
+        onShareEnded: () => shareEndedHandlerRef.current(),
         resolveMedia: resolvePeerMedia,
       });
       collaborationControllerRef.current = controller;
@@ -499,15 +504,20 @@ export function useCollaboration({
   }
 
   function handleStopShare() {
-    collaborationControllerRef.current?.destroy();
+    // Guests are told the share ended, so they leave the room instead of
+    // waiting in it for the host to come back.
+    collaborationControllerRef.current?.endShare();
     collaborationControllerRef.current = null;
     setCollaborationState(IDLE_COLLABORATION_STATE);
     setCollaborationMode("idle");
+    // The next share gets a fresh room, so a guest that missed the end of
+    // this one can't rejoin it and overwrite the host's project.
+    setCollaborationRoom("");
     setShareUrl("");
     setStatus("Public sharing stopped. Signaling socket disconnected.");
   }
 
-  function handleDisconnectConnection() {
+  function leaveJoinedRoom(status: string) {
     forgetJoinedRoom();
     const href = removeInviteParams(window.location.href);
     if (href) {
@@ -517,8 +527,20 @@ export function useCollaboration({
     collaborationControllerRef.current = null;
     setCollaborationState(IDLE_COLLABORATION_STATE);
     setCollaborationMode("idle");
-    setStatus("Disconnected from the shared collaboration session.");
+    // Sharing later starts a room of this tab's own, not the one it left.
+    setCollaborationRoom("");
+    setStatus(status);
   }
+
+  function handleDisconnectConnection() {
+    leaveJoinedRoom("Disconnected from the shared collaboration session.");
+  }
+
+  shareEndedHandlerRef.current = () => {
+    leaveJoinedRoom(
+      "The host stopped sharing. You left the shared collaboration session.",
+    );
+  };
 
   async function handleConnectToShare() {
     if (isStartingConnect) {

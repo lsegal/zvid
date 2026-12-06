@@ -465,6 +465,47 @@ test("New Session is off while sharing", async ({ browser }) => {
   ).toHaveAttribute("aria-disabled", "true");
 });
 
+test("Stop Share sends guests out of the room, and sharing again uses a new one", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const host = await openApp(browser);
+  await addLayers(host);
+  const firstInvite = await startSharing(host);
+  const guest = await openApp(browser, firstInvite);
+  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
+    timeout: 30_000,
+  });
+
+  await host.getByRole("button", { name: "Stop Share" }).click();
+  await expect(connectionStatus(host)).toHaveText("Not connected");
+  // The guest is told the share ended and leaves, instead of waiting.
+  await expect(connectionStatus(guest)).toHaveText("Not connected", {
+    timeout: 15_000,
+  });
+  await expect(guest.locator(".status-bar__message")).toContainText(
+    "The host stopped sharing.",
+  );
+  expect(new URL(guest.url()).searchParams.has("room")).toBe(false);
+
+  // Edits made apart stay apart.
+  await renameLayer(host, "2", "Host only 2");
+  await renameLayer(guest, "3", "Guest only 3");
+
+  const secondInvite = await startSharing(host);
+  expect(new URL(secondInvite, "http://x").searchParams.get("room")).not.toBe(
+    new URL(firstInvite, "http://x").searchParams.get("room"),
+  );
+  // Give a lingering guest time to sync, were it still in a room.
+  await host.waitForTimeout(3000);
+  await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
+  await expect(layerNames(host)).toHaveText([
+    "Layer 1",
+    "Host only 2",
+    "Layer 3",
+  ]);
+});
+
 test("outside a share, the offline label opens the offline media dialog", async ({
   browser,
 }) => {
