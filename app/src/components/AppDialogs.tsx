@@ -385,7 +385,7 @@ export function AppDialogs({
               <textarea
                 className="connect-dialog__input"
                 onChange={(event) => setConnectInviteValue(event.target.value)}
-                placeholder="https://zvid.example.com/?room=...#password=..."
+                placeholder="https://zvid.example.com/?room=..."
                 rows={4}
                 value={connectInviteValue}
               />
