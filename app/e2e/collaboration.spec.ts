@@ -552,11 +552,14 @@ test("a signaling server saved by an older version is dropped for the configured
 
 // A host with three layers, sharing, and a guest in another browser context
 // that has joined and adopted the host's project.
-async function joinThreeLayerShare(browser: Browser) {
+async function joinThreeLayerShare(
+  browser: Browser,
+  { guestClock = false }: { guestClock?: boolean } = {},
+) {
   const host = await openApp(browser);
   await addLayers(host);
   const invitePath = await startSharing(host);
-  const guest = await openApp(browser, invitePath);
+  const guest = await openApp(browser, invitePath, { clock: guestClock });
   await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
     timeout: 30_000,
   });
@@ -623,6 +626,25 @@ test("an invite with the wrong password never reaches the host's project", async
   await expect(layerNames(guest)).toHaveText(["Layer 1"]);
   await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
   await expect(layerNames(host)).toHaveText(["Host layer"]);
+});
+
+test("a guest is told the host left when the host's page closes without Stop Share", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { host, guest } = await joinThreeLayerShare(browser, {
+    guestClock: true,
+  });
+  await host.context().close();
+  // The closed host's awareness state drops after y-protocols' 30 s
+  // outdated timeout at the latest, then the app waits 15 s (HOST_LEFT_MS).
+  await guest.clock.fastForward(31_000);
+  await guest.clock.fastForward(16_000);
+  await expect(connectionStatus(guest)).toHaveText("Host left the share", {
+    timeout: 15_000,
+  });
+  // The guest keeps the host's project.
+  await expect(layerNames(guest)).toHaveText(["Layer 1", "Layer 2", "Layer 3"]);
 });
 
 test("Stop Share tells guests the host stopped sharing", async ({

@@ -110,6 +110,10 @@ export const collaboration: Guide = {
               "Check the invite, and that the host is still sharing. An invite with the wrong password also ends up here.",
             ],
             [
+              "Host left the share",
+              "The host's page closed, crashed or lost its connection without **Stop Share**. The shared project stays on screen. A host that only reloads its page comes back without this showing.",
+            ],
+            [
               "Can't reach peers, check network",
               "A firewall is blocking direct connections. The deployed app relays traffic when needed.",
             ],
