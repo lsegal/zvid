@@ -17,7 +17,7 @@ export const collaboration: Guide = {
             "Click **Share** in the top bar.",
             "Click **Start Sharing** (or **Cancel**). zvid creates a room and copies an invite link to your clipboard.",
             "Send the link. Anyone who opens it joins your session.",
-            'Click **Stop Share** when you\'re done. Your edits stop reaching guests, and your pill reads "Not connected".',
+            'Click **Stop Share** when you\'re done. Everyone is disconnected at once: guests are told you stopped sharing and get their own sessions back, and your pill reads "Not connected". Sharing again starts a new room with a new invite, so send the new link.',
           ],
         },
         {
@@ -91,6 +91,10 @@ export const collaboration: Guide = {
             [
               "Not connected",
               "You aren't sharing or joined, for example after **Stop Share** or **Disconnect from Share**.",
+            ],
+            [
+              "Host stopped sharing",
+              "The host clicked **Stop Share**, so you left the session. The shared project stays on screen, like after **Disconnect from Share**.",
             ],
             [
               "Sharing, waiting for peer",

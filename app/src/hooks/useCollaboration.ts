@@ -83,6 +83,7 @@ export function useCollaborationState() {
   const [collaborationIceServers, setCollaborationIceServers] =
     useState<RTCIceServer[]>(ICE_SERVERS);
   const [isDiagnosticsDialogOpen, setIsDiagnosticsDialogOpen] = useState(false);
+  const [hostStoppedSharing, setHostStoppedSharing] = useState(false);
   const collaborationColor = initialCollaborationConfig.color;
 
   const collaborationControllerRef =
@@ -103,6 +104,7 @@ export function useCollaborationState() {
         activeShareRoom,
         collaborationSignaling,
         collaborationIceServers,
+        hostStoppedSharing,
       ),
     [
       activeShareRoom,
@@ -110,6 +112,7 @@ export function useCollaborationState() {
       collaborationMode,
       collaborationSignaling,
       collaborationState,
+      hostStoppedSharing,
       isStartingConnect,
       isStartingShare,
     ],
@@ -145,6 +148,7 @@ export function useCollaborationState() {
     setCollaborationIceServers,
     isDiagnosticsDialogOpen,
     setIsDiagnosticsDialogOpen,
+    setHostStoppedSharing,
     collaborationColor,
     collaborationControllerRef,
     shareCopyResetTimeoutRef,
@@ -222,6 +226,7 @@ export function useCollaboration({
     setShareUrl,
     setCollaborationState,
     setCollaborationIceServers,
+    setHostStoppedSharing,
     collaborationColor,
     collaborationControllerRef,
     shareCopyResetTimeoutRef,
@@ -290,6 +295,10 @@ export function useCollaboration({
     ],
   );
 
+  // Set below each render, so the controller effect doesn't restart when the
+  // handler changes.
+  const shareEndedHandlerRef = useRef<() => void>(() => {});
+
   useEffect(() => {
     if (collaborationMode === "idle") {
       abortPeerMediaTransfers();
@@ -328,6 +337,7 @@ export function useCollaboration({
         },
         onRemoteState: applyRemoteProjectState,
         onConnectionState: setCollaborationState,
+        onShareEnded: () => shareEndedHandlerRef.current(),
         resolveMedia: resolvePeerMedia,
       });
       collaborationControllerRef.current = controller;
@@ -466,6 +476,7 @@ export function useCollaboration({
     setShareUrl("");
 
     try {
+      setHostStoppedSharing(false);
       setCollaborationRoom(roomName);
       setCollaborationMode("sharing");
 
@@ -501,17 +512,23 @@ export function useCollaboration({
   }
 
   function handleStopShare() {
-    collaborationControllerRef.current?.destroy();
+    // Guests are told the share ended, so they leave the room instead of
+    // waiting in it for the host to come back.
+    collaborationControllerRef.current?.endShare();
     collaborationControllerRef.current = null;
     setCollaborationState(IDLE_COLLABORATION_STATE);
     setCollaborationMode("idle");
+    // The next share gets a fresh room, so a guest that missed the end of
+    // this one can't rejoin it and overwrite the host's project.
+    setCollaborationRoom("");
     setShareUrl("");
     setStatus("Public sharing stopped. Signaling socket disconnected.");
   }
 
   // Leaves the share and goes back to this browser's own session, which
-  // was saved before joining, so later edits are saved again.
-  function handleDisconnectConnection() {
+  // was saved before joining, so later edits are saved again. `status`
+  // says why the share ended.
+  function leaveJoinedRoom(status: string, hostStopped = false) {
     forgetJoinedRoom();
     const href = removeInviteParams(window.location.href);
     if (href) {
@@ -521,14 +538,25 @@ export function useCollaboration({
     collaborationControllerRef.current = null;
     setCollaborationState(IDLE_COLLABORATION_STATE);
     setCollaborationMode("idle");
+    // Sharing later starts a room of this tab's own, not the one it left.
+    setCollaborationRoom("");
+    setHostStoppedSharing(hostStopped);
     void restoreOwnWorkspaceSession().then((restored) =>
       setStatus(
         restored
-          ? "Disconnected from the shared session. Your own session is back."
-          : "Disconnected from the shared session. Started a new session of your own.",
+          ? `${status} Your own session is back.`
+          : `${status} Started a new session of your own.`,
       ),
     );
   }
+
+  function handleDisconnectConnection() {
+    leaveJoinedRoom("Disconnected from the shared session.");
+  }
+
+  shareEndedHandlerRef.current = () => {
+    leaveJoinedRoom("The host stopped sharing.", true);
+  };
 
   async function handleConnectToShare() {
     if (isStartingConnect) {
@@ -547,6 +575,7 @@ export function useCollaboration({
         "",
         withJoinedRoom(window.location.href, invite.room),
       );
+      setHostStoppedSharing(false);
       setCollaborationRoom(invite.room);
       setCollaborationPassword(invite.password);
       setCollaborationMode("connected");

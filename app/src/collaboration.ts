@@ -18,6 +18,9 @@ const SIGNALING_TIMEOUT_MS = 10000;
 const PEER_CONNECT_TIMEOUT_MS = 15000;
 // A guest that has found no host within this long is told so.
 const HOST_TIMEOUT_MS = 20000;
+// How long a host that ends its share stays in the room so the "share ended"
+// awareness update reaches guests before the connections close.
+const SHARE_END_FLUSH_MS = 400;
 
 type JsonPrimitive = boolean | number | string | null;
 type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
@@ -54,6 +57,8 @@ type CollaborationCursor = {
 type CollaborationAwarenessState = {
   user?: Partial<CollaborationUser>;
   cursor?: Partial<CollaborationCursor> | null;
+  // Set by a host that clicked Stop Share, just before it leaves the room.
+  shareEnded?: boolean;
 };
 
 type CollaborationLog = (event: string, payload?: unknown) => void;
@@ -73,6 +78,8 @@ type CollaborationControllerOptions<T extends Record<string, unknown>> = {
   user: CollaborationUser;
   onRemoteState(state: T): void;
   onConnectionState(state: CollaborationConnectionState): void;
+  // Called once on a guest when the host stops sharing.
+  onShareEnded?(): void;
   resolveMedia?: MediaResolver;
 };
 
@@ -84,6 +91,9 @@ export type CollaborationController<T extends Record<string, unknown>> = {
     mediaId: string,
     options?: MediaRequestOptions,
   ): Promise<Blob | null>;
+  // Tells guests the share ended, then leaves the room. The controller stops
+  // reporting state at once; its connections close shortly after.
+  endShare(): void;
   destroy(): void;
 };
 
@@ -521,7 +531,29 @@ export function createCollaborationController<
     });
     emitConnectionState();
   });
-  provider.awareness.on("change", emitConnectionState);
+  let shareEndedNotified = false;
+  const checkShareEnded = () => {
+    if (destroyed || isHost || shareEndedNotified) {
+      return;
+    }
+    for (const [clientId, state] of provider.awareness.getStates()) {
+      if (
+        clientId !== doc.clientID &&
+        (state as CollaborationAwarenessState).shareEnded === true
+      ) {
+        shareEndedNotified = true;
+        log("collaboration:share:ended", { room: options.roomName });
+        // Outside the awareness event, since the handler destroys this
+        // controller.
+        queueMicrotask(() => options.onShareEnded?.());
+        return;
+      }
+    }
+  };
+  provider.awareness.on("change", () => {
+    checkShareEnded();
+    emitConnectionState();
+  });
   provider.on("synced", () => {
     if (!bootstrapped && root.size > 0) {
       markSynced("room");
@@ -532,6 +564,28 @@ export function createCollaborationController<
 
   provider.awareness.setLocalStateField("user", options.user);
   emitConnectionState();
+
+  const clearTimers = () => {
+    window.clearTimeout(bootstrapTimer);
+    window.clearTimeout(signalingTimer);
+    window.clearTimeout(hostTimer);
+  };
+
+  const teardown = () => {
+    for (const peerId of Array.from(trackedPeers.keys())) {
+      untrackPeer(peerId);
+    }
+    for (const cleanup of signalingCleanups) {
+      cleanup();
+    }
+    media.destroy();
+    provider.awareness.setLocalState(null);
+    // provider.destroy() (via doc.destroy) leaves the shared signaling
+    // sockets open; disconnect closes them once no provider uses them.
+    provider.disconnect();
+    doc.destroy();
+    log("collaboration:room:leave", { room: options.roomName });
+  };
 
   return {
     pushState(state) {
@@ -566,28 +620,24 @@ export function createCollaborationController<
       return media.requestMedia(mediaId, requestOptions);
     },
 
+    endShare() {
+      if (destroyed) {
+        return;
+      }
+      destroyed = true;
+      clearTimers();
+      provider.awareness.setLocalStateField("shareEnded", true);
+      log("collaboration:share:end", { room: options.roomName });
+      window.setTimeout(teardown, SHARE_END_FLUSH_MS);
+    },
+
     destroy() {
       if (destroyed) {
         return;
       }
-
       destroyed = true;
-      window.clearTimeout(bootstrapTimer);
-      window.clearTimeout(signalingTimer);
-      window.clearTimeout(hostTimer);
-      for (const peerId of Array.from(trackedPeers.keys())) {
-        untrackPeer(peerId);
-      }
-      for (const cleanup of signalingCleanups) {
-        cleanup();
-      }
-      media.destroy();
-      provider.awareness.setLocalState(null);
-      // provider.destroy() (via doc.destroy) leaves the shared signaling
-      // sockets open; disconnect closes them once no provider uses them.
-      provider.disconnect();
-      doc.destroy();
-      log("collaboration:room:leave", { room: options.roomName });
+      clearTimers();
+      teardown();
     },
   };
 }
