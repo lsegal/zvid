@@ -16,7 +16,7 @@ export const SHOT_SIZES: Record<string, [number, number]> = {
   "collab-media-storage": [1360, 804],
   "collab-media": [640, 984],
   "collab-sessions": [640, 984],
-  "collab-share-dialog": [1040, 1252],
+  "collab-share-dialog": [1040, 544],
   "editing-clip-menu": [596, 592],
   "editing-copy-to-layer": [912, 722],
   "editing-edit-menu": [626, 686],

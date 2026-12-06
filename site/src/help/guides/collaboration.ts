@@ -15,20 +15,21 @@ export const collaboration: Guide = {
           type: "steps",
           items: [
             "Click **Share** in the top bar.",
-            "Check the room name, then click **Start Sharing**. zvid creates a room and copies an invite link to your clipboard.",
+            "Click **Start Sharing** (or **Cancel**). zvid creates a room and copies an invite link to your clipboard.",
             "Send the link. Anyone who opens it joins your session.",
-            "Click **Stop Share** any time to disconnect everyone at once.",
+            'Click **Stop Share** when you\'re done. Your edits stop reaching guests, and your pill reads "Not connected".',
           ],
         },
         {
           type: "figure",
           shot: "collab-share-dialog",
-          alt: "The Share this session publicly? dialog with Room, Signal and Connection cards and a Start Sharing button.",
+          alt: "The Share this session publicly? dialog explaining that anyone with the link can join, with Cancel and Start Sharing buttons.",
           width: 560,
         },
         {
           type: "list",
           items: [
+            "The invite carries only the room name, so anyone who has the link can join. Share it only with people you want editing.",
             "While you're sharing, a link button next to **Stop Share** copies the invite again. If your browser blocks the clipboard, zvid shows the link selected so you can copy it yourself.",
             "Invites made on your own computer's development server only work on your computer or network. Share from the deployed app to invite others.",
             "**New Session** is disabled while you share, because starting over would wipe everyone's project.",
@@ -37,7 +38,7 @@ export const collaboration: Guide = {
         { type: "h3", text: "Joining" },
         {
           type: "p",
-          text: "Open an invite link and zvid connects on its own. Or choose **File › Connect to Share**, paste the invite and click **Connect**. Your own session is saved first, and autosave pauses while you're in someone else's. Leave with **File › Disconnect from Share**.",
+          text: "Open an invite link and zvid connects on its own. Or choose **File › Connect to Share**, paste the invite and click **Connect**. Your own session is saved first, and autosave pauses while you're in someone else's. Leave with **File › Disconnect from Share**: the shared project stays on screen, but it isn't saved as one of your sessions, and edits you make there are lost. Reload to get your own session back.",
         },
       ],
     },
@@ -88,6 +89,10 @@ export const collaboration: Guide = {
           head: ["Status", "What it means"],
           rows: [
             [
+              "Not connected",
+              "You aren't sharing or joined, for example after **Stop Share** or **Disconnect from Share**.",
+            ],
+            [
               "Sharing, waiting for peer",
               "You're hosting and no one has joined yet.",
             ],
@@ -98,7 +103,7 @@ export const collaboration: Guide = {
             ],
             [
               "Host not found",
-              "Check the invite, and that the host is still sharing.",
+              "Check the invite, and that the host is still sharing. An invite with the wrong password also ends up here.",
             ],
             [
               "Can't reach peers, check network",
