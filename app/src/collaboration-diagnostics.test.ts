@@ -118,6 +118,21 @@ describe("summarizeCollaboration", () => {
     );
   });
 
+  it("tells a guest its host left, even with other guests still connected", () => {
+    const left = { label: "Host left the share", tone: "error" };
+    assert.deepEqual(
+      summarizeCollaboration("guest", diagnostics({ hostLeft: true })),
+      left,
+    );
+    assert.deepEqual(
+      summarizeCollaboration(
+        "guest",
+        diagnostics({ hostLeft: true, peersFound: 1, peersConnected: 1 }),
+      ),
+      left,
+    );
+  });
+
   it("reports unreachable peers once every found peer stalls", () => {
     assert.deepEqual(
       summarizeCollaboration("guest", diagnostics({ peersFound: 2 })),

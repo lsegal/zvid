@@ -27,6 +27,9 @@ export type CollaborationDiagnostics = {
   synced: boolean;
   // A guest found no host within the grace period.
   hostTimedOut: boolean;
+  // A guest's host was in the room, then gone for longer than the grace
+  // period: its page closed, crashed or lost its network without Stop Share.
+  hostLeft: boolean;
   lastError: string | null;
 };
 
@@ -46,6 +49,7 @@ export const EMPTY_COLLABORATION_DIAGNOSTICS: CollaborationDiagnostics = {
   sameBrowserPeers: 0,
   synced: false,
   hostTimedOut: false,
+  hostLeft: false,
   lastError: null,
 };
 
@@ -121,6 +125,11 @@ export function summarizeCollaboration(
   role: CollaborationRole,
   diagnostics: CollaborationDiagnostics,
 ): { label: string; tone: CollaborationTone } {
+  // Ahead of the peer count, since other guests can still be connected.
+  if (role === "guest" && diagnostics.hostLeft) {
+    return { label: "Host left the share", tone: "error" };
+  }
+
   const connectedPeers =
     diagnostics.peersConnected + diagnostics.sameBrowserPeers;
 
