@@ -616,3 +616,155 @@ test("a signaling server saved by an older version is dropped for the configured
   );
   expect(stored).toEqual({ name: "Velvet Tape", color: "#ff7c7c" });
 });
+
+// A host with three layers, sharing, and a guest in another browser context
+// that has joined and adopted the host's project.
+async function joinThreeLayerShare(browser: Browser) {
+  const host = await openApp(browser);
+  await addLayers(host);
+  const invitePath = await startSharing(host);
+  const guest = await openApp(browser, invitePath);
+  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
+    timeout: 30_000,
+  });
+  await expect(connectionStatus(host)).toHaveText("1 peer connected");
+  await expect(layerNames(guest)).toHaveText(["Layer 1", "Layer 2", "Layer 3"]);
+  return { host, guest, invitePath };
+}
+
+async function stopSharing(page: Page) {
+  await page.getByRole("button", { name: "Stop Share", exact: true }).click();
+  await expect(connectionStatus(page)).toHaveText("Not connected");
+}
+
+test("a guest's Undo leaves the host's edits alone", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { host, guest } = await joinThreeLayerShare(browser);
+
+  // The guest's Undo steps back through its own edits, on both peers.
+  await renameLayer(guest, "3", "Guest layer");
+  await expect(layerNames(host)).toHaveText([
+    "Layer 1",
+    "Layer 2",
+    "Guest layer",
+  ]);
+  await guest.keyboard.press("ControlOrMeta+z");
+  await expect(layerNames(guest)).toHaveText(["Layer 1", "Layer 2", "Layer 3"]);
+  await expect(layerNames(host)).toHaveText(["Layer 1", "Layer 2", "Layer 3"]);
+
+  // It never takes back the host's rename.
+  await renameLayer(host, "2", "Host layer");
+  const renamed = ["Layer 1", "Host layer", "Layer 3"];
+  await expect(layerNames(guest)).toHaveText(renamed);
+  await guest.keyboard.press("ControlOrMeta+z");
+  await expect(layerNames(guest)).toHaveText(renamed);
+  await expect(layerNames(host)).toHaveText(renamed);
+});
+
+test("an invite with the wrong password never reaches the host's project", async ({
+  browser,
+}) => {
+  const host = await openApp(browser);
+  await renameLayer(host, "1", "Host layer");
+  const invitePath = await startSharing(host);
+  // The host's room has no password unless one is set, so any password
+  // in the invite is the wrong one.
+  const url = new URL(invitePath, "http://invite.test");
+  url.hash = "password=wrong";
+
+  const guest = await openApp(
+    browser,
+    `${url.pathname}${url.search}${url.hash}`,
+    {
+      clock: true,
+    },
+  );
+  await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
+    timeout: 15_000,
+  });
+  // Past the app's 20 s wait for a host (HOST_TIMEOUT_MS).
+  await guest.clock.fastForward(21_000);
+  await expect(connectionStatus(guest)).toHaveText(
+    "Host not found, check the invite and that the host is sharing",
+  );
+  await expect(layerNames(guest)).toHaveText(["Layer 1"]);
+  await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
+});
+
+// Waits on #1778: Stop Share sends nothing to guests today.
+test.fixme("Stop Share tells guests the host stopped sharing", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const { host, guest } = await joinThreeLayerShare(browser);
+  await stopSharing(host);
+  await expect(connectionStatus(guest)).toHaveText(/stopped sharing/i, {
+    timeout: 15_000,
+  });
+});
+
+// Waits on #1778: today the guest's stale state replaces the host's project
+// when the host shares again.
+test.fixme("sharing again keeps the host's project", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { host, guest } = await joinThreeLayerShare(browser);
+  await stopSharing(host);
+  await expect(connectionStatus(guest)).not.toHaveText("1 peer connected", {
+    timeout: 15_000,
+  });
+
+  await renameLayer(host, "1", "Host solo");
+  await renameLayer(host, "2", "Host only 2");
+  await renameLayer(guest, "1", "Guest solo");
+  await renameLayer(guest, "3", "Guest only 3");
+  const hostLayers = ["Host solo", "Host only 2", "Layer 3"];
+
+  const invitePath = await startSharing(host);
+  // The guest left the old room, so it doesn't rejoin with its own state.
+  await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
+  await expect(layerNames(host)).toHaveText(hostLayers);
+
+  // A guest that rejoins adopts the host's project.
+  await guest.goto(invitePath);
+  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
+    timeout: 30_000,
+  });
+  await expect(layerNames(guest)).toHaveText(hostLayers);
+  await expect(layerNames(host)).toHaveText(hostLayers);
+});
+
+// Waits on #1779: edits and Save after Disconnect from Share are dropped.
+test.fixme("edits saved after Disconnect from Share survive a reload", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const host = await openApp(browser);
+  await renameLayer(host, "1", "Host layer");
+  const invitePath = await startSharing(host);
+
+  // The guest has a saved session of its own before it joins.
+  const guest = await openApp(browser);
+  await renameLayer(guest, "1", "Guest own layer");
+  await guest.keyboard.press("ControlOrMeta+s");
+  await expect(guest.getByText(/^Saved .* to Sessions\./)).toBeVisible();
+  await guest.goto(invitePath);
+  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
+    timeout: 30_000,
+  });
+  await expect(layerNames(guest)).toHaveText(["Host layer"]);
+
+  await guest.getByRole("menuitem", { name: "File", exact: true }).click();
+  await guest
+    .getByRole("menuitem", { name: "Disconnect from Share", exact: true })
+    .click();
+  await expect(connectionStatus(guest)).toHaveText("Not connected");
+
+  // Whether the guest gets its own session back or keeps a copy of the
+  // shared one, what it edits and saves now is kept.
+  await renameLayer(guest, "1", "Edited after disconnect");
+  await guest.keyboard.press("ControlOrMeta+s");
+  await expect(guest.getByText(/^Saved .* to Sessions\./)).toBeVisible();
+  await guest.reload();
+  await expect(layerNames(guest)).toHaveText(["Edited after disconnect"]);
+});
