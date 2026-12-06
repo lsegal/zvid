@@ -271,6 +271,7 @@ function summarizeCollaborationState(
   state: CollaborationConnectionState,
   isStartingShare: boolean,
   isStartingConnect: boolean,
+  hostStoppedSharing: boolean,
 ): { label: string; tone: CollaborationTone } {
   if (isStartingShare) {
     return { label: "Starting share...", tone: "pending" };
@@ -281,7 +282,12 @@ function summarizeCollaborationState(
   }
 
   if (mode === "idle") {
-    return { label: "Not connected", tone: "idle" };
+    // A guest whose host clicked Stop Share is told so until it shares or
+    // joins again.
+    return {
+      label: hostStoppedSharing ? "Host stopped sharing" : "Not connected",
+      tone: "idle",
+    };
   }
 
   return summarizeCollaboration(getCollaborationRole(mode), state.diagnostics);
@@ -295,6 +301,7 @@ export function buildCollaborationViewModel(
   activeShareRoom: string,
   collaborationSignaling: string,
   iceServers: RTCIceServer[],
+  hostStoppedSharing = false,
 ) {
   const remoteCollaborators = state.collaborators.filter(
     (collaborator) => !collaborator.isLocal,
@@ -319,6 +326,7 @@ export function buildCollaborationViewModel(
     state,
     isStartingShare,
     isStartingConnect,
+    hostStoppedSharing,
   );
 
   return {

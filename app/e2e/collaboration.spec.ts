@@ -465,47 +465,6 @@ test("New Session is off while sharing", async ({ browser }) => {
   ).toHaveAttribute("aria-disabled", "true");
 });
 
-test("Stop Share sends guests out of the room, and sharing again uses a new one", async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const host = await openApp(browser);
-  await addLayers(host);
-  const firstInvite = await startSharing(host);
-  const guest = await openApp(browser, firstInvite);
-  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
-    timeout: 30_000,
-  });
-
-  await host.getByRole("button", { name: "Stop Share" }).click();
-  await expect(connectionStatus(host)).toHaveText("Not connected");
-  // The guest is told the share ended and leaves, instead of waiting.
-  await expect(connectionStatus(guest)).toHaveText("Not connected", {
-    timeout: 15_000,
-  });
-  await expect(guest.locator(".status-bar__message")).toContainText(
-    "The host stopped sharing.",
-  );
-  expect(new URL(guest.url()).searchParams.has("room")).toBe(false);
-
-  // Edits made apart stay apart.
-  await renameLayer(host, "2", "Host only 2");
-  await renameLayer(guest, "3", "Guest only 3");
-
-  const secondInvite = await startSharing(host);
-  expect(new URL(secondInvite, "http://x").searchParams.get("room")).not.toBe(
-    new URL(firstInvite, "http://x").searchParams.get("room"),
-  );
-  // Give a lingering guest time to sync, were it still in a room.
-  await host.waitForTimeout(3000);
-  await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
-  await expect(layerNames(host)).toHaveText([
-    "Layer 1",
-    "Host only 2",
-    "Layer 3",
-  ]);
-});
-
 test("outside a share, the offline label opens the offline media dialog", async ({
   browser,
 }) => {
@@ -666,8 +625,7 @@ test("an invite with the wrong password never reaches the host's project", async
   await expect(layerNames(host)).toHaveText(["Host layer"]);
 });
 
-// Waits on #1778: Stop Share sends nothing to guests today.
-test.fixme("Stop Share tells guests the host stopped sharing", async ({
+test("Stop Share tells guests the host stopped sharing", async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -676,13 +634,20 @@ test.fixme("Stop Share tells guests the host stopped sharing", async ({
   await expect(connectionStatus(guest)).toHaveText(/stopped sharing/i, {
     timeout: 15_000,
   });
+  // The guest left the room instead of waiting in it.
+  await expect(guest.locator(".status-bar__message")).toContainText(
+    "The host stopped sharing.",
+  );
+  expect(new URL(guest.url()).searchParams.has("room")).toBe(false);
 });
 
-// Waits on #1778: today the guest's stale state replaces the host's project
-// when the host shares again.
-test.fixme("sharing again keeps the host's project", async ({ browser }) => {
+test("sharing again keeps the host's project", async ({ browser }) => {
   test.setTimeout(120_000);
-  const { host, guest } = await joinThreeLayerShare(browser);
+  const {
+    host,
+    guest,
+    invitePath: firstInvite,
+  } = await joinThreeLayerShare(browser);
   await stopSharing(host);
   await expect(connectionStatus(guest)).not.toHaveText("1 peer connected", {
     timeout: 15_000,
@@ -695,6 +660,10 @@ test.fixme("sharing again keeps the host's project", async ({ browser }) => {
   const hostLayers = ["Host solo", "Host only 2", "Layer 3"];
 
   const invitePath = await startSharing(host);
+  // A new share gets a new room, so no guest left in the old one rejoins.
+  const room = (path: string) =>
+    new URL(path, "http://invite.test").searchParams.get("room");
+  expect(room(invitePath)).not.toBe(room(firstInvite));
   // The guest left the old room, so it doesn't rejoin with its own state.
   await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
   await expect(layerNames(host)).toHaveText(hostLayers);

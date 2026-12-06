@@ -83,6 +83,7 @@ export function useCollaborationState() {
   const [collaborationIceServers, setCollaborationIceServers] =
     useState<RTCIceServer[]>(ICE_SERVERS);
   const [isDiagnosticsDialogOpen, setIsDiagnosticsDialogOpen] = useState(false);
+  const [hostStoppedSharing, setHostStoppedSharing] = useState(false);
   const collaborationColor = initialCollaborationConfig.color;
 
   const collaborationControllerRef =
@@ -103,6 +104,7 @@ export function useCollaborationState() {
         activeShareRoom,
         collaborationSignaling,
         collaborationIceServers,
+        hostStoppedSharing,
       ),
     [
       activeShareRoom,
@@ -110,6 +112,7 @@ export function useCollaborationState() {
       collaborationMode,
       collaborationSignaling,
       collaborationState,
+      hostStoppedSharing,
       isStartingConnect,
       isStartingShare,
     ],
@@ -145,6 +148,7 @@ export function useCollaborationState() {
     setCollaborationIceServers,
     isDiagnosticsDialogOpen,
     setIsDiagnosticsDialogOpen,
+    setHostStoppedSharing,
     collaborationColor,
     collaborationControllerRef,
     shareCopyResetTimeoutRef,
@@ -220,6 +224,7 @@ export function useCollaboration({
     setShareUrl,
     setCollaborationState,
     setCollaborationIceServers,
+    setHostStoppedSharing,
     collaborationColor,
     collaborationControllerRef,
     shareCopyResetTimeoutRef,
@@ -469,6 +474,7 @@ export function useCollaboration({
     setShareUrl("");
 
     try {
+      setHostStoppedSharing(false);
       setCollaborationRoom(roomName);
       setCollaborationMode("sharing");
 
@@ -517,7 +523,7 @@ export function useCollaboration({
     setStatus("Public sharing stopped. Signaling socket disconnected.");
   }
 
-  function leaveJoinedRoom(status: string) {
+  function leaveJoinedRoom(status: string, hostStopped = false) {
     forgetJoinedRoom();
     const href = removeInviteParams(window.location.href);
     if (href) {
@@ -529,6 +535,7 @@ export function useCollaboration({
     setCollaborationMode("idle");
     // Sharing later starts a room of this tab's own, not the one it left.
     setCollaborationRoom("");
+    setHostStoppedSharing(hostStopped);
     setStatus(status);
   }
 
@@ -539,6 +546,7 @@ export function useCollaboration({
   shareEndedHandlerRef.current = () => {
     leaveJoinedRoom(
       "The host stopped sharing. You left the shared collaboration session.",
+      true,
     );
   };
 
@@ -559,6 +567,7 @@ export function useCollaboration({
         "",
         withJoinedRoom(window.location.href, invite.room),
       );
+      setHostStoppedSharing(false);
       setCollaborationRoom(invite.room);
       setCollaborationPassword(invite.password);
       setCollaborationMode("connected");
