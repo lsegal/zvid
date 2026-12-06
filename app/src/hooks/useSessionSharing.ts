@@ -18,6 +18,7 @@ import { usePeerMedia } from "./usePeerMedia.ts";
 import type { ProjectStore } from "./useProjectStore.ts";
 import type { TimelineSelectionState } from "./useTimelineSelection.ts";
 import type { useTimelineViewport } from "./useTimelineViewport.ts";
+import type { WorkspaceSession } from "./useWorkspaceSession.ts";
 
 export type SessionSharingInputs = {
   collaboration: CollaborationStateResult;
@@ -52,9 +53,12 @@ export type SessionSharingInputs = {
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
   stopTimelineAudibleScrub: () => void;
   appShellRef: RefObject<HTMLDivElement | null>;
-  flushWorkspaceSession: () => Promise<void>;
-  viewingSharedSessionRef: { current: boolean };
-  restoreOwnWorkspaceSession: () => Promise<boolean>;
+  workspace: Pick<
+    WorkspaceSession,
+    | "flushWorkspaceSession"
+    | "viewingSharedSessionRef"
+    | "restoreOwnWorkspaceSession"
+  >;
   setStatus: Dispatch<SetStateAction<string>>;
 };
 
@@ -70,9 +74,7 @@ export function useSessionSharing({
   setIsPlaying,
   stopTimelineAudibleScrub,
   appShellRef,
-  flushWorkspaceSession,
-  viewingSharedSessionRef,
-  restoreOwnWorkspaceSession,
+  workspace,
   setStatus,
 }: SessionSharingInputs) {
   const {
@@ -146,9 +148,9 @@ export function useSessionSharing({
     appShellRef,
     resolvePeerMedia: peerMedia.resolvePeerMedia,
     abortPeerMediaTransfers: peerMedia.abortPeerMediaTransfers,
-    flushWorkspaceSession,
-    viewingSharedSessionRef,
-    restoreOwnWorkspaceSession,
+    flushWorkspaceSession: workspace.flushWorkspaceSession,
+    viewingSharedSessionRef: workspace.viewingSharedSessionRef,
+    restoreOwnWorkspaceSession: workspace.restoreOwnWorkspaceSession,
     setStatus,
   });
   const { retryPeerMedia } = usePeerMedia({

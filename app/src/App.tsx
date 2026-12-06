@@ -310,9 +310,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
     setIsPlaying,
     stopTimelineAudibleScrub: playback.stopTimelineAudibleScrub,
     appShellRef,
-    flushWorkspaceSession: workspace.flushWorkspaceSession,
-    viewingSharedSessionRef: workspace.viewingSharedSessionRef,
-    restoreOwnWorkspaceSession: workspace.restoreOwnWorkspaceSession,
+    workspace,
     setStatus,
   });
   const editing = useTimelineEditing({
@@ -356,6 +354,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
     setSessionSource: workspace.setSessionSource,
     readWorkspaceSession: workspace.readWorkspaceSession,
     openWorkspaceSession: workspace.openWorkspaceSession,
+    flushWorkspaceSession: workspace.flushWorkspaceSession,
     refuseReadOnlyEdit,
     setStatus,
   });

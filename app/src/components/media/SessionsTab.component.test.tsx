@@ -28,6 +28,7 @@ function SessionsHost() {
       throw new Error("not saving in this test");
     },
     openWorkspaceSession: (_session: SavedWorkspaceSession) => {},
+    flushWorkspaceSession: async () => {},
     refuseReadOnlyEdit: () => false,
     setStatus: noop,
   });

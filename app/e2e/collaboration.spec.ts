@@ -7,7 +7,6 @@ import {
   test,
 } from "@playwright/test";
 import { addLayers } from "./layers.ts";
-import { readSavedPayload } from "./saved-session.ts";
 import { startSignalingServer } from "./signaling-server.ts";
 
 // Playwright, not a component test: it shares a session between two browser
@@ -505,53 +504,6 @@ test("outside a share, the offline label opens the offline media dialog", async 
   );
 });
 
-test("Disconnect from Share puts back the guest's own session and saves edits to it", async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const guest = await openApp(browser);
-  await renameLayer(guest, "1", "Guest own layer");
-  await expect
-    .poll(
-      async () =>
-        (await readSavedPayload(guest))?.includes("Guest own layer") ?? false,
-      { timeout: 10_000 },
-    )
-    .toBe(true);
-
-  const host = await openApp(browser);
-  await renameLayer(host, "1", "Host layer");
-  const invitePath = await startSharing(host);
-  await guest.goto(invitePath);
-  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
-    timeout: 30_000,
-  });
-  await expect(layerNames(guest)).toHaveText(["Host layer"]);
-
-  await disconnectFromShare(guest);
-  await expect(
-    guest.getByText(
-      "Disconnected from the shared session. Your own session is back.",
-    ),
-  ).toBeVisible();
-  await expect(layerNames(guest)).toHaveText(["Guest own layer"]);
-
-  // Autosave is back on, so an edit survives a reload.
-  await renameLayer(guest, "1", "Edited after disconnect");
-  await expect
-    .poll(
-      async () =>
-        (await readSavedPayload(guest))?.includes("Edited after disconnect") ??
-        false,
-      { timeout: 10_000 },
-    )
-    .toBe(true);
-  await guest.reload();
-  await expect(layerNames(guest)).toHaveText(["Edited after disconnect"]);
-  // The host never received the guest's own session.
-  await expect(layerNames(host)).toHaveText(["Host layer"]);
-});
-
 test("a guest with no host waits, then says the host wasn't found", async ({
   browser,
 }) => {
@@ -734,8 +686,7 @@ test.fixme("sharing again keeps the host's project", async ({ browser }) => {
   await expect(layerNames(host)).toHaveText(hostLayers);
 });
 
-// Waits on #1779: edits and Save after Disconnect from Share are dropped.
-test.fixme("edits saved after Disconnect from Share survive a reload", async ({
+test("edits saved after Disconnect from Share survive a reload", async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -760,11 +711,19 @@ test.fixme("edits saved after Disconnect from Share survive a reload", async ({
     .click();
   await expect(connectionStatus(guest)).toHaveText("Not connected");
 
-  // Whether the guest gets its own session back or keeps a copy of the
-  // shared one, what it edits and saves now is kept.
+  // The guest gets its own session back, and what it edits and saves now
+  // is kept.
+  await expect(
+    guest.getByText(
+      "Disconnected from the shared session. Your own session is back.",
+    ),
+  ).toBeVisible();
+  await expect(layerNames(guest)).toHaveText(["Guest own layer"]);
   await renameLayer(guest, "1", "Edited after disconnect");
   await guest.keyboard.press("ControlOrMeta+s");
   await expect(guest.getByText(/^Saved .* to Sessions\./)).toBeVisible();
   await guest.reload();
   await expect(layerNames(guest)).toHaveText(["Edited after disconnect"]);
+  // The host never received the guest's own session.
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
 });
