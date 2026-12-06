@@ -54,6 +54,7 @@ export type SessionSharingInputs = {
   appShellRef: RefObject<HTMLDivElement | null>;
   flushWorkspaceSession: () => Promise<void>;
   viewingSharedSessionRef: { current: boolean };
+  restoreOwnWorkspaceSession: () => Promise<boolean>;
   setStatus: Dispatch<SetStateAction<string>>;
 };
 
@@ -71,6 +72,7 @@ export function useSessionSharing({
   appShellRef,
   flushWorkspaceSession,
   viewingSharedSessionRef,
+  restoreOwnWorkspaceSession,
   setStatus,
 }: SessionSharingInputs) {
   const {
@@ -146,6 +148,7 @@ export function useSessionSharing({
     abortPeerMediaTransfers: peerMedia.abortPeerMediaTransfers,
     flushWorkspaceSession,
     viewingSharedSessionRef,
+    restoreOwnWorkspaceSession,
     setStatus,
   });
   const { retryPeerMedia } = usePeerMedia({

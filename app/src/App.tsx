@@ -312,6 +312,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
     appShellRef,
     flushWorkspaceSession: workspace.flushWorkspaceSession,
     viewingSharedSessionRef: workspace.viewingSharedSessionRef,
+    restoreOwnWorkspaceSession: workspace.restoreOwnWorkspaceSession,
     setStatus,
   });
   const editing = useTimelineEditing({

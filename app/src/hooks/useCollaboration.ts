@@ -174,6 +174,7 @@ export type CollaborationInputs = {
   abortPeerMediaTransfers: () => void;
   flushWorkspaceSession: () => Promise<void>;
   viewingSharedSessionRef: { current: boolean };
+  restoreOwnWorkspaceSession: () => Promise<boolean>;
   setStatus: Dispatch<SetStateAction<string>>;
 };
 
@@ -196,6 +197,7 @@ export function useCollaboration({
   abortPeerMediaTransfers,
   flushWorkspaceSession,
   viewingSharedSessionRef,
+  restoreOwnWorkspaceSession,
   setStatus,
 }: CollaborationInputs) {
   const {
@@ -507,7 +509,9 @@ export function useCollaboration({
     setStatus("Public sharing stopped. Signaling socket disconnected.");
   }
 
-  function handleDisconnectConnection() {
+  // Leaves the share and goes back to this browser's own session, which
+  // was saved before joining, so later edits are saved again.
+  async function handleDisconnectConnection() {
     forgetJoinedRoom();
     const href = removeInviteParams(window.location.href);
     if (href) {
@@ -517,7 +521,12 @@ export function useCollaboration({
     collaborationControllerRef.current = null;
     setCollaborationState(IDLE_COLLABORATION_STATE);
     setCollaborationMode("idle");
-    setStatus("Disconnected from the shared collaboration session.");
+    const restored = await restoreOwnWorkspaceSession();
+    setStatus(
+      restored
+        ? "Disconnected from the shared session. Your own session is back."
+        : "Disconnected from the shared session. Started a new session of your own.",
+    );
   }
 
   async function handleConnectToShare() {

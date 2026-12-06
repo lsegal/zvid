@@ -7,6 +7,7 @@ import {
   test,
 } from "@playwright/test";
 import { addLayers } from "./layers.ts";
+import { readSavedPayload } from "./saved-session.ts";
 import { startSignalingServer } from "./signaling-server.ts";
 
 // Playwright, not a component test: it shares a session between two browser
@@ -465,16 +466,35 @@ test("New Session is off while sharing", async ({ browser }) => {
   ).toHaveAttribute("aria-disabled", "true");
 });
 
+async function disconnectFromShare(page: Page) {
+  await page.getByRole("menuitem", { name: "File", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "Disconnect from Share", exact: true })
+    .click();
+}
+
 test("outside a share, the offline label opens the offline media dialog", async ({
   browser,
 }) => {
   test.setTimeout(120_000);
   const { guest } = await joinHostThatCantServe(browser);
 
-  await guest.getByRole("menuitem", { name: "File", exact: true }).click();
+  // A copy of the shared session, saved into Sessions while connected, is
+  // still there after leaving the share, with its media offline.
+  await guest.keyboard.press("ControlOrMeta+s");
+  await expect(
+    guest.getByText("Saved Untitled Session to Sessions."),
+  ).toBeVisible();
+  await disconnectFromShare(guest);
+  await expect(guest.locator(".clip-card")).toHaveCount(0);
+  await guest.getByRole("button", { name: "Sessions", exact: true }).click();
   await guest
-    .getByRole("menuitem", { name: "Disconnect from Share", exact: true })
+    .getByRole("complementary", { name: "Sessions" })
+    .getByRole("list", { name: "Sessions" })
+    .getByRole("button")
+    .filter({ hasText: "Untitled Session" })
     .click();
+  await expect(guest.locator(".clip-card")).toHaveCount(1);
   await expect(offlineLabel(guest)).toHaveText("1 offline media file");
   await offlineLabel(guest).click();
   await expect(
@@ -483,6 +503,53 @@ test("outside a share, the offline label opens the offline media dialog", async 
   await expect(guest.getByRole("dialog", { name: "Media Sync" })).toHaveCount(
     0,
   );
+});
+
+test("Disconnect from Share puts back the guest's own session and saves edits to it", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const guest = await openApp(browser);
+  await renameLayer(guest, "1", "Guest own layer");
+  await expect
+    .poll(
+      async () =>
+        (await readSavedPayload(guest))?.includes("Guest own layer") ?? false,
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+
+  const host = await openApp(browser);
+  await renameLayer(host, "1", "Host layer");
+  const invitePath = await startSharing(host);
+  await guest.goto(invitePath);
+  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
+    timeout: 30_000,
+  });
+  await expect(layerNames(guest)).toHaveText(["Host layer"]);
+
+  await disconnectFromShare(guest);
+  await expect(
+    guest.getByText(
+      "Disconnected from the shared session. Your own session is back.",
+    ),
+  ).toBeVisible();
+  await expect(layerNames(guest)).toHaveText(["Guest own layer"]);
+
+  // Autosave is back on, so an edit survives a reload.
+  await renameLayer(guest, "1", "Edited after disconnect");
+  await expect
+    .poll(
+      async () =>
+        (await readSavedPayload(guest))?.includes("Edited after disconnect") ??
+        false,
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+  await guest.reload();
+  await expect(layerNames(guest)).toHaveText(["Edited after disconnect"]);
+  // The host never received the guest's own session.
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
 });
 
 test("a guest with no host waits, then says the host wasn't found", async ({
