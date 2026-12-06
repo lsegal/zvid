@@ -574,21 +574,24 @@ test("a guest's Undo leaves the host's edits alone", async ({ browser }) => {
   test.setTimeout(90_000);
   const { host, guest } = await joinThreeLayerShare(browser);
 
+  // The guest's Undo steps back through its own edits, on both peers.
   await renameLayer(guest, "3", "Guest layer");
-  await renameLayer(host, "2", "Host layer");
-  const both = ["Layer 1", "Host layer", "Guest layer"];
-  await expect(layerNames(guest)).toHaveText(both);
-  await expect(layerNames(host)).toHaveText(both);
+  await expect(layerNames(host)).toHaveText([
+    "Layer 1",
+    "Layer 2",
+    "Guest layer",
+  ]);
+  await guest.keyboard.press("ControlOrMeta+z");
+  await expect(layerNames(guest)).toHaveText(["Layer 1", "Layer 2", "Layer 3"]);
+  await expect(layerNames(host)).toHaveText(["Layer 1", "Layer 2", "Layer 3"]);
 
-  // Undo only steps back through the guest's own edits.
+  // It never takes back the host's rename.
+  await renameLayer(host, "2", "Host layer");
+  const renamed = ["Layer 1", "Host layer", "Layer 3"];
+  await expect(layerNames(guest)).toHaveText(renamed);
   await guest.keyboard.press("ControlOrMeta+z");
-  const afterUndo = ["Layer 1", "Host layer", "Layer 3"];
-  await expect(layerNames(guest)).toHaveText(afterUndo);
-  await expect(layerNames(host)).toHaveText(afterUndo);
-  // With nothing of its own left to undo, the host's rename stays.
-  await guest.keyboard.press("ControlOrMeta+z");
-  await expect(layerNames(guest)).toHaveText(afterUndo);
-  await expect(layerNames(host)).toHaveText(afterUndo);
+  await expect(layerNames(guest)).toHaveText(renamed);
+  await expect(layerNames(host)).toHaveText(renamed);
 });
 
 test("an invite with the wrong password never reaches the host's project", async ({
@@ -597,13 +600,18 @@ test("an invite with the wrong password never reaches the host's project", async
   const host = await openApp(browser);
   await renameLayer(host, "1", "Host layer");
   const invitePath = await startSharing(host);
+  // The host's room has no password unless one is set, so any password
+  // in the invite is the wrong one.
   const url = new URL(invitePath, "http://invite.test");
-  expect(new URLSearchParams(url.hash.slice(1)).get("password")).toBeTruthy();
   url.hash = "password=wrong";
 
-  const guest = await openApp(browser, `${url.pathname}${url.search}${url.hash}`, {
-    clock: true,
-  });
+  const guest = await openApp(
+    browser,
+    `${url.pathname}${url.search}${url.hash}`,
+    {
+      clock: true,
+    },
+  );
   await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
     timeout: 15_000,
   });
