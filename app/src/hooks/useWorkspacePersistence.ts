@@ -374,6 +374,24 @@ export function useWorkspacePersistence({
     }
   }, [boot.lock, setWorkspaceAccess, viewingSharedSessionRef, workspaceAccess]);
 
+  // Leaving someone else's shared session: puts back this browser's own
+  // session, saved before joining, and saves changes to it again. Returns
+  // whether there was one to put back.
+  async function restoreOwnWorkspaceSession() {
+    workspaceAutosave.cancel();
+    viewingSharedSessionRef.current = false;
+    if (workspaceAccess === "joiner") {
+      const owner = await boot.lock.acquire();
+      setWorkspaceAccess(owner ? "owner" : "read-only");
+    }
+    const { session, corruptKey } = await readSavedWorkspaceSession();
+    applyWorkspaceSession(session);
+    if (corruptKey) {
+      setImportNotice(CORRUPT_WORKSPACE_NOTICE);
+    }
+    return session !== null;
+  }
+
   async function handleTakeOverWorkspace() {
     setIsTakeOverPromptOpen(false);
     setStatus("Taking over the session from the other tab...");
@@ -456,6 +474,7 @@ export function useWorkspacePersistence({
     claimWorkspaceSession,
     handleTakeOverWorkspace,
     handleOpenWorkspaceReadOnly,
+    restoreOwnWorkspaceSession,
     openWorkspaceSession,
     // The session as it would be saved now.
     readWorkspaceSession: () => readWorkspaceSessionRef.current(),

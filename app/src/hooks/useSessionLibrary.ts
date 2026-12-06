@@ -38,6 +38,7 @@ export type SessionLibraryInputs = {
   setSessionSource: Dispatch<SetStateAction<WorkspaceSessionSource>>;
   readWorkspaceSession: () => SavedWorkspaceSession;
   openWorkspaceSession: (session: SavedWorkspaceSession) => void;
+  flushWorkspaceSession: () => Promise<void>;
   refuseReadOnlyEdit: () => boolean;
   setStatus: (message: string) => void;
 };
@@ -65,6 +66,7 @@ export function useSessionLibrary({
   setSessionSource,
   readWorkspaceSession,
   openWorkspaceSession,
+  flushWorkspaceSession,
   refuseReadOnlyEdit,
   setStatus,
 }: SessionLibraryInputs) {
@@ -85,6 +87,7 @@ export function useSessionLibrary({
     sessionSource,
     readWorkspaceSession,
     openWorkspaceSession,
+    flushWorkspaceSession,
     refuseReadOnlyEdit,
     setStatus,
   });
@@ -94,6 +97,7 @@ export function useSessionLibrary({
     sessionSource,
     readWorkspaceSession,
     openWorkspaceSession,
+    flushWorkspaceSession,
     refuseReadOnlyEdit,
     setStatus,
   };
@@ -157,8 +161,13 @@ export function useSessionLibrary({
 
   // File › Save: saves the session into the library.
   const saveToLibrary = useCallback(async () => {
-    const { projectHistory, sessionSource, refuseReadOnlyEdit, setStatus } =
-      latest.current;
+    const {
+      projectHistory,
+      sessionSource,
+      refuseReadOnlyEdit,
+      flushWorkspaceSession,
+      setStatus,
+    } = latest.current;
     if (refuseReadOnlyEdit()) {
       return false;
     }
@@ -168,6 +177,9 @@ export function useSessionLibrary({
     }
     const id = sessionSource.libraryId ?? createSessionLibraryId();
     try {
+      // A refresh right after Save restores the open session, so write it
+      // now rather than after the autosave's pause.
+      await flushWorkspaceSession();
       const entry = await writeEntry(id);
       knownIdRef.current = id;
       setSessionSource((current) => ({ ...current, libraryId: id }));

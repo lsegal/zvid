@@ -178,6 +178,7 @@ export type CollaborationInputs = {
   abortPeerMediaTransfers: () => void;
   flushWorkspaceSession: () => Promise<void>;
   viewingSharedSessionRef: { current: boolean };
+  restoreOwnWorkspaceSession: () => Promise<boolean>;
   setStatus: Dispatch<SetStateAction<string>>;
 };
 
@@ -200,6 +201,7 @@ export function useCollaboration({
   abortPeerMediaTransfers,
   flushWorkspaceSession,
   viewingSharedSessionRef,
+  restoreOwnWorkspaceSession,
   setStatus,
 }: CollaborationInputs) {
   const {
@@ -523,6 +525,9 @@ export function useCollaboration({
     setStatus("Public sharing stopped. Signaling socket disconnected.");
   }
 
+  // Leaves the share and goes back to this browser's own session, which
+  // was saved before joining, so later edits are saved again. `status`
+  // says why the share ended.
   function leaveJoinedRoom(status: string, hostStopped = false) {
     forgetJoinedRoom();
     const href = removeInviteParams(window.location.href);
@@ -536,18 +541,21 @@ export function useCollaboration({
     // Sharing later starts a room of this tab's own, not the one it left.
     setCollaborationRoom("");
     setHostStoppedSharing(hostStopped);
-    setStatus(status);
+    void restoreOwnWorkspaceSession().then((restored) =>
+      setStatus(
+        restored
+          ? `${status} Your own session is back.`
+          : `${status} Started a new session of your own.`,
+      ),
+    );
   }
 
   function handleDisconnectConnection() {
-    leaveJoinedRoom("Disconnected from the shared collaboration session.");
+    leaveJoinedRoom("Disconnected from the shared session.");
   }
 
   shareEndedHandlerRef.current = () => {
-    leaveJoinedRoom(
-      "The host stopped sharing. You left the shared collaboration session.",
-      true,
-    );
+    leaveJoinedRoom("The host stopped sharing.", true);
   };
 
   async function handleConnectToShare() {
