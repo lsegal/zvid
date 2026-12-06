@@ -37,7 +37,7 @@ export const collaboration: Guide = {
         { type: "h3", text: "Joining" },
         {
           type: "p",
-          text: "Open an invite link and zvid connects on its own. Or choose **File › Connect to Share**, paste the invite and click **Connect**. Your own session is saved first, and autosave pauses while you're in someone else's. Leave with **File › Disconnect from Share**.",
+          text: "Open an invite link and zvid connects on its own. Or choose **File › Connect to Share**, paste the invite and click **Connect**. Your own session is saved first, and autosave pauses while you're in someone else's. Leave with **File › Disconnect from Share**, which puts your own session back and saves changes to it again. To keep a copy of the shared session, save it into Sessions with **File › Save** before you disconnect.",
         },
       ],
     },

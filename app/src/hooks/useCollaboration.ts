@@ -511,7 +511,7 @@ export function useCollaboration({
 
   // Leaves the share and goes back to this browser's own session, which
   // was saved before joining, so later edits are saved again.
-  async function handleDisconnectConnection() {
+  function handleDisconnectConnection() {
     forgetJoinedRoom();
     const href = removeInviteParams(window.location.href);
     if (href) {
@@ -521,11 +521,12 @@ export function useCollaboration({
     collaborationControllerRef.current = null;
     setCollaborationState(IDLE_COLLABORATION_STATE);
     setCollaborationMode("idle");
-    const restored = await restoreOwnWorkspaceSession();
-    setStatus(
-      restored
-        ? "Disconnected from the shared session. Your own session is back."
-        : "Disconnected from the shared session. Started a new session of your own.",
+    void restoreOwnWorkspaceSession().then((restored) =>
+      setStatus(
+        restored
+          ? "Disconnected from the shared session. Your own session is back."
+          : "Disconnected from the shared session. Started a new session of your own.",
+      ),
     );
   }
 
