@@ -18,6 +18,11 @@ const SIGNALING_TIMEOUT_MS = 10000;
 const PEER_CONNECT_TIMEOUT_MS = 15000;
 // A guest that has found no host within this long is told so.
 const HOST_TIMEOUT_MS = 20000;
+// A guest whose host's awareness state has been gone this long is told the
+// host left. The state drops at once when the host's page unloads, or after
+// y-protocols' 30 s outdated timeout when it crashes or loses its network; a
+// host that reloads its share comes back well within this.
+const HOST_LEFT_MS = 15000;
 // How long a host that ends its share stays in the room so the "share ended"
 // awareness update reaches guests before the connections close.
 const SHARE_END_FLUSH_MS = 400;
@@ -59,6 +64,7 @@ type CollaborationAwarenessState = {
   cursor?: Partial<CollaborationCursor> | null;
   // Set by a host that clicked Stop Share, just before it leaves the room.
   shareEnded?: boolean;
+  role?: CollaborationRole;
 };
 
 type CollaborationLog = (event: string, payload?: unknown) => void;
@@ -254,6 +260,9 @@ export function createCollaborationController<
   let latestBootstrapState = options.bootstrapState;
   let signalingTimedOut = false;
   let hostTimedOut = false;
+  let hostSeen = false;
+  let hostLeft = false;
+  let hostLeftTimer = 0;
   let lastError: string | null = null;
   const trackedPeers = new Map<string, TrackedPeer>();
   const provider = new WebrtcProvider(options.roomName, doc, {
@@ -304,6 +313,7 @@ export function createCollaborationController<
       sameBrowserPeers: provider.room?.bcConns.size ?? 0,
       synced: bootstrapped,
       hostTimedOut,
+      hostLeft,
       lastError,
     };
   };
@@ -550,8 +560,45 @@ export function createCollaborationController<
       }
     }
   };
+  // Only hosts that publish their role are watched, so a guest of an older
+  // host never reports it gone.
+  const checkHostPresence = () => {
+    if (destroyed || isHost) {
+      return;
+    }
+    let hostPresent = false;
+    for (const [clientId, state] of provider.awareness.getStates()) {
+      if (
+        clientId !== doc.clientID &&
+        (state as CollaborationAwarenessState).role === "host"
+      ) {
+        hostPresent = true;
+        break;
+      }
+    }
+    if (hostPresent) {
+      hostSeen = true;
+      window.clearTimeout(hostLeftTimer);
+      hostLeftTimer = 0;
+      if (hostLeft) {
+        hostLeft = false;
+        log("collaboration:host:back", { room: options.roomName });
+      }
+      return;
+    }
+    if (!hostSeen || hostLeft || hostLeftTimer) {
+      return;
+    }
+    hostLeftTimer = window.setTimeout(() => {
+      hostLeftTimer = 0;
+      hostLeft = true;
+      log("collaboration:host:left", { room: options.roomName });
+      emitConnectionState();
+    }, HOST_LEFT_MS);
+  };
   provider.awareness.on("change", () => {
     checkShareEnded();
+    checkHostPresence();
     emitConnectionState();
   });
   provider.on("synced", () => {
@@ -563,12 +610,14 @@ export function createCollaborationController<
   });
 
   provider.awareness.setLocalStateField("user", options.user);
+  provider.awareness.setLocalStateField("role", options.role);
   emitConnectionState();
 
   const clearTimers = () => {
     window.clearTimeout(bootstrapTimer);
     window.clearTimeout(signalingTimer);
     window.clearTimeout(hostTimer);
+    window.clearTimeout(hostLeftTimer);
   };
 
   const teardown = () => {
