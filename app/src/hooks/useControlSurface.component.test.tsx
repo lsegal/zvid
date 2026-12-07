@@ -5,25 +5,11 @@ import {
   query,
   renderApp,
 } from "../component-test/app.tsx";
-import type { ControlResult } from "../control/types.ts";
-import "./useControlSurface.ts";
+import { callZvid as call } from "../component-test/control.ts";
 
 // The control surface App installs as `window.zvid`, driven the way an agent
 // drives it: build a session from nothing, see the edits in the editor, and
 // export it, without touching the UI.
-
-// biome-ignore lint/suspicious/noExplicitAny: command results are JSON
-type Json = any;
-
-async function call(name: string, input?: unknown): Promise<Json> {
-  const zvid = window.zvid;
-  if (!zvid) throw new Error("window.zvid is not installed");
-  const result: ControlResult = await zvid.call(name, input);
-  if (!result.ok) {
-    throw new Error(`${name}: ${result.error.code}: ${result.error.message}`);
-  }
-  return result.result;
-}
 
 test("an agent builds, edits and exports a session through window.zvid", async () => {
   await renderApp();
