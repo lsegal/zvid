@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { callZvid } from "../../component-test/control.ts";
-import { usePhone, useTablet } from "../../component-test/viewport.ts";
+import {
+  PHONE_LANDSCAPE_VIEWPORT,
+  usePhone,
+  useTablet,
+} from "../../component-test/viewport.ts";
 import {
   AUDIO_VIDEO,
   addClip,
@@ -333,6 +337,108 @@ describe(`${Timeline.name} on a phone`, {
     // It didn't jump to where the deleted clip was.
     expect(playheadBeats).toBeLessThan(400);
     await expect.poll(playheadQ).toBeGreaterThan(playheadBeats + 1);
+  });
+
+  // #1789: deleting the last clip shortens the timeline, so the browser
+  // moves the scroll back by itself. That isn't a swipe.
+  describe("an edit that shortens the timeline", () => {
+    // Two clips, the second 100 beats long.
+    const addFills = async (firstBeats = 16) => {
+      for (const [startBeats, durationBeats] of [
+        [0, firstBeats],
+        [firstBeats, 100],
+      ]) {
+        await callZvid("add_clip", {
+          kind: "fill",
+          layerId: "1",
+          startBeats,
+          durationBeats,
+        });
+      }
+      await expect.poll(clipCount).toBe(2);
+    };
+    // Long enough for a scroll taken for a swipe to settle.
+    const playheadBeats = async () => {
+      await settledPlayheadQ();
+      await wait(200);
+      return (await callZvid("get_session")).playheadBeats;
+    };
+    const offCenter = () => {
+      const { line, center } = timelineEdges();
+      return Math.abs(line - center);
+    };
+
+    test("leaves the playhead alone, and so do undo and redo", async () => {
+      await usePhone();
+      await renderApp();
+      await addFills();
+      await callZvid("set_playhead", { beats: 108 });
+      await expect.poll(offCenter).toBeLessThan(4);
+
+      // Adding the last clip selected it.
+      const toolbar = await findByRole("toolbar", "Clip actions");
+      const width = query(".timeline-scroll").scrollWidth;
+      await tap(await findByRole("button", "Delete", { root: toolbar }));
+      await expect.poll(clipCount).toBe(1);
+      expect(query(".timeline-scroll").scrollWidth).toBeLessThan(width);
+      expect(await playheadBeats()).toBe(108);
+
+      await callZvid("undo");
+      await expect.poll(clipCount).toBe(2);
+      expect(await playheadBeats()).toBe(108);
+      // There is room to center it again.
+      await expect.poll(offCenter).toBeLessThan(4);
+
+      await callZvid("redo");
+      await expect.poll(clipCount).toBe(1);
+      expect(await playheadBeats()).toBe(108);
+
+      // Nothing is left out here but the playhead, so moving it back
+      // shortens the timeline too.
+      await callZvid("set_playhead", { beats: 100 });
+      expect(await playheadBeats()).toBe(100);
+    });
+
+    test("leaves the playhead alone after a swipe", async () => {
+      await usePhone();
+      await renderApp();
+      await addFills();
+      await callZvid("set_playhead", { beats: 106 });
+      await expect.poll(offCenter).toBeLessThan(4);
+      const { x } = centerOf(".timeline-scroll");
+      const y = laneMiddleY();
+      await drag({ x: x + 40, y }, { x: x - 16, y }, 0, 200);
+      const swiped = await playheadBeats();
+      expect(swiped).toBeGreaterThan(106);
+
+      await callZvid("undo");
+      await expect.poll(clipCount).toBe(1);
+      expect(await playheadBeats()).toBe(swiped);
+    });
+
+    test("doesn't pause playback", async () => {
+      // The wide view and slow tempo leave seconds in which the first
+      // clip's end is too close to the timeline's to stay centered.
+      await usePhone(PHONE_LANDSCAPE_VIEWPORT);
+      await renderApp();
+      await callZvid("update_session", { bpm: 60 });
+      await addFills(100);
+      await callZvid("play", { fromBeats: 96 });
+      await expect.poll(playheadQ).toBeGreaterThan(96);
+
+      const scroll = query(".timeline-scroll");
+      const scrolled = scroll.scrollLeft;
+      const before = (await callZvid("get_session")).playheadBeats;
+      await callZvid("undo");
+      await expect.poll(clipCount).toBe(1);
+      for (let i = 0; i < 6; i += 1) { const z = await callZvid("get_session"); console.log("DBG", scrolled, scroll.scrollLeft, scroll.scrollWidth, scroll.clientWidth, z.playheadBeats, z.isPlaying, JSON.stringify(z.clips.map((c: any) => [c.startBeats, c.durationBeats]))); await wait(150); }
+      await expect.poll(() => scroll.scrollLeft).toBeLessThan(scrolled);
+      // Long enough for the scroll event to land.
+      await wait(200);
+      const after = await callZvid("get_session");
+      expect(after.isPlaying).toBe(true);
+      expect(after.playheadBeats).toBeGreaterThan(before);
+    });
   });
 
   test("dragging a source clip's right handle trims it and leaves the playhead alone", async () => {
