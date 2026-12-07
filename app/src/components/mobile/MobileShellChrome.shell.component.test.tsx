@@ -252,6 +252,50 @@ describe(MobileShellChrome.name, { timeout: PLAYWRIGHT_TEST_TIMEOUT }, () => {
       expect(shown(".fx-panel")).toBe(false);
     });
 
+    // A height limit for small desktop windows left a gap below (#1807).
+    test("the timeline fills its column down to the selection toolbar", async () => {
+      await usePhone(PHONE_LANDSCAPE_VIEWPORT);
+      await renderApp();
+      await callZvid("add_clip", {
+        kind: "fill",
+        layerId: "1",
+        startBeats: 0,
+        durationBeats: 8,
+      });
+      const toolbar = ".mobile-selection-toolbar";
+
+      const expectFilled = async (selected: boolean) => {
+        await expect.poll(() => shown(toolbar)).toBe(selected);
+        for (const viewport of LANDSCAPE_VIEWPORTS) {
+          await setViewport(viewport);
+          const { width, height } = viewport;
+          await expect
+            .poll(
+              () => {
+                const panel = boxOf(".timeline-panel");
+                const foot = selected ? boxOf(toolbar).top : height;
+                return {
+                  top: Math.round(panel.top),
+                  gap: Math.round(foot - panel.bottom),
+                  toolbarFits:
+                    !selected ||
+                    (boxOf(toolbar).height >= 44 &&
+                      boxOf(toolbar).bottom <= height + 0.5 &&
+                      boxOf(toolbar).right <= width + 0.5),
+                };
+              },
+              { message: `${width}x${height}, selected: ${selected}` },
+            )
+            .toEqual({ top: 0, gap: 0, toolbarFits: true });
+        }
+      };
+
+      await callZvid("select_clip", {});
+      await expectFilled(false);
+      await tap(query(".clip-card"));
+      await expectFilled(true);
+    });
+
     // The monitor's own height came from its width, so the panel cropped the
     // foot of the frame (#1791).
     test.each([
