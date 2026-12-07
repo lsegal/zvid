@@ -43,10 +43,18 @@ async function tapAway() {
   await hold({ x: clip.right + 20, y: lane.y + lane.height / 2 }, 0);
 }
 
-// Swipes the playhead into the clips, resting so it doesn't fling on.
+// Taps the source clip near its end, inside its trim handle: its start may
+// be under the labels and their resize handle.
+async function tapSourceClip() {
+  const span = boxOf(".source-span");
+  await hold({ x: span.right - 28, y: span.y + span.height / 2 }, 0);
+}
+
+// Swipes the playhead to the middle of the clips, resting so it doesn't
+// fling on.
 async function scrubIntoClips() {
   const { x, y } = centerOf(".source-span");
-  await drag({ x: x + 40, y }, { x: x - 20, y }, 0, 200);
+  await drag({ x: x + 80, y }, { x: x - 40, y }, 0, 200);
   return settledPlayheadQ();
 }
 
@@ -62,7 +70,7 @@ describe(`${SourceSpan.type.name} on a phone`, {
     await tapAway();
     await expect.poll(toolbars).toEqual([]);
 
-    await tap(query(".source-span"));
+    await tapSourceClip();
     const toolbar = await findByRole("toolbar", "Clip actions");
     await expect
       .poll(() => query(".source-span").className)
@@ -70,7 +78,7 @@ describe(`${SourceSpan.type.name} on a phone`, {
     for (const name of ["Split", "Duplicate", "FX", "Delete", "More"]) {
       await findByRole("button", name, { root: toolbar });
     }
-    await tap(query(".source-span"));
+    await tapSourceClip();
     await wait(200);
     expect(toolbars()).toHaveLength(1);
 
@@ -91,7 +99,7 @@ describe(`${SourceSpan.type.name} on a phone`, {
       ),
     ).toBeLessThan(2);
 
-    await tap(query(".source-span"));
+    await tapSourceClip();
     const toolbar = await findByRole("toolbar", "Clip actions");
     const button = (name: string) =>
       findByRole("button", name, { root: toolbar });
@@ -102,7 +110,7 @@ describe(`${SourceSpan.type.name} on a phone`, {
     // Deleting it leaves its track selected, with no clip to act on.
     await expect.poll(toolbars).toEqual([]);
 
-    await tap(query(".source-span"));
+    await tapSourceClip();
     await tap(
       await findByRole("button", "Duplicate", {
         root: await findByRole("toolbar", "Clip actions"),
@@ -162,7 +170,7 @@ describe(`${SourceSpan.type.name} on a phone`, {
   test("Loop loops the selected source clip", async () => {
     await renderSourceClip();
     await scrubIntoClips();
-    await tap(query(".source-span"));
+    await tapSourceClip();
     await findByRole("toolbar", "Clip actions");
     await tap(await findByRole("button", "Loop"));
     await expect
