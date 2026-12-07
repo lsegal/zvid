@@ -62,6 +62,12 @@ export const phone: Guide = {
           type: "p",
           text: "Turn the phone sideways and the preview and transport sit beside the timeline instead of above it. Everything else works the same way.",
         },
+        {
+          type: "figure",
+          shot: "phone-landscape",
+          alt: "zvid on a phone held sideways: the top bar, the whole preview, the transport and the tabs on the left, and the timeline on the right.",
+          width: 640,
+        },
       ],
     },
     {
