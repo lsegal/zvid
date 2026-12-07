@@ -52,6 +52,9 @@ export function navigateMenuSheet(
   root.dataset.menuSheetNav = direction;
   const transition = document.startViewTransition(() => flushSync(update));
   levelTransition = transition;
+  // Turning the phone or another level change cuts the slide short, which
+  // rejects `ready`; the level has still changed.
+  transition.ready.catch(() => {});
   void transition.finished.finally(() => {
     if (levelTransition === transition) {
       levelTransition = null;
