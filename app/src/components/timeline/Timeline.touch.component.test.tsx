@@ -5,7 +5,6 @@ import { usePhone, useTablet } from "../../component-test/viewport.ts";
 import {
   AUDIO_VIDEO,
   addClip,
-  addLayers,
   boxOf,
   centerOf,
   click,
@@ -13,6 +12,7 @@ import {
   findByRole,
   hold,
   isVisible,
+  liftSecondFinger,
   moveFinger,
   PLAYWRIGHT_TEST_TIMEOUT,
   playheadQ,
@@ -277,9 +277,8 @@ describe(`${Timeline.name} on a phone`, {
         { x: x + 30 + step * 6, y },
       ]);
     }
-    // A CDP move that leaves a finger out lifts it.
     const left = { x: x - 90, y };
-    await touch("touchMove", [left]);
+    await liftSecondFinger({ x: x + 90, y });
     await expect
       .poll(async () => (await callZvid("get_session")).undo)
       .toBe("Zoom timeline");
@@ -302,28 +301,21 @@ describe(`${Timeline.name} on a phone`, {
     await usePhone();
     await renderApp();
     // Long enough to play through the test on a slow machine.
-    await callZvid("add_clip", {
-      kind: "fill",
-      layerId: "1",
-      startBeats: 4,
-      durationBeats: 400,
-    });
-    await callZvid("add_clip", {
-      kind: "fill",
-      layerId: "1",
-      startBeats: 0,
-      durationBeats: 4,
-    });
-    await addLayers(1);
-    const { layers } = await callZvid("get_session");
-    const later = await callZvid("add_clip", {
-      kind: "fill",
-      layerId: layers[1].id,
-      startBeats: 100,
-      durationBeats: 4,
-    });
-    await expect.poll(clipCount).toBe(3);
-    expect(later.clip.startBeats).toBe(100);
+    for (const [startBeats, durationBeats] of [
+      [0, 400],
+      [400, 4],
+    ]) {
+      await callZvid("add_clip", {
+        kind: "fill",
+        layerId: "1",
+        startBeats,
+        durationBeats,
+      });
+    }
+    // Adding the later clip selected it.
+    await expect
+      .poll(async () => (await callZvid("get_session")).clips.length)
+      .toBe(2);
     const toolbar = await findByRole("toolbar", "Clip actions");
     const remove = await findByRole("button", "Delete", { root: toolbar });
     await tap(await findByRole("button", "Play", { exact: true }));
@@ -331,12 +323,15 @@ describe(`${Timeline.name} on a phone`, {
 
     const before = playheadQ();
     await tap(remove);
-    await expect.poll(clipCount).toBe(2);
-    const { isPlaying, playheadBeats } = await callZvid("get_session");
+    await expect
+      .poll(async () => (await callZvid("get_session")).clips.length)
+      .toBe(1);
+    const { clips, isPlaying, playheadBeats } = await callZvid("get_session");
+    expect(clips[0].startBeats).toBe(0);
     expect(isPlaying).toBe(true);
     expect(playheadBeats).toBeGreaterThanOrEqual(before);
     // It didn't jump to where the deleted clip was.
-    expect(playheadBeats).toBeLessThan(100);
+    expect(playheadBeats).toBeLessThan(400);
     await expect.poll(playheadQ).toBeGreaterThan(playheadBeats + 1);
   });
 

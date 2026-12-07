@@ -110,6 +110,12 @@
   inset: -8px calc((var(--mobile-tap) - 100%) / -2);
 }
 
+/* A source clip's handles always show, so a drag on one only trims, without
+   scrolling or scrubbing the timeline. */
+.app-shell--phone .source-span__handle {
+  touch-action: none;
+}
+
 /* A lane selection scrolls like the lane under it (a hold picks it up, see
    useTouchClipGestures), and its edge handles get 44px targets centered on
    the edges. */
