@@ -34,7 +34,6 @@ const SOURCE_SPAN = ".source-span";
 const EDGE_HANDLE =
   ".clip-card__handle, .source-span__handle, .timeline-selection__handle";
 const SELECTION = ".timeline-selection";
-const LIFTED_CLASS = "clip-card--lifted";
 
 export type TouchClipGesturesInputs = {
   enabled: boolean;
@@ -171,23 +170,19 @@ export function useTouchClipGestures({
     // The last tap on empty lane space, so the next can make a double tap.
     let lastTap: (TouchTap & { laneId: string | undefined }) | null = null;
 
-    const liftedCard = (clipId: string | undefined) =>
-      clipId
-        ? scroll.querySelector<HTMLElement>(
-            `.clip-card[data-clip-id="${CSS.escape(clipId)}"]`,
-          )
-        : null;
     const endPress = () => {
       if (!press) {
         return;
       }
       window.clearTimeout(press.timer);
-      liftedCard(press.clipId)?.classList.remove(LIFTED_CLASS);
       press = null;
     };
 
     const startHold = (current: Press) => {
       current.held = true;
+      // Moving to another layer removes the element under the finger, and
+      // its pointer events would stop there instead of reaching the window.
+      scroll.setPointerCapture(current.pointerId);
       suppressContextMenu = true;
       navigator.vibrate?.(12);
     };
@@ -285,7 +280,6 @@ export function useTouchClipGestures({
         return;
       }
       startHold(current);
-      liftedCard(clip.id)?.classList.add(LIFTED_CLASS);
       latest.setPendingSelection(null);
       latest.setDragPreviewClips(null);
       latest.setSelectedClipId(clip.id);
@@ -300,6 +294,7 @@ export function useTouchClipGestures({
         originLaneId: clip.laneId,
         duplicateOnDrag: false,
         jumpOnClick: false,
+        lifted: true,
       });
     };
 
@@ -477,6 +472,35 @@ export function useTouchClipGestures({
       suppressClick = false;
     };
 
+    // A touch's events go to the element it started on for as long as it
+    // lasts. A clip dragged onto another layer renders a new card there, and
+    // from the removed one they no longer bubble to the timeline, so take
+    // them from the element itself or the browser starts scrolling (#1799).
+    let touched: EventTarget | null = null;
+    const handleDetachedTouch = (event: TouchEvent) => {
+      if (event.target instanceof Node && scroll.contains(event.target)) {
+        return;
+      }
+      if (event.type === "touchmove") {
+        handleTouchMove(event);
+      } else {
+        handleTouchEnd(event);
+      }
+    };
+    const followTouched = (target: EventTarget | null) => {
+      const listener = handleDetachedTouch as EventListener;
+      touched?.removeEventListener("touchmove", listener);
+      touched?.removeEventListener("touchend", listener);
+      touched = target;
+      touched?.addEventListener("touchmove", listener, { passive: false });
+      touched?.addEventListener("touchend", listener, { passive: false });
+    };
+    const handleTouchStart = (event: TouchEvent) => {
+      if (event.touches.length === 1) {
+        followTouched(event.target);
+      }
+    };
+
     const handleContextMenu = (event: Event) => {
       if (press || suppressContextMenu) {
         event.preventDefault();
@@ -487,6 +511,10 @@ export function useTouchClipGestures({
 
     scroll.addEventListener("pointerdown", handlePointerDown, true);
     scroll.addEventListener("contextmenu", handleContextMenu, true);
+    scroll.addEventListener("touchstart", handleTouchStart, {
+      capture: true,
+      passive: true,
+    });
     scroll.addEventListener("touchmove", handleTouchMove, { passive: false });
     scroll.addEventListener("touchend", handleTouchEnd, { passive: false });
     window.addEventListener("pointermove", handlePointerMove);
@@ -494,6 +522,8 @@ export function useTouchClipGestures({
     window.addEventListener("pointercancel", endPress);
     return () => {
       endPress();
+      followTouched(null);
+      scroll.removeEventListener("touchstart", handleTouchStart, true);
       scroll.removeEventListener("pointerdown", handlePointerDown, true);
       scroll.removeEventListener("contextmenu", handleContextMenu, true);
       scroll.removeEventListener("touchmove", handleTouchMove);
