@@ -203,6 +203,10 @@
   color: var(--muted);
 }
 
+.mobile-share-button {
+  margin-left: 4px;
+}
+
 .mobile-share-button svg {
   width: 16px;
   height: 16px;
@@ -220,7 +224,6 @@
 .mobile-topbar {
   display: flex;
   align-items: center;
-  gap: 4px;
   min-width: 0;
   padding: calc(env(safe-area-inset-top) + 2px) 4px 2px;
 }

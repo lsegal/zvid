@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import "../components/mobile/mobile-shell.css";
+import "../components/mobile/mobile-top-bar.css";
 import "../components/mobile/mobile-panels.css";
 import "../components/mobile/mobile-fx-panels.css";
 import "../components/mobile/mobile-sheet-motion.css";

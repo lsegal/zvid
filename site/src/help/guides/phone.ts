@@ -29,14 +29,17 @@ export const phone: Guide = {
           head: ["Top bar", "What it does"],
           rows: [
             ["Back arrow", "Opens your **Sessions**."],
-            ["Curved arrows", "**Undo** and **Redo**."],
+            [
+              "Curved arrows",
+              "**Undo** and **Redo**. Where the bar is too narrow for both, use **⋯ › Edit**.",
+            ],
             [
               "**Export**",
               "Renders the video; see [Exporting](#export) below.",
             ],
             [
               "**Share**",
-              "Starts a share. While one is live, it opens the connection status, the invite link and the button to stop or leave.",
+              "Starts a share. On a narrow bar it's a globe. While one is live, it opens the connection status, the invite link and the button to stop or leave.",
             ],
             ["**⋯**", "Opens the [More menu](#more)."],
           ],
@@ -61,6 +64,12 @@ export const phone: Guide = {
         {
           type: "p",
           text: "Turn the phone sideways and the preview and transport sit beside the timeline instead of above it. Everything else works the same way.",
+        },
+        {
+          type: "figure",
+          shot: "phone-landscape",
+          alt: "zvid on a phone held sideways: the top bar, the whole preview, the transport and the tabs on the left, and the timeline on the right.",
+          width: 640,
         },
       ],
     },
@@ -123,7 +132,7 @@ export const phone: Guide = {
             ],
             [
               "Move to another layer",
-              "Choose **More › Cut** in the toolbar, tap the other layer's name, then choose **⋯ › Edit › Paste** in the top bar. The clip lands at the playhead.",
+              "Hold the clip until it lifts, then drag it up or down onto the other layer.",
             ],
             [
               "Open the clip's menu",

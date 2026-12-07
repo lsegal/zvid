@@ -135,6 +135,10 @@ export const ClipCard = memo(function ClipCard({
   const trimming =
     (dragState?.kind === "resize-start" || dragState?.kind === "resize-end") &&
     dragState.clipId === clip.id;
+  const lifted =
+    dragState?.kind === "move" &&
+    dragState.lifted === true &&
+    dragState.clipId === clip.id;
   const trimmingStart = trimming && dragState?.kind === "resize-start";
   const trimmingEnd = trimming && dragState?.kind === "resize-end";
   const durationQ = getClipDurationQ(clip, bpm);
@@ -217,7 +221,7 @@ export const ClipCard = memo(function ClipCard({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut; the context-menu key and Shift+F10 open the same menu on the selected clip
     <div
-      className={`clip-card ${selected ? "clip-card--selected" : ""} ${trimming ? "clip-card--trimming" : ""} ${filmstrip || fillBackground ? "clip-card--filmstrip" : ""} ${fillBackground ? "clip-card--fill" : ""} ${textStyle ? "clip-card--text" : ""} ${fxLabel ? "clip-card--fx" : ""} ${audio ? "clip-card--audio" : ""} ${waveformOverlay ? "clip-card--waveform-overlay" : ""} ${audio && audioPeaks.status === "loading" && !prefersReducedMotion ? "is-syncing--animated" : ""} ${mediaSync ? getMediaSyncClassName(mediaSync, prefersReducedMotion) : ""} ${media && revealedMediaIds.has(media.id) ? "is-sync-revealed" : ""}`}
+      className={`clip-card ${selected ? "clip-card--selected" : ""} ${trimming ? "clip-card--trimming" : ""} ${lifted ? "clip-card--lifted" : ""} ${filmstrip || fillBackground ? "clip-card--filmstrip" : ""} ${fillBackground ? "clip-card--fill" : ""} ${textStyle ? "clip-card--text" : ""} ${fxLabel ? "clip-card--fx" : ""} ${audio ? "clip-card--audio" : ""} ${waveformOverlay ? "clip-card--waveform-overlay" : ""} ${audio && audioPeaks.status === "loading" && !prefersReducedMotion ? "is-syncing--animated" : ""} ${mediaSync ? getMediaSyncClassName(mediaSync, prefersReducedMotion) : ""} ${media && revealedMediaIds.has(media.id) ? "is-sync-revealed" : ""}`}
       data-clip-id={clip.id}
       // Frames and fills are content, so their labels keep the dark theme.
       data-theme={filmstrip || fillBackground ? "dark" : undefined}
