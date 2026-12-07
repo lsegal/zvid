@@ -139,7 +139,9 @@
   right: calc(var(--mobile-tap) / -2);
 }
 
-.app-shell--phone .clip-card--lifted {
+/* Picked up by a hold (useTouchClipGestures). */
+.app-shell--phone .clip-card--lifted,
+.app-shell--phone .source-span--moving {
   z-index: var(--z-timeline-selection);
   transform: translateY(-3px) scale(1.02);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
@@ -147,7 +149,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--phone .clip-card--lifted {
+  .app-shell--phone .clip-card--lifted,
+  .app-shell--phone .source-span--moving {
     transform: none;
     transition: none;
   }
