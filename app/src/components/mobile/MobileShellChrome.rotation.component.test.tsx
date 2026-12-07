@@ -7,6 +7,8 @@ import {
   usePhone,
 } from "../../component-test/viewport.ts";
 import {
+  centerOf,
+  drag,
   findByRole,
   isVisible,
   PLAYWRIGHT_TEST_TIMEOUT,
@@ -14,7 +16,9 @@ import {
   query,
   renderApp,
   settled,
+  settledPlayheadQ,
   tap,
+  timelineEdges,
   visibleByRole,
 } from "../../mobile/phone-app-test-utils.tsx";
 import { MobileShellChrome } from "./MobileShellChrome";
@@ -94,6 +98,75 @@ describe(`${MobileShellChrome.name} on a turned phone`, {
     expect(turned.isPlaying).toBe(true);
     expect(turned.playheadBeats).toBeGreaterThanOrEqual(before);
     await expect.poll(playheadQ).toBeGreaterThan(turned.playheadBeats + 1);
+  });
+
+  // #1788: the timeline centers the playhead again at its new width, so a
+  // swipe moves it only as far as it would have without turning.
+  test.for([
+    {
+      name: "to landscape",
+      from: PHONE_VIEWPORT,
+      to: PHONE_LANDSCAPE_VIEWPORT,
+    },
+    {
+      name: "to portrait",
+      from: PHONE_LANDSCAPE_VIEWPORT,
+      to: PHONE_VIEWPORT,
+    },
+  ])("the playhead stays centered, turned $name", async ({ from, to }) => {
+    await usePhone(from);
+    await renderApp();
+    await addFill(116);
+    const playheadBeats = async (): Promise<number> =>
+      (await callZvid("get_session")).playheadBeats;
+    const seek = async (beats: number) => {
+      await callZvid("set_playhead", { beats });
+      await expectCentered();
+    };
+    const expectCentered = () =>
+      expect
+        .poll(() => {
+          const { line, center } = timelineEdges();
+          return Math.abs(line - center);
+        })
+        .toBeLessThan(4);
+    // Rests before lifting, so it doesn't fling on.
+    const swipedBeats = async () => {
+      const before = await playheadBeats();
+      const { x } = centerOf(".timeline-scroll");
+      const { y } = centerOf('[data-layer-header-id="1"]');
+      await drag({ x: x + 60, y }, { x: x + 4, y }, 0, 150);
+      await settledPlayheadQ();
+      return (await playheadBeats()) - before;
+    };
+
+    await seek(40);
+    const unturned = await swipedBeats();
+    expect(unturned).toBeGreaterThan(0.5);
+
+    await seek(40);
+    await rotate(to);
+    await expectCentered();
+    expect(await playheadBeats()).toBeCloseTo(40);
+    expect(Math.abs((await swipedBeats()) - unturned)).toBeLessThan(0.3);
+
+    // At the end, where the timeline can scroll no further.
+    await seek(116);
+    await rotate(from);
+    await expectCentered();
+    expect(await playheadBeats()).toBeCloseTo(116);
+
+    // At the start, the playhead stays at the labels' edge.
+    await callZvid("set_playhead", { beats: 0 });
+    await rotate(to);
+    await expect
+      .poll(() => {
+        const { line, labels } = timelineEdges();
+        return Math.abs(line - labels);
+      })
+      .toBeLessThan(4);
+    expect(timelineEdges().scrollLeft).toBe(0);
+    expect(await playheadBeats()).toBe(0);
   });
 
   test("More's Edit submenu stays open and fits", async () => {
