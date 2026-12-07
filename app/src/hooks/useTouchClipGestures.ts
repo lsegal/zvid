@@ -9,6 +9,8 @@ import type {
   ArrangementClip,
   ClipMenuState,
   DragState,
+  SourceSpan,
+  SourceSpanDragState,
   TimelineSelection,
 } from "../app/types.ts";
 import { clamp } from "../app/util.ts";
@@ -23,11 +25,14 @@ import {
   type TouchTap,
 } from "../mobile/timeline-touch.ts";
 
-// The layer rows' timeline space, where touches are taken over. Labels,
-// trim handles, the ruler and the source tracks keep their own handling.
+// The layer rows' timeline space and the source clips, where touches are
+// taken over. Labels, trim handles, the ruler and empty space in the source
+// tracks keep their own handling.
 const ARRANGEMENT_SPACE = ".track-row__content--arrangement";
+const SOURCE_SPAN = ".source-span";
 // Trim handles and a selection's edge handles take their own presses.
-const EDGE_HANDLE = ".clip-card__handle, .timeline-selection__handle";
+const EDGE_HANDLE =
+  ".clip-card__handle, .source-span__handle, .timeline-selection__handle";
 const SELECTION = ".timeline-selection";
 const LIFTED_CLASS = "clip-card--lifted";
 
@@ -35,6 +40,9 @@ export type TouchClipGesturesInputs = {
   enabled: boolean;
   timelineScrollRef: RefObject<HTMLDivElement | null>;
   timelineClips: ArrangementClip[];
+  sourceSpans: SourceSpan[];
+  // Locked source tracks' clips open their menu but can't be moved.
+  sourceTracksLocked: boolean;
   bpm: number;
   pendingSelection: TimelineSelection | null;
   labelWidth: number;
@@ -52,6 +60,9 @@ export type TouchClipGesturesInputs = {
   setDragPreviewClips: (clips: null) => void;
   setDragState: (state: DragState | null) => void;
   setClipMenu: (menu: ClipMenuState | null) => void;
+  // "menu" keeps a multi-selection the source clip is in.
+  selectSourceSpan: (span: SourceSpan, mode: "select" | "menu") => void;
+  setSourceSpanDrag: (drag: SourceSpanDragState) => void;
 };
 
 type Press = {
@@ -59,6 +70,7 @@ type Press = {
   startX: number;
   startY: number;
   clipId: string | undefined;
+  spanId: string | undefined;
   laneId: string | undefined;
   // Pressed inside the lane's selection, outside a clip's own handling.
   onSelection: boolean;
@@ -71,13 +83,15 @@ type Press = {
 // useCenterPlayhead) instead of moving a clip or drawing a selection; a tap
 // selects. Holding still buzzes where the platform can, then: on a clip it
 // picks the clip up, and dragging moves it, while letting go without moving
-// opens its menu; on empty lane space it starts a selection there, and
+// opens its menu, for a layer clip or a source clip; on empty lane space it starts a selection there, and
 // dragging stretches it; on the selection it picks the selection up to
 // move it, and letting go without moving opens its menu, as a tap does.
 export function useTouchClipGestures({
   enabled,
   timelineScrollRef,
   timelineClips,
+  sourceSpans,
+  sourceTracksLocked,
   bpm,
   pendingSelection,
   labelWidth,
@@ -93,9 +107,13 @@ export function useTouchClipGestures({
   setDragPreviewClips,
   setDragState,
   setClipMenu,
+  selectSourceSpan,
+  setSourceSpanDrag,
 }: TouchClipGesturesInputs) {
   const latestRef = useRef({
     timelineClips,
+    sourceSpans,
+    sourceTracksLocked,
     bpm,
     pendingSelection,
     labelWidth,
@@ -111,9 +129,13 @@ export function useTouchClipGestures({
     setDragPreviewClips,
     setDragState,
     setClipMenu,
+    selectSourceSpan,
+    setSourceSpanDrag,
   });
   latestRef.current = {
     timelineClips,
+    sourceSpans,
+    sourceTracksLocked,
     bpm,
     pendingSelection,
     labelWidth,
@@ -129,6 +151,8 @@ export function useTouchClipGestures({
     setDragPreviewClips,
     setDragState,
     setClipMenu,
+    selectSourceSpan,
+    setSourceSpanDrag,
   };
 
   useEffect(() => {
@@ -175,6 +199,8 @@ export function useTouchClipGestures({
       }
       if (current.clipId) {
         pickUp(current, current.clipId);
+      } else if (current.spanId) {
+        pickUpSourceSpan(current, current.spanId);
       } else if (current.onSelection) {
         pickUpSelection(current);
       } else if (current.laneId) {
@@ -277,12 +303,37 @@ export function useTouchClipGestures({
       });
     };
 
+    const findSourceSpan = (spanId: string | undefined) =>
+      latestRef.current.sourceSpans.find((span) => span.id === spanId);
+
+    // useSourceSpanDrag follows the finger from here.
+    const pickUpSourceSpan = (current: Press, spanId: string) => {
+      const latest = latestRef.current;
+      const span = findSourceSpan(spanId);
+      if (!span) {
+        return;
+      }
+      startHold(current);
+      latest.setPendingSelection(null);
+      latest.selectSourceSpan(span, "menu");
+      if (latest.sourceTracksLocked) {
+        return;
+      }
+      latest.setSourceSpanDrag({
+        kind: "move",
+        pointerId: current.pointerId,
+        spanId,
+        pointerStartX: current.startX,
+        pointerStartY: current.startY,
+      });
+    };
+
     const handlePointerDown = (event: PointerEvent) => {
       if (event.pointerType !== "touch" || !event.isPrimary) {
         return;
       }
       const target = event.target as Element | null;
-      const space = target?.closest(ARRANGEMENT_SPACE);
+      const space = target?.closest(`${ARRANGEMENT_SPACE}, ${SOURCE_SPAN}`);
       if (!space || target?.closest(EDGE_HANDLE)) {
         return;
       }
@@ -299,6 +350,9 @@ export function useTouchClipGestures({
         startX: event.clientX,
         startY: event.clientY,
         clipId,
+        spanId:
+          target?.closest<HTMLElement>(SOURCE_SPAN)?.dataset.sourceSpanId ??
+          undefined,
         laneId:
           space.closest<HTMLElement>("[data-timeline-lane-id]")?.dataset
             .timelineLaneId ?? undefined,
@@ -324,6 +378,32 @@ export function useTouchClipGestures({
       }
     };
 
+    // A held press opens the source clip's menu and a tap selects the clip.
+    // The tap's own click would take an already selected clip out of the
+    // selection, as a mouse click does, and hide its toolbar.
+    const releaseSourceSpan = (
+      current: Press,
+      spanId: string,
+      event: PointerEvent,
+    ) => {
+      const latest = latestRef.current;
+      const span = findSourceSpan(spanId);
+      if (!span || current.moved) {
+        return;
+      }
+      if (current.held) {
+        latest.setClipMenu({
+          kind: "span",
+          spanId,
+          anchor: { x: event.clientX, y: event.clientY },
+        });
+        return;
+      }
+      suppressClick = true;
+      latest.setPendingSelection(null);
+      latest.selectSourceSpan(span, "select");
+    };
+
     const handlePointerUp = (event: PointerEvent) => {
       const current = press;
       if (!current || event.pointerId !== current.pointerId) {
@@ -338,6 +418,8 @@ export function useTouchClipGestures({
           clipId: current.clipId,
           anchor: { x: event.clientX, y: event.clientY },
         });
+      } else if (current.spanId) {
+        releaseSourceSpan(current, current.spanId, event);
       } else if (!current.moved && current.onSelection) {
         // Its menu, the same as the selection's right-click menu on
         // desktop.

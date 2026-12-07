@@ -27,7 +27,7 @@ type MobileSelectionToolbarProps = {
   onOpenMenu: () => void;
 };
 
-// Shown while a clip is selected on the mobile timeline, in place of a
+// Shown while a clip or source clip is selected on the mobile timeline, in place of a
 // right-click menu: Split, Duplicate, FX and Delete, with the rest of the
 // clip's menu behind More. The selected clip's trim handles show on their
 // own, so there is no Trim mode.
