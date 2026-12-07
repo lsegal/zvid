@@ -32,6 +32,7 @@ export const SHOT_SIZES: Record<string, [number, number]> = {
   "motion-reactive": [1400, 618],
   "phone-clip": [824, 1830],
   "phone-fx": [824, 1830],
+  "phone-landscape": [1688, 780],
   "phone-portrait": [824, 1830],
   "phone-range": [824, 1830],
   "recording-device": [806, 1226],
