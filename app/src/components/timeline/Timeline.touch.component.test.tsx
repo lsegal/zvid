@@ -390,7 +390,31 @@ describe(`${Timeline.name} on a phone`, {
       .toBeGreaterThan(before.x + 40);
   });
 
-  // #1179: a swipe on empty lane space scrolls, so a hold starts a selection.
+  test("a held selection drags onto another layer and keeps following", async () => {
+    await usePhone();
+    await renderApp();
+    await addLayers(2);
+    const laneIds = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-timeline-lane-id]"),
+      (lane) => lane.dataset.timelineLaneId ?? "",
+    );
+    const laneOf = () =>
+      selection()?.closest<HTMLElement>("[data-timeline-lane-id]")?.dataset
+        .timelineLaneId;
+    const lane = boxOf(`[data-timeline-lane-id="${laneIds[0]}"]`);
+    const y = lane.y + lane.height / 2;
+    await drag({ x: lane.x + 60, y }, { x: lane.x + 200, y }, 600);
+    await expect.poll(laneOf).toBe(laneIds[0]);
+
+    const from = { x: lane.x + 130, y };
+    const to = {
+      x: from.x,
+      y: centerOf(`[data-timeline-lane-id="${laneIds[2]}"]`).y,
+    };
+    await drag(from, to, 600);
+    await expect.poll(laneOf).toBe(laneIds[2]);
+  });
+
   // The card renders in the other layer's row mid-drag, which detaches the
   // element the finger went down on (#1799).
   test("a held clip drags onto another layer and back, in one undo step", async () => {
@@ -432,8 +456,8 @@ describe(`${Timeline.name} on a phone`, {
       await expect.poll(laneOf).toBe(laneIds[1]);
       await moveFinger(second, { x: second.x, y: second.y + 2 }, 2);
       expect(document.querySelector(".clip-card--lifted")).not.toBeNull();
-      await touch("touchEnd", []);
     } finally {
+      await touch("touchEnd", []);
       window.removeEventListener("pointercancel", onCancel);
     }
     expect(cancels).toBe(0);
@@ -450,6 +474,7 @@ describe(`${Timeline.name} on a phone`, {
     expect((await callZvid("get_session")).undo).toBe(undoBefore);
   });
 
+  // #1179: a swipe on empty lane space scrolls, so a hold starts a selection.
   test("a long press and drag on empty lane space selects a range", async () => {
     await usePhone();
     await renderApp();

@@ -156,6 +156,9 @@ export function useTouchClipGestures({
 
     const startHold = (current: Press) => {
       current.held = true;
+      // Moving to another layer removes the element under the finger, and
+      // its pointer events would stop there instead of reaching the window.
+      scroll.setPointerCapture(current.pointerId);
       suppressContextMenu = true;
       navigator.vibrate?.(12);
     };
