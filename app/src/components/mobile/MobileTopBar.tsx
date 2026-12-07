@@ -31,7 +31,9 @@ type MobileTopBarProps = {
 // The mobile shell's top bar: back to the session list, the session's
 // name, Undo and Redo, Export (or, without an encoder a phone can export
 // with, the desktop app), Share, and the overflow menu. Export and Share
-// are labeled so neither reads as the other; the name ellipsizes first.
+// are labeled so neither reads as the other; the name ellipsizes first,
+// then a narrow bar drops Share's label, Redo and Undo
+// (mobile-top-bar.css).
 export function MobileTopBar({
   sessionName,
   exportSupport,
@@ -68,6 +70,7 @@ export function MobileTopBar({
           <button
             aria-label={entry.label}
             className="mobile-icon-button"
+            data-history={entry.id}
             disabled={entry.disabled}
             key={entry.id}
             onClick={entry.onSelect}

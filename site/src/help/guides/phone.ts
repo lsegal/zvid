@@ -29,14 +29,17 @@ export const phone: Guide = {
           head: ["Top bar", "What it does"],
           rows: [
             ["Back arrow", "Opens your **Sessions**."],
-            ["Curved arrows", "**Undo** and **Redo**."],
+            [
+              "Curved arrows",
+              "**Undo** and **Redo**. Where the bar is too narrow for both, use **⋯ › Edit**.",
+            ],
             [
               "**Export**",
               "Renders the video; see [Exporting](#export) below.",
             ],
             [
               "**Share**",
-              "Starts a share. While one is live, it opens the connection status, the invite link and the button to stop or leave.",
+              "Starts a share. On a narrow bar it's a globe. While one is live, it opens the connection status, the invite link and the button to stop or leave.",
             ],
             ["**⋯**", "Opens the [More menu](#more)."],
           ],

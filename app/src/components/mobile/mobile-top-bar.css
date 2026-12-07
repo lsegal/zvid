@@ -1,0 +1,44 @@
+/* The top bar on narrow phones, and in landscape, where it only gets the
+   preview's column (#1790). It sheds width in steps as it narrows, so More
+   always fits and some of the session's name shows. */
+
+.mobile-topbar {
+  container: mobile-topbar / inline-size;
+}
+
+/* A live share shows its dot and label; the icon stands in for the label
+   once that's gone. */
+.mobile-share-button .collaboration-status__dot + svg {
+  display: none;
+}
+
+/* Narrower than a 375px phone: Share is its icon. */
+@container mobile-topbar (max-width: 366px) {
+  .mobile-topbar .mobile-share-button {
+    justify-content: center;
+    gap: 4px;
+    width: var(--mobile-tap, 44px);
+    padding: 0;
+  }
+
+  .mobile-topbar .mobile-share-button svg:last-of-type {
+    display: block;
+  }
+
+  .mobile-topbar .mobile-share-button__label {
+    display: none;
+  }
+}
+
+/* Then Redo goes, and last Undo: both are also in More › Edit. */
+@container mobile-topbar (max-width: 335px) {
+  .mobile-topbar [data-history="redo"] {
+    display: none;
+  }
+}
+
+@container mobile-topbar (max-width: 281px) {
+  .mobile-topbar [data-history="undo"] {
+    display: none;
+  }
+}

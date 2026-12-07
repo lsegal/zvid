@@ -1,4 +1,4 @@
-import { GlobeAltIcon } from "@heroicons/react/24/solid";
+import { CheckIcon, GlobeAltIcon } from "@heroicons/react/24/solid";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type {
@@ -82,10 +82,14 @@ export function MobileShareButton({
       >
         {isLive ? (
           <span aria-hidden="true" className="collaboration-status__dot" />
+        ) : null}
+        {/* Beside the dot, only where the bar is too narrow for the label. */}
+        {mode === "sharing" && state.hasCopiedShareInvite ? (
+          <CheckIcon aria-hidden="true" />
         ) : (
           <GlobeAltIcon aria-hidden="true" />
         )}
-        <span>{label}</span>
+        <span className="mobile-share-button__label">{label}</span>
       </button>
       <MenuSheet
         entries={
