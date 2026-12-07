@@ -173,6 +173,9 @@ export const SourceSpan = memo(function SourceSpan({
   const trimmingStart = trimming && sourceSpanDrag?.kind === "resize-start";
   const trimmingEnd = trimming && sourceSpanDrag?.kind === "resize-end";
 
+  const moving =
+    sourceSpanDrag?.spanId === clip.id && sourceSpanDrag.kind === "move";
+
   // Where the body was last pressed, which tells a click from a drag.
   const pressRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -215,7 +218,7 @@ export const SourceSpan = memo(function SourceSpan({
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking, dragging, Ctrl/Cmd-click and right-click are pointer gestures; pressing a source layer's number key commits a selection from the keyboard
     // biome-ignore lint/a11y/useKeyWithClickEvents: selecting with a click is a mouse shortcut; the source track's name button selects its track from the keyboard
     <div
-      className={`source-span ${locked ? "source-span--locked" : ""} ${trimming ? "source-span--trimming" : ""} ${filmstrip ? "source-span--filmstrip" : ""} ${audio ? "source-span--audio" : ""} ${waveformOverlay ? "source-span--waveform-overlay" : ""} ${audio && audioPeaks.status === "loading" && !prefersReducedMotion ? "is-syncing--animated" : ""} ${mediaSync ? getMediaSyncClassName(mediaSync, prefersReducedMotion) : ""} ${media && revealedMediaIds.has(media.id) ? "is-sync-revealed" : ""} ${selected ? "source-span--selected" : ""} ${collapsed ? "source-span--collapsed" : ""} ${midiNotes ? "source-span--midi" : ""}`}
+      className={`source-span ${locked ? "source-span--locked" : ""} ${trimming ? "source-span--trimming" : ""} ${moving ? "source-span--moving" : ""} ${filmstrip ? "source-span--filmstrip" : ""} ${audio ? "source-span--audio" : ""} ${waveformOverlay ? "source-span--waveform-overlay" : ""} ${audio && audioPeaks.status === "loading" && !prefersReducedMotion ? "is-syncing--animated" : ""} ${mediaSync ? getMediaSyncClassName(mediaSync, prefersReducedMotion) : ""} ${media && revealedMediaIds.has(media.id) ? "is-sync-revealed" : ""} ${selected ? "source-span--selected" : ""} ${collapsed ? "source-span--collapsed" : ""} ${midiNotes ? "source-span--midi" : ""}`}
       data-source-span-id={clip.id}
       // Frames are content, so their labels keep the dark theme.
       data-theme={filmstrip ? "dark" : undefined}
