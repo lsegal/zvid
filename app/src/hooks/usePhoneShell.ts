@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { getClipEndQ } from "../app/timeline-math.ts";
-import type { ProjectState } from "../app/types.ts";
+import type { ClipMenuState, ProjectState } from "../app/types.ts";
 import type { CompositionPlayerHandle } from "../CompositionPlayer";
 import type { MobileShareButtonProps } from "../components/mobile/MobileShareButton";
 import type { ContextMenuEntry } from "../context-menu.ts";
@@ -46,7 +46,10 @@ export type PhoneShellInputs = {
   setIsPlaying: (playing: boolean) => void;
   editing: Pick<
     TimelineEditing,
-    "getClipMenuEntries" | "getEditMenuEntries" | "getHistoryEntries"
+    | "getClipMenuEntries"
+    | "getEditMenuEntries"
+    | "getHistoryEntries"
+    | "sourceTracksLocked"
   >;
   fileMenu: FileMenuInputs;
   collaboration: MobileShareButtonProps["collaboration"];
@@ -72,6 +75,15 @@ export function usePhoneShell(inputs: PhoneShellInputs) {
     isAudioRowCollapsed: layout.isAudioRowCollapsed,
     setAudioRowCollapsed: layout.setAudioRowCollapsed,
   });
+  // The selected source clip, unless the overflow menu hides its track.
+  const selectedSourceSpan =
+    selectedClip || !mobile.showsSourceTracks
+      ? undefined
+      : selection.timelineSourceSpans.find(
+          (span) => span.id === selection.sourceSelection?.sourceSpanId,
+        );
+  // The clip the toolbar and the Loop button act on.
+  const actionClip = selectedClip ?? selectedSourceSpan;
   useCenterPlayhead({
     enabled: isPhone,
     timelineScrollRef: inputs.timelineScrollRef,
@@ -93,6 +105,8 @@ export function usePhoneShell(inputs: PhoneShellInputs) {
     enabled: isPhone,
     timelineScrollRef: inputs.timelineScrollRef,
     timelineClips: selection.timelineClips,
+    sourceSpans: project.sourceSpans,
+    sourceTracksLocked: editing.sourceTracksLocked,
     bpm: project.bpm,
     pendingSelection: selection.pendingSelection,
     labelWidth: layout.labelWidth,
@@ -109,6 +123,8 @@ export function usePhoneShell(inputs: PhoneShellInputs) {
     setDragPreviewClips: selection.setDragPreviewClips,
     setDragState: selection.setDragState,
     setClipMenu: selection.setClipMenu,
+    selectSourceSpan: selection.selectSourceSpanClip,
+    setSourceSpanDrag: selection.setSourceSpanDrag,
   });
   // The phone transport's VU meter reads the same master tap as the desktop
   // transport bar's.
@@ -146,8 +162,8 @@ export function usePhoneShell(inputs: PhoneShellInputs) {
   }
 
   // Loops the timeline selection (a lane range, else the loop strip's
-  // playback selection) and clears it, else the selected clip, else one bar
-  // from the playhead, snapped to the grid.
+  // playback selection) and clears it, else the selected clip or source
+  // clip, else one bar from the playhead, snapped to the grid.
   function toggleLoop() {
     if (timeline.loopRegion) {
       timeline.setLoopRegion(null);
@@ -165,10 +181,10 @@ export function usePhoneShell(inputs: PhoneShellInputs) {
             }
           : undefined,
         timeline.playbackSelection ?? undefined,
-        selectedClip
+        actionClip
           ? {
-              startQ: selectedClip.startQ,
-              endQ: getClipEndQ(selectedClip, project.bpm),
+              startQ: actionClip.startQ,
+              endQ: getClipEndQ(actionClip, project.bpm),
             }
           : undefined,
         playheadLoopRange(
@@ -221,19 +237,19 @@ export function usePhoneShell(inputs: PhoneShellInputs) {
     ];
   }
 
+  const anchor = { x: 0, y: 0 };
+  const actionClipMenu: ClipMenuState | undefined = selectedClip
+    ? { kind: "clip", clipId: selectedClip.id, anchor }
+    : selectedSourceSpan
+      ? { kind: "span", spanId: selectedSourceSpan.id, anchor }
+      : undefined;
   const clipMenuEntries =
-    isPhone && selectedClip
-      ? editing.getClipMenuEntries({
-          kind: "clip",
-          clipId: selectedClip.id,
-          anchor: { x: 0, y: 0 },
-        })
-      : [];
+    isPhone && actionClipMenu ? editing.getClipMenuEntries(actionClipMenu) : [];
   // A lane selection's actions, while no clip is selected.
   const { pendingSelection } = selection;
-  const showsSelectionActions = isPhone && !selectedClip && pendingSelection;
+  const showsSelectionActions = isPhone && !actionClip && pendingSelection;
   const selectionMenuEntries = showsSelectionActions
-    ? editing.getClipMenuEntries({ kind: "selection", anchor: { x: 0, y: 0 } })
+    ? editing.getClipMenuEntries({ kind: "selection", anchor })
     : [];
 
   const shellClassName = isPhone
@@ -280,19 +296,14 @@ export function usePhoneShell(inputs: PhoneShellInputs) {
       record,
       toggleLoop,
       toggleTimelineMode,
-      hasSelectedClip: Boolean(selectedClip),
+      hasSelectedClip: Boolean(actionClip),
       clipMenuEntries,
       openClipMenu: () =>
-        selectedClip &&
-        selection.setClipMenu({
-          kind: "clip",
-          clipId: selectedClip.id,
-          anchor: { x: 0, y: 0 },
-        }),
+        actionClipMenu && selection.setClipMenu(actionClipMenu),
       hasSelection: Boolean(showsSelectionActions),
       selectionMenuEntries,
       openSelectionMenu: () =>
-        selection.setClipMenu({ kind: "selection", anchor: { x: 0, y: 0 } }),
+        selection.setClipMenu({ kind: "selection", anchor }),
     },
   };
 }

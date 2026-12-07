@@ -68,6 +68,7 @@ let motion: MotionLog | null = null;
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   motion?.stop();
   motion = null;
   await emulateReducedMotion(false);
@@ -159,6 +160,25 @@ describe("MenuSheet", () => {
         "::view-transition-new(mobile-menu-level) mobile-menu-level-from-left",
       ]),
     );
+    await expect
+      .poll(() => document.documentElement.dataset.menuSheetNav)
+      .toBeUndefined();
+  });
+
+  // As turning the phone mid-slide does. Vitest fails the run on a rejection
+  // nothing handles, so this leaves the transition's `ready` alone.
+  test("a slide cut short still changes the level", async () => {
+    await usePhone();
+    await render(<MoreMenu />);
+    await openMore();
+    const start = vi.spyOn(document, "startViewTransition");
+    (
+      page.getByRole("menuitem", { name: "File" }).element() as HTMLElement
+    ).click();
+    const transition = start.mock.results[0]?.value as ViewTransition;
+    transition.skipTransition();
+    await transition.finished;
+    await expect.poll(backText).toBe("File");
     await expect
       .poll(() => document.documentElement.dataset.menuSheetNav)
       .toBeUndefined();
