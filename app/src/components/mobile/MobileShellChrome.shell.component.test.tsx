@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { callZvid } from "../../component-test/control.ts";
 import {
   emulateTouch,
   PHONE_LANDSCAPE_VIEWPORT,
@@ -31,6 +32,14 @@ import { MobileTopBar } from "./MobileTopBar";
 // the mobile layout, while fine pointers and tablets keep the desktop one.
 // These mount the whole editor, since the shell's layout and sheets follow
 // the session's state; they get the e2e specs' time to run.
+
+// Phones on their sides, from the shortest.
+const LANDSCAPE_VIEWPORTS = [
+  { width: 740, height: 360 },
+  { width: 844, height: 390 },
+  { width: 915, height: 412 },
+  { width: 932, height: 430 },
+];
 
 const shown = (selector: string) => isVisible(document.querySelector(selector));
 
@@ -241,6 +250,51 @@ describe(MobileShellChrome.name, { timeout: PLAYWRIGHT_TEST_TIMEOUT }, () => {
       const timeline = boxOf(".timeline-panel");
       expect(preview.x + preview.width).toBeLessThanOrEqual(timeline.x);
       expect(shown(".fx-panel")).toBe(false);
+    });
+
+    // The monitor's own height came from its width, so the panel cropped the
+    // foot of the frame (#1791).
+    test.each([
+      ["16:9", 1920, 1080],
+      ["9:16", 1080, 1920],
+    ])("fits a whole %s frame above the transport", async (_, canvasWidth, canvasHeight) => {
+      await usePhone(PHONE_LANDSCAPE_VIEWPORT);
+      await renderApp();
+      await callZvid("update_session", { canvasWidth, canvasHeight });
+      await callZvid("add_clip", {
+        kind: "fill",
+        layerId: "1",
+        startBeats: 0,
+        durationBeats: 8,
+      });
+      await tap(query(".clip-card"));
+      // The frame's bottom right corner, which the fill covers.
+      const corner = '[data-transform-handle="se"]';
+      await expect.poll(() => document.querySelector(corner)).not.toBeNull();
+
+      for (const viewport of LANDSCAPE_VIEWPORTS) {
+        await setViewport(viewport);
+        const size = `${viewport.width}x${viewport.height}`;
+        // The handles follow the monitor's size a frame later.
+        await expect
+          .poll(
+            () => {
+              const foot = centerOf(corner).y;
+              const monitor = boxOf(".preview-monitor");
+              const panel = boxOf(".preview-panel");
+              return {
+                monitor:
+                  monitor.height > 0 &&
+                  monitor.top >= panel.top &&
+                  monitor.bottom <= panel.bottom + 0.5,
+                handle: foot > monitor.top && foot <= monitor.bottom,
+                transport: panel.bottom <= boxOf(".mobile-transport").top + 0.5,
+              };
+            },
+            { message: size },
+          )
+          .toEqual({ monitor: true, handle: true, transport: true });
+      }
     });
   });
 
