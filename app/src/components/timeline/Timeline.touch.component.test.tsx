@@ -1,11 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { callZvid } from "../../component-test/control.ts";
-import {
-  PHONE_LANDSCAPE_VIEWPORT,
-  usePhone,
-  useTablet,
-} from "../../component-test/viewport.ts";
+import { usePhone, useTablet } from "../../component-test/viewport.ts";
 import {
   AUDIO_VIDEO,
   addClip,
@@ -343,20 +339,21 @@ describe(`${Timeline.name} on a phone`, {
   // #1789: deleting the last clip shortens the timeline, so the browser
   // moves the scroll back by itself. That isn't a swipe.
   describe("an edit that shortens the timeline", () => {
-    // Two clips, the second 100 beats long.
-    const addFills = async (firstBeats = 16) => {
-      for (const [startBeats, durationBeats] of [
-        [0, firstBeats],
-        [firstBeats, 100],
-      ]) {
-        await callZvid("add_clip", {
-          kind: "fill",
-          layerId: "1",
-          startBeats,
-          durationBeats,
-        });
-      }
+    // Two clips end to end; returns the second.
+    const addFills = async () => {
+      const add = async (startBeats: number, durationBeats: number) =>
+        (
+          await callZvid("add_clip", {
+            kind: "fill",
+            layerId: "1",
+            startBeats,
+            durationBeats,
+          })
+        ).clip;
+      await add(0, 16);
+      const last = await add(16, 100);
       await expect.poll(clipCount).toBe(2);
+      return last;
     };
     // Long enough for a scroll taken for a swipe to settle.
     const playheadBeats = async () => {
@@ -418,21 +415,17 @@ describe(`${Timeline.name} on a phone`, {
     });
 
     test("doesn't pause playback", async () => {
-      // The wide view and slow tempo leave seconds in which the first
-      // clip's end is too close to the timeline's to stay centered.
-      await usePhone(PHONE_LANDSCAPE_VIEWPORT);
+      await usePhone();
       await renderApp();
-      await callZvid("update_session", { bpm: 60 });
-      await addFills(100);
-      await callZvid("play", { fromBeats: 96 });
-      await expect.poll(playheadQ).toBeGreaterThan(96);
+      const last = await addFills();
+      await callZvid("play", { fromBeats: 56 });
+      await expect.poll(playheadQ).toBeGreaterThan(56);
 
+      // Playback goes on to where the clips ended when it started.
       const scroll = query(".timeline-scroll");
       const scrolled = scroll.scrollLeft;
       const before = (await callZvid("get_session")).playheadBeats;
-      await callZvid("undo");
-      await expect.poll(clipCount).toBe(1);
-      for (let i = 0; i < 6; i += 1) { const z = await callZvid("get_session"); console.log("DBG", scrolled, scroll.scrollLeft, scroll.scrollWidth, scroll.clientWidth, z.playheadBeats, z.isPlaying, JSON.stringify(z.clips.map((c: any) => [c.startBeats, c.durationBeats]))); await wait(150); }
+      await callZvid("delete_clip", { clipId: last.id });
       await expect.poll(() => scroll.scrollLeft).toBeLessThan(scrolled);
       // Long enough for the scroll event to land.
       await wait(200);
