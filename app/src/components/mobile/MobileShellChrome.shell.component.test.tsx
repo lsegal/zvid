@@ -277,19 +277,22 @@ describe(MobileShellChrome.name, { timeout: PLAYWRIGHT_TEST_TIMEOUT }, () => {
         const size = `${viewport.width}x${viewport.height}`;
         // The handles follow the monitor's size a frame later.
         await expect
-          .poll(() => {
-            const foot = centerOf(corner).y;
-            const monitor = boxOf(".preview-monitor");
-            const panel = boxOf(".preview-panel");
-            return {
-              monitor:
-                monitor.height > 0 &&
-                monitor.top >= panel.top &&
-                monitor.bottom <= panel.bottom + 0.5,
-              handle: foot > monitor.top && foot <= monitor.bottom,
-              transport: panel.bottom <= boxOf(".mobile-transport").top + 0.5,
-            };
-          }, size)
+          .poll(
+            () => {
+              const foot = centerOf(corner).y;
+              const monitor = boxOf(".preview-monitor");
+              const panel = boxOf(".preview-panel");
+              return {
+                monitor:
+                  monitor.height > 0 &&
+                  monitor.top >= panel.top &&
+                  monitor.bottom <= panel.bottom + 0.5,
+                handle: foot > monitor.top && foot <= monitor.bottom,
+                transport: panel.bottom <= boxOf(".mobile-transport").top + 0.5,
+              };
+            },
+            { message: size },
+          )
           .toEqual({ monitor: true, handle: true, transport: true });
       }
     });
