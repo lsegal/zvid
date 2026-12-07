@@ -1,7 +1,7 @@
 // Copy for the help landing page. Keep feature claims in step with the app:
 // every item here should name something a user can find in zvid today.
 
-// The four token colors, plus four help-only ones so every feature topic
+// The four token colors, plus five help-only ones so every feature topic
 // has its own color.
 export type Accent =
   | "amber"
@@ -11,7 +11,8 @@ export type Accent =
   | "violet"
   | "cyan"
   | "orange"
-  | "lime";
+  | "lime"
+  | "silver";
 
 export type FeatureGroup = {
   title: string;
@@ -447,6 +448,33 @@ export const topics: Topic[] = [
           "AAC in MP4 or Opus in WebM",
           "128 to 320 kbps at 44.1 or 48 kHz",
           "Export the whole session or an In/Out range",
+        ],
+      },
+    ],
+  },
+  {
+    id: "phone",
+    title: "Editing on a phone",
+    accent: "silver",
+    summary:
+      "A layout made for touch, with the preview on top, the timeline below it and tools in reach of your thumb.",
+    groups: [
+      {
+        title: "Touch timeline",
+        items: [
+          "Swipe to scrub, tap the ruler to jump, pinch to zoom",
+          "Tap a clip to split, duplicate, delete or add FX",
+          "Hold a clip to move it, or drag its handles to trim",
+          "Double-tap or hold empty space to select a range",
+        ],
+      },
+      {
+        title: "Phone layout",
+        items: [
+          "Media, Edit, FX and Audio tabs",
+          "Portrait, or landscape with the preview beside the timeline",
+          "FX sheet at half or full height",
+          "Export on phones that can encode HEVC or AV1",
         ],
       },
     ],

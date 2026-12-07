@@ -4,6 +4,7 @@ import { collaboration } from "./collaboration";
 import { editing } from "./editing";
 import { exportGuide } from "./export";
 import { motion } from "./motion";
+import { phone } from "./phone";
 import { recording } from "./recording";
 import type { Guide } from "./types";
 import { video } from "./video";
@@ -18,4 +19,5 @@ export const guides: Guide[] = [
   audio,
   collaboration,
   exportGuide,
+  phone,
 ];

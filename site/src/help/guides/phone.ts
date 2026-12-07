@@ -1,0 +1,260 @@
+import type { Guide } from "./types";
+
+export const phone: Guide = {
+  id: "phone",
+  title: "Editing on a phone",
+  accent: "silver",
+  summary:
+    "On a phone, zvid has its own layout, with the preview on top, the timeline below it and tools in reach of your thumb. Swipe to scrub, tap to select, and hold to pick things up.",
+  sections: [
+    {
+      id: "layout",
+      title: "The phone layout",
+      blocks: [
+        {
+          type: "p",
+          text: "Open zvid in your phone's browser and the phone layout appears on its own. It's used on touch devices whose shorter side is 600 pixels or less, as the browser measures them. Tablets, and small windows on a computer, keep the desktop layout the other guides describe.",
+        },
+        {
+          type: "figure",
+          shot: "phone-portrait",
+          alt: "zvid on a phone held upright: the top bar, the preview, the transport with its level meter, the timeline with the playhead at its center, and the Media, Edit, FX and Audio tabs along the bottom.",
+          caption:
+            "Top to bottom: the top bar, the preview, the transport, the timeline and the tabs.",
+          width: 320,
+        },
+        {
+          type: "table",
+          compact: true,
+          head: ["Top bar", "What it does"],
+          rows: [
+            ["Back arrow", "Opens your **Sessions**."],
+            ["Curved arrows", "**Undo** and **Redo**."],
+            [
+              "**Export**",
+              "Renders the video; see [Exporting](#export) below.",
+            ],
+            [
+              "**Share**",
+              "Starts a share. While one is live, it opens the connection status, the invite link and the button to stop or leave.",
+            ],
+            ["**⋯**", "Opens the [More menu](#more)."],
+          ],
+        },
+        {
+          type: "table",
+          compact: true,
+          head: ["Tab", "What it does"],
+          rows: [
+            [
+              "**Media**",
+              "Opens your sessions, media and recording inputs full screen. **Camera roll** imports from your phone. Close it with **✕**.",
+            ],
+            ["**Edit**", "Closes the FX sheet and goes back to the timeline."],
+            [
+              "**FX**",
+              "Opens or closes the [FX sheet](#fx) for the selected clip or layer.",
+            ],
+            ["**Audio**", "Expands or collapses the Audio row."],
+          ],
+        },
+        {
+          type: "p",
+          text: "Turn the phone sideways and the preview and transport sit beside the timeline instead of above it. Everything else works the same way.",
+        },
+      ],
+    },
+    {
+      id: "timeline",
+      title: "Moving through time",
+      blocks: [
+        {
+          type: "p",
+          text: "The playhead stays at the center and the timeline moves under it. Only near the start, where there's nothing further left to show, does the playhead move toward the left edge.",
+        },
+        {
+          type: "table",
+          compact: true,
+          head: ["To", "Do this"],
+          rows: [
+            [
+              "Scrub",
+              "Swipe the timeline or the ruler sideways. A quick flick keeps going after you let go. Swiping while it plays pauses playback.",
+            ],
+            ["Jump to a time", "Tap the ruler."],
+            ["Zoom", "Pinch with two fingers. It zooms around the playhead."],
+            ["See more layers", "Swipe up or down."],
+          ],
+        },
+        { type: "h3", text: "Transport" },
+        {
+          type: "list",
+          items: [
+            "The buttons on the left jump back to the start, play or pause, and record. With no source track armed, **Record** opens the Record tab instead.",
+            "Tap the position to swap between bars and timecode. The ruler changes with it.",
+            "**Loop** loops the selected range. With no range, it loops the selected layer clip, and with nothing selected, one bar from the playhead. Tap it again to turn the loop off.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "clips",
+      title: "Editing clips",
+      blocks: [
+        {
+          type: "p",
+          text: "Tap a clip on a layer to select it. Its trim handles appear, along with a toolbar above the tabs: **Split**, **Duplicate**, **FX**, **Delete** and **More**. Split cuts at the playhead. Tap empty space on a layer to clear the selection.",
+        },
+        {
+          type: "figure",
+          shot: "phone-clip",
+          alt: "A selected clip on the phone timeline with a handle at each end, and the Split, Duplicate, FX, Delete and More buttons above the tabs.",
+          width: 320,
+        },
+        {
+          type: "table",
+          compact: true,
+          head: ["To", "Do this"],
+          rows: [
+            ["Trim", "Select the clip, then drag the handle at either end."],
+            [
+              "Move in time",
+              "Hold the clip until it lifts, then drag it sideways.",
+            ],
+            [
+              "Move to another layer",
+              "Choose **More › Cut** in the toolbar, tap the other layer's name, then choose **⋯ › Edit › Paste** in the top bar. The clip lands at the playhead.",
+            ],
+            [
+              "Open the clip's menu",
+              "Hold the clip, then let go without moving. **More** in the toolbar opens the same menu.",
+            ],
+            [
+              "Reorder layers",
+              "Hold a layer's name until it lifts, then drag it up or down.",
+            ],
+          ],
+        },
+        {
+          type: "note",
+          text: "Clips on source tracks work differently. You can tap one to select it and drag its edges to trim, but it has no toolbar and can't be moved by holding. In Chrome on Android, hold a source clip to open its menu, which has Split, Duplicate, Delete and **Copy to layer**.",
+        },
+      ],
+    },
+    {
+      id: "ranges",
+      title: "Filling empty space",
+      blocks: [
+        {
+          type: "p",
+          text: "To add something new, first select a range on a layer:",
+        },
+        {
+          type: "list",
+          items: [
+            "**Double-tap** empty space to select one grid cell.",
+            "**Hold, then drag** across empty space to select a longer range.",
+            "Drag either edge of the range to resize it, or hold it and drag to move it.",
+          ],
+        },
+        {
+          type: "figure",
+          shot: "phone-range",
+          alt: "A striped range selected on an empty layer, with the Fill, Text, FX, Delete and More buttons above the tabs.",
+          width: 320,
+        },
+        {
+          type: "p",
+          text: "The toolbar changes to match. **Fill**, **Text** and **FX** add that kind of clip over the range, and **Delete** removes whatever the range covers on that layer. **More**, or a tap on the range, opens the full menu, where **Insert Track** shows a source track there. See [Kinds of clips](../editing/#clips) for what each one does.",
+        },
+      ],
+    },
+    {
+      id: "fx",
+      title: "The FX sheet",
+      blocks: [
+        {
+          type: "p",
+          text: "Tap **FX** in the clip toolbar or the tabs. The sheet opens at half height, so you can watch the preview while you change an effect.",
+        },
+        {
+          type: "figure",
+          shot: "phone-fx",
+          alt: "The FX sheet at half height under the preview, with Devices and Animation at the top and the Global, Layer and Clip effects below.",
+          width: 320,
+        },
+        {
+          type: "list",
+          items: [
+            "Drag the sheet's header up for full height, and down to go back to half. Drag down from half height to close it.",
+            "You can also tap the bar at the top or the arrows button to switch heights, and **✕** to close.",
+            "**Devices** lists the effects and their settings. Tap **+** to add one.",
+            "**Animation** holds the Animation and Modulation settings of devices that have them turned on. See [Animation and modulation](../motion/).",
+          ],
+        },
+      ],
+    },
+    {
+      id: "preview",
+      title: "Editing in the preview",
+      blocks: [
+        {
+          type: "p",
+          text: "With the phone upright, tap the preview once before you move or resize a layer in it. Its border lights up to show it's ready. This keeps a stray swipe from moving your picture. Tap anywhere else to lock it again.",
+        },
+        {
+          type: "p",
+          text: "With the phone sideways, the preview is always ready, so you can drag right away.",
+        },
+      ],
+    },
+    {
+      id: "more",
+      title: "The More menu",
+      blocks: [
+        {
+          type: "p",
+          text: "Tap **⋯** at the top right for what the desktop app keeps in its menus:",
+        },
+        {
+          type: "table",
+          compact: true,
+          head: ["Item", "What it does"],
+          rows: [
+            [
+              "**File**",
+              "New and saved sessions, samples, importing, Session Settings, the theme, joining a share, and exporting.",
+            ],
+            [
+              "**Edit**",
+              "Undo, redo, cut, copy and paste, plus actions for what's selected.",
+            ],
+            ["**Save to Library**", "Adds the session to your Sessions list."],
+            [
+              "**Reorder Layers**",
+              "Shows a grip on every layer, which you can drag right away. Choose **Done Reordering** when you finish.",
+            ],
+            [
+              "**Hide Source Tracks**",
+              "Leaves more room for layers. **Show Source Tracks** brings them back.",
+            ],
+          ],
+        },
+      ],
+    },
+    {
+      id: "export",
+      title: "Exporting",
+      blocks: [
+        {
+          type: "p",
+          text: "Tap **Export** to choose a range and settings, as in the [Export guide](../export/). Exporting on a phone needs a browser that can encode HEVC or AV1 video at your session's size. If yours can't, **Export** points you to the desktop app for macOS and Windows instead.",
+        },
+        {
+          type: "p",
+          text: "To finish on a computer, choose **⋯ › File › Export › Project…** and open the `.zvd` file there. See [Project files](../collaboration/#files).",
+        },
+      ],
+    },
+  ],
+};
