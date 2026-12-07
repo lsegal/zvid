@@ -92,7 +92,7 @@ export const phone: Guide = {
           items: [
             "The buttons on the left jump back to the start, play or pause, and record. With no source track armed, **Record** opens the Record tab instead.",
             "Tap the position to swap between bars and timecode. The ruler changes with it.",
-            "**Loop** loops the selected range. With no range, it loops the selected layer clip, and with nothing selected, one bar from the playhead. Tap it again to turn the loop off.",
+            "**Loop** loops the selected range. With no range, it loops the selected clip, and with nothing selected, one bar from the playhead. Tap it again to turn the loop off.",
           ],
         },
       ],
@@ -137,7 +137,7 @@ export const phone: Guide = {
         },
         {
           type: "note",
-          text: "Clips on source tracks work differently. You can tap one to select it and drag its edges to trim, but it has no toolbar and can't be moved by holding. In Chrome on Android, hold a source clip to open its menu, which has Split, Duplicate, Delete and **Copy to layer**.",
+          text: "Clips on source tracks work the same way: tap one for its toolbar, hold and drag to move it, or hold and let go for its menu, which also has **Copy to layer**. While the source tracks are locked, their clips can't be moved, split, duplicated or deleted.",
         },
       ],
     },
