@@ -78,16 +78,22 @@ function frameOffset() {
   return { x: box.left, y: box.top, scale };
 }
 
-export function touch(type: TouchType, points: Point[]) {
+export function touch(type: TouchType, points: Point[], firstId = 0) {
   const offset = frameOffset();
   return cdp().send("Input.dispatchTouchEvent", {
     type,
-    touchPoints: points.map((point, id) => ({
+    touchPoints: points.map((point, index) => ({
       x: offset.x + point.x * offset.scale,
       y: offset.y + point.y * offset.scale,
-      id,
+      id: firstId + index,
     })),
   });
+}
+
+// Lifts the second of two fingers, at `point`, and leaves the first down: a
+// touchEnd lifts only the fingers it names, or all of them for none.
+export function liftSecondFinger(point: Point) {
+  return touch("touchEnd", [point], 1);
 }
 
 // Sends `steps` in order, `gapMs` apart. Short gaps don't wait for each

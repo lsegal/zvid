@@ -18,6 +18,7 @@
   --cyan: #5ed3e6;
   --orange: #ff9a5c;
   --lime: #c3e467;
+  --silver: #c9d1e6;
 }
 
 [data-accent="amber"] {
@@ -43,6 +44,9 @@
 }
 [data-accent="lime"] {
   --accent: var(--lime);
+}
+[data-accent="silver"] {
+  --accent: var(--silver);
 }
 
 *,
