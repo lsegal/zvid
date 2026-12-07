@@ -123,7 +123,7 @@ export const phone: Guide = {
             ],
             [
               "Move to another layer",
-              "Choose **More › Cut** in the toolbar, tap the other layer's name, then choose **⋯ › Edit › Paste** in the top bar. The clip lands at the playhead.",
+              "Hold the clip until it lifts, then drag it up or down onto the other layer.",
             ],
             [
               "Open the clip's menu",
