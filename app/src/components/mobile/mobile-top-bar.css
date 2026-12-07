@@ -8,7 +8,7 @@
 
 /* A live share shows its dot and label; the icon stands in for the label
    once that's gone. */
-.mobile-share-button:not([data-collaboration-mode="idle"]) svg {
+.mobile-share-button .collaboration-status__dot + svg {
   display: none;
 }
 
@@ -21,7 +21,7 @@
     padding: 0;
   }
 
-  .mobile-topbar .mobile-share-button svg {
+  .mobile-topbar .mobile-share-button svg:last-of-type {
     display: block;
   }
 
