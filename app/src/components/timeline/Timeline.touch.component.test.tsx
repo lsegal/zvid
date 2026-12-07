@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { callZvid } from "../../component-test/control.ts";
 import { usePhone, useTablet } from "../../component-test/viewport.ts";
 import {
   AUDIO_VIDEO,
   addClip,
+  addLayers,
   boxOf,
   centerOf,
   click,
@@ -11,6 +13,7 @@ import {
   findByRole,
   hold,
   isVisible,
+  moveFinger,
   PLAYWRIGHT_TEST_TIMEOUT,
   playheadQ,
   query,
@@ -19,6 +22,7 @@ import {
   tap,
   timelineEdges,
   touch,
+  VIDEO,
   visibleByRole,
   wait,
 } from "../../mobile/phone-app-test-utils.tsx";
@@ -252,6 +256,106 @@ describe(`${Timeline.name} on a phone`, {
     await expect
       .poll(() => boxOf(".clip-card").width)
       .toBeGreaterThan(before * 1.5);
+  });
+
+  test("lifting one finger of a pinch ends the zoom, and the other doesn't scrub", async () => {
+    await usePhone();
+    await renderApp();
+    await addClip();
+    await callZvid("set_playhead", { beats: 2 });
+    const before = await settledPlayheadQ();
+    expect(before).toBe(2);
+    const width = boxOf(".clip-card").width;
+    const { x, y } = centerOf(".timeline-scroll");
+    await touch("touchStart", [
+      { x: x - 30, y },
+      { x: x + 30, y },
+    ]);
+    for (let step = 1; step <= 10; step += 1) {
+      await touch("touchMove", [
+        { x: x - 30 - step * 6, y },
+        { x: x + 30 + step * 6, y },
+      ]);
+    }
+    // A CDP move that leaves a finger out lifts it.
+    const left = { x: x - 90, y };
+    await touch("touchMove", [left]);
+    await expect
+      .poll(async () => (await callZvid("get_session")).undo)
+      .toBe("Zoom timeline");
+    const zoomed = boxOf(".clip-card").width;
+    expect(zoomed).toBeGreaterThan(width * 1.5);
+
+    await moveFinger(left, { x: left.x + 120, y }, 12);
+    await wait(200);
+    await touch("touchEnd", []);
+    expect(await settledPlayheadQ()).toBe(before);
+    expect(boxOf(".clip-card").width).toBe(zoomed);
+
+    // The whole pinch is one step: undoing it leaves the edit before it.
+    await callZvid("undo");
+    await expect.poll(() => boxOf(".clip-card").width).toBeCloseTo(width, 0);
+    expect((await callZvid("get_session")).undo).not.toBe("Zoom timeline");
+  });
+
+  test("deleting a later clip while playing plays on from where it was", async () => {
+    await usePhone();
+    await renderApp();
+    // Long enough to play through the test on a slow machine.
+    await callZvid("add_clip", {
+      kind: "fill",
+      layerId: "1",
+      startBeats: 4,
+      durationBeats: 400,
+    });
+    await callZvid("add_clip", {
+      kind: "fill",
+      layerId: "1",
+      startBeats: 0,
+      durationBeats: 4,
+    });
+    await addLayers(1);
+    const { layers } = await callZvid("get_session");
+    const later = await callZvid("add_clip", {
+      kind: "fill",
+      layerId: layers[1].id,
+      startBeats: 100,
+      durationBeats: 4,
+    });
+    await expect.poll(clipCount).toBe(3);
+    expect(later.clip.startBeats).toBe(100);
+    const toolbar = await findByRole("toolbar", "Clip actions");
+    const remove = await findByRole("button", "Delete", { root: toolbar });
+    await tap(await findByRole("button", "Play", { exact: true }));
+    await expect.poll(playheadQ).toBeGreaterThan(1);
+
+    const before = playheadQ();
+    await tap(remove);
+    await expect.poll(clipCount).toBe(2);
+    const { isPlaying, playheadBeats } = await callZvid("get_session");
+    expect(isPlaying).toBe(true);
+    expect(playheadBeats).toBeGreaterThanOrEqual(before);
+    // It didn't jump to where the deleted clip was.
+    expect(playheadBeats).toBeLessThan(100);
+    await expect.poll(playheadQ).toBeGreaterThan(playheadBeats + 1);
+  });
+
+  test("dragging a source clip's right handle trims it and leaves the playhead alone", async () => {
+    await usePhone();
+    await renderApp();
+    await callZvid("import_media", { url: VIDEO, name: "pattern.mp4" });
+    await expect
+      .poll(() => isVisible(document.querySelector(".source-span")))
+      .toBe(true);
+    const duration = async () =>
+      (await callZvid("get_session")).sourceClips[0].durationBeats;
+    expect(await duration()).toBe(8);
+    const before = await settledPlayheadQ();
+    const handle = centerOf(".source-span__handle--end");
+    // Two beats at the default zoom.
+    await drag(handle, { x: handle.x - 56, y: handle.y }, 0, 200);
+    await expect.poll(duration).toBe(6);
+    expect(await settledPlayheadQ()).toBe(before);
   });
 
   test("a tap shows the selection toolbar and Split cuts at the center", async () => {
