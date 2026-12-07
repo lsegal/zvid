@@ -7,6 +7,7 @@ import { MobileTopBar } from "./MobileTopBar";
 import { MobileTransport } from "./MobileTransport";
 import { MediaSheetHeader } from "./SheetHeaders";
 import "./mobile-shell.css";
+import "./mobile-top-bar.css";
 import "./mobile-panels.css";
 import "./mobile-fx-panels.css";
 import "./mobile-sheet-motion.css";
