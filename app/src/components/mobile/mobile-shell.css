@@ -203,6 +203,10 @@
   color: var(--muted);
 }
 
+.mobile-share-button {
+  margin-left: 4px;
+}
+
 .mobile-share-button svg {
   width: 16px;
   height: 16px;
@@ -220,7 +224,6 @@
 .mobile-topbar {
   display: flex;
   align-items: center;
-  gap: 4px;
   min-width: 0;
   padding: calc(env(safe-area-inset-top) + 2px) 4px 2px;
 }
@@ -753,8 +756,19 @@ body:has(.app-shell--phone) :is(.popover-content, .select-content) {
     "top timeline"
     "preview timeline"
     "transport timeline"
-    "tabs tools";
+    "tabs timeline";
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+/* The selection toolbar takes the foot of the timeline's column. */
+.app-shell.app-shell--phone.app-shell--phone-landscape:has(
+    > .mobile-selection-toolbar
+  ) {
+  grid-template-areas:
+    "top timeline"
+    "preview timeline"
+    "transport timeline"
+    "tabs tools";
 }
 
 /* As wide as its column, but no taller than the row above the transport;
@@ -768,11 +782,8 @@ body:has(.app-shell--phone) :is(.popover-content, .select-content) {
   border-top: 1px solid var(--line);
 }
 
+/* All of its area, without the limit small desktop windows give it
+   (timeline.css). */
 .app-shell--phone-landscape .timeline-panel {
-  grid-row: 1 / 4;
-}
-
-.app-shell--phone-landscape .mobile-selection-toolbar {
-  grid-column: 2;
-  grid-row: 4;
+  max-height: none;
 }

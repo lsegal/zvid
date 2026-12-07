@@ -5,8 +5,8 @@ import { emulateTouch, setViewport } from "../../component-test/viewport.ts";
 import type { MobileShareButtonProps } from "./MobileShareButton";
 import { MobileTopBar } from "./MobileTopBar";
 
-// The phone top bar's Export and Share controls (#1175) at the narrowest
-// portrait width the shell targets.
+// The phone top bar's Export and Share controls (#1175) on a 375px phone,
+// and the whole bar on narrower ones and in landscape (#1790).
 const NARROW_PHONE = { width: 375, height: 667 } as const;
 
 const noop = () => {};
@@ -47,11 +47,32 @@ const SHARING = share({
   shareUrl: "https://zvid.example/#share=room",
 });
 
-async function renderTopBar(shareProps = share()) {
-  await setViewport(NARROW_PHONE);
+const COPIED = share({
+  ...SHARING.collaboration,
+  hasCopiedShareInvite: true,
+});
+
+const JOINED = share({
+  collaborationMode: "connected",
+  collaborationView: {
+    stateLabel: "Connected",
+    stateTone: "live",
+  } as MobileShareButtonProps["collaboration"]["collaborationView"],
+});
+
+const STARTING = share({ isStartingShare: true });
+
+type Size = { readonly width: number; readonly height: number };
+
+async function renderTopBar(shareProps = share(), size: Size = NARROW_PHONE) {
+  await setViewport(size);
   await emulateTouch();
   return render(
-    <PhoneShell>
+    <PhoneShell
+      className={
+        size.width > size.height ? "app-shell--phone-landscape" : undefined
+      }
+    >
       <MobileTopBar
         exportSupport="supported"
         getMenuEntries={() => []}
@@ -84,24 +105,27 @@ function shareButton() {
 }
 
 // Every control sits inside the bar, in order, without overlapping.
-function expectNothingClipped() {
+function expectNothingClipped(count = 7) {
+  const bar = topBar().getBoundingClientRect();
   const boxes = Array.from(
     topBar().querySelectorAll(":scope > button, :scope > h1"),
-  ).map((element) => {
-    const box = element.getBoundingClientRect();
-    return {
-      left: box.left,
-      right: box.right,
-      clipped:
-        element.tagName === "BUTTON" &&
-        element.scrollWidth > element.clientWidth,
-    };
-  });
-  expect(boxes).toHaveLength(7);
+  )
+    .filter((element) => getComputedStyle(element).display !== "none")
+    .map((element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        left: box.left,
+        right: box.right,
+        clipped:
+          element.tagName === "BUTTON" &&
+          element.scrollWidth > element.clientWidth,
+      };
+    });
+  expect(boxes).toHaveLength(count);
   for (const [index, box] of boxes.entries()) {
     expect(box.clipped).toBe(false);
-    expect(box.left).toBeGreaterThanOrEqual(0);
-    expect(box.right).toBeLessThanOrEqual(NARROW_PHONE.width);
+    expect(box.left).toBeGreaterThanOrEqual(bar.left);
+    expect(box.right).toBeLessThanOrEqual(bar.right);
     if (index > 0) {
       expect(box.left).toBeGreaterThanOrEqual(boxes[index - 1].right);
     }
@@ -134,5 +158,39 @@ describe("MobileTopBar", () => {
       .element(shareButton())
       .toHaveAccessibleName(/: Sharing, waiting for peer$/);
     expectNothingClipped();
+  });
+
+  // #1790: More was pushed out of the bar and the name squeezed to nothing.
+  // `controls` counts the name and the buttons left showing.
+  describe.each([
+    { width: 360, height: 800, controls: 7 },
+    { width: 344, height: 882, controls: 7 },
+    { width: 320, height: 568, controls: 6 },
+    { width: 844, height: 390, controls: 7 },
+    { width: 740, height: 360, controls: 6 },
+    { width: 667, height: 375, controls: 6 },
+    { width: 568, height: 320, controls: 5 },
+  ])("at $width×$height", ({ controls, ...size }) => {
+    test.each([
+      { state: "no share", props: share() },
+      { state: "a share starting", props: STARTING },
+      { state: "a live share", props: SHARING },
+      { state: "a copied invite", props: COPIED },
+      { state: "a joined share", props: JOINED },
+    ])("More and the session name fit with $state", async ({ props }) => {
+      const screen = await renderTopBar(props, size);
+      expectNothingClipped(controls);
+      const title = topBar().querySelector("h1") as HTMLElement;
+      expect(title.clientWidth).toBeGreaterThanOrEqual(28);
+      const more = screen
+        .getByRole("button", { name: "More", exact: true })
+        .element();
+      const box = more.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      expect(more.contains(hit)).toBe(true);
+    });
   });
 });

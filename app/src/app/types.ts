@@ -134,6 +134,8 @@ export type DragState =
       duplicateOnDrag: boolean;
       // A Ctrl/Cmd-press released without dragging jumps to the clip start.
       jumpOnClick: boolean;
+      // Picked up by holding a touch, so the clip shows raised.
+      lifted?: boolean;
       // A Shift-press, or a press on a selected clip, released without
       // dragging adds the clip to the selection or takes it out (see
       // multi-selection.ts).

@@ -37,6 +37,11 @@ function markAtStart(scroll: HTMLElement) {
   scroll.toggleAttribute("data-at-start", scroll.scrollLeft < 0.5);
 }
 
+// The furthest the scroller can scroll sideways.
+function maxScrollLeft(scroll: HTMLElement) {
+  return Math.max(0, scroll.scrollWidth - scroll.clientWidth);
+}
+
 // Whether a finger on `target` could pan the timeline sideways: nothing
 // between it and the scroller, such as a trim handle, keeps the finger.
 function allowsPanX(target: EventTarget | null, scroll: HTMLElement) {
@@ -102,8 +107,9 @@ export function useCenterPlayhead({
   updateZoomDraft,
   flushZoomDraft,
 }: CenterPlayheadInputs) {
-  // The scroll this hook last set, so its own scroll events aren't taken
-  // for a swipe.
+  // The scroll this hook last set or a swipe last reached, so the hook's own
+  // scroll events, and the browser's when the timeline gets shorter, aren't
+  // taken for a swipe.
   const appliedLeftRef = useRef<number | null>(null);
   const scrubbingRef = useRef(false);
   const geometryRef = useRef({ labelWidth, quarterPx });
@@ -116,7 +122,8 @@ export function useCenterPlayhead({
   zoomRef.current = { resolvedZoom, updateZoomDraft, flushZoomDraft };
 
   // Puts the playhead at the center. Runs on every playhead change outside
-  // a swipe, and when the zoom or the view's width changes.
+  // a swipe, and when the zoom, the view's width or the timeline's length
+  // changes.
   const centerRef = useRef(() => {});
   centerRef.current = () => {
     const scroll = timelineScrollRef.current;
@@ -143,9 +150,9 @@ export function useCenterPlayhead({
   }, [enabled, playheadSignal]);
 
   useLayoutEffect(() => {
-    void [labelWidth, quarterPx];
+    void [labelWidth, quarterPx, totalQuarters];
     centerRef.current();
-  }, [labelWidth, quarterPx]);
+  }, [labelWidth, quarterPx, totalQuarters]);
 
   useEffect(() => {
     const scroll = timelineScrollRef.current;
@@ -199,7 +206,14 @@ export function useCenterPlayhead({
       ) {
         return;
       }
-      appliedLeftRef.current = null;
+      const maxLeft = maxScrollLeft(scroll);
+      // Capped, since Safari scrolls past the end and bounces back.
+      appliedLeftRef.current = Math.min(scroll.scrollLeft, maxLeft);
+      // The timeline got too short for the last scroll, as when its last
+      // clip is deleted, so the browser moved it back. The playhead stays.
+      if (applied !== null && applied > maxLeft + 0.5) {
+        return;
+      }
       if (!scrubbingRef.current) {
         scrubbingRef.current = true;
         if (playbackRef.current.isPlaying) {
@@ -231,12 +245,7 @@ export function useCenterPlayhead({
         ...geometryRef.current,
         clientWidth: scroll.clientWidth,
       };
-      const q = swipePlayheadQ(
-        startQ,
-        dx,
-        scroll.scrollWidth - scroll.clientWidth,
-        geometry,
-      );
+      const q = swipePlayheadQ(startQ, dx, maxScrollLeft(scroll), geometry);
       playheadQRef.current = q;
       playheadSignal.set(q);
       scroll.scrollLeft = centeredScrollLeft(q, geometry);
