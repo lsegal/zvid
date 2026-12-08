@@ -2,7 +2,11 @@
 // fresh set of layers named `Layer 1` onward, plus an `Audio` layer after
 // them, and stops at the session end.
 // `random-arrangement.ts` picks the windows themselves.
-import { ensureLayerLayouts, type SessionEffect } from "./fx-stack.ts";
+import {
+  ensureLayerLayouts,
+  pruneExcludedLayers,
+  type SessionEffect,
+} from "./fx-stack.ts";
 
 export type WandLane = {
   id: string;
@@ -105,7 +109,8 @@ export function createWandLanes(
 }
 
 // Swaps the wand's layers and windows into the project: the old layers, their
-// clips and their layer effects go, and each new layer gets its own Layout.
+// clips and their layer effects go, Orders no longer exclude them, and each
+// new layer gets its own Layout.
 export function applyWandArrangement<
   State extends {
     lanes: { id: string }[];
@@ -114,13 +119,17 @@ export function applyWandArrangement<
   },
 >(current: State, wandLanes: State["lanes"], wandClips: State["clips"]): State {
   const oldLaneIds = new Set(current.lanes.map((lane) => lane.id));
+  const wandLaneIds = wandLanes.map((lane) => lane.id);
   return {
     ...current,
     lanes: wandLanes,
     clips: wandClips,
-    effects: ensureLayerLayouts(
-      current.effects.filter((effect) => !oldLaneIds.has(effect.trackId)),
-      wandLanes.map((lane) => lane.id),
+    effects: pruneExcludedLayers(
+      ensureLayerLayouts(
+        current.effects.filter((effect) => !oldLaneIds.has(effect.trackId)),
+        wandLaneIds,
+      ),
+      wandLaneIds,
     ),
   };
 }

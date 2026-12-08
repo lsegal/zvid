@@ -390,4 +390,21 @@ describe("applyWandArrangement", () => {
     const undone = projectHistoryReducer(committed, { type: "undo" });
     assert.equal(undone.present, initial);
   });
+
+  it("drops the old layers from Order exclusions", () => {
+    const order: SessionEffect = {
+      ...layoutEffect("order", "__group_main"),
+      effectName: "Order",
+      parameters: [{ key: "ExcludedLayers", value: "1,9" }],
+    };
+    const next = applyWandArrangement(
+      { ...initial, effects: [...initial.effects, order] },
+      createWandLanes(initial.lanes, WAND_LAYERS).lanes,
+      [],
+    );
+    assert.deepEqual(
+      next.effects.find((effect) => effect.id === "order")?.parameters,
+      [{ key: "ExcludedLayers", value: "" }],
+    );
+  });
 });

@@ -6,8 +6,10 @@
 // edits.
 import {
   copyClipEffects,
+  copyLayerExclusions,
   ensureLayerLayouts,
   pruneClipEffects,
+  pruneExcludedLayers,
   pruneMaskTargets,
   type SessionEffect,
 } from "./fx-stack.ts";
@@ -67,7 +69,8 @@ export function insertLane<Lane extends LaneLike, Clip extends LaneClip>(
 
 /**
  * Adds a copy of layer `laneId` directly below it, named "<name> copy",
- * with copies of its clips and effects. `newLaneId` is the copy's id and
+ * with copies of its clips and effects. Orders that exclude the layer
+ * exclude the copy too. `newLaneId` is the copy's id and
  * `createId` gives each copied clip and effect a fresh id. Unchanged when
  * the layer is missing.
  */
@@ -114,18 +117,22 @@ export function duplicateLane<Lane extends LaneLike, Clip extends LaneClip>(
     ],
     clips: [...project.clips, ...copiedClips],
     // Each copied clip gets a copy of its clip's own stack too.
-    effects: copyClipEffects(
-      ensureLayerLayouts(
-        [
-          ...project.effects.slice(0, insertEffectsAt),
-          ...copiedEffects,
-          ...project.effects.slice(insertEffectsAt),
-        ],
-        [newLaneId],
+    effects: copyLayerExclusions(
+      copyClipEffects(
+        ensureLayerLayouts(
+          [
+            ...project.effects.slice(0, insertEffectsAt),
+            ...copiedEffects,
+            ...project.effects.slice(insertEffectsAt),
+          ],
+          [newLaneId],
+        ),
+        sourceClips.map((clip, index) => [clip.id, copiedClips[index].id]),
+        project.effects,
+        () => createId("effect"),
       ),
-      sourceClips.map((clip, index) => [clip.id, copiedClips[index].id]),
-      project.effects,
-      () => createId("effect"),
+      laneId,
+      newLaneId,
     ),
   };
 }
@@ -147,18 +154,23 @@ export function deleteLane<Lane extends LaneLike, Clip extends LaneClip>(
 
   const clips = project.clips.filter((clip) => clip.laneId !== laneId);
   const lanes = project.lanes.filter((lane) => lane.id !== laneId);
+  const laneIds = lanes.map((lane) => lane.id);
   return {
     ...project,
     lanes,
     clips,
     // The layer's stack goes, and so do its clips' own stacks. Masks it
-    // was the Target of mask nothing.
-    effects: pruneMaskTargets(
-      pruneClipEffects(
-        project.effects.filter((effect) => effect.trackId !== laneId),
-        clips,
+    // was the Target of mask nothing, and Orders no longer exclude it, as a
+    // new layer can reuse its id.
+    effects: pruneExcludedLayers(
+      pruneMaskTargets(
+        pruneClipEffects(
+          project.effects.filter((effect) => effect.trackId !== laneId),
+          clips,
+        ),
+        laneIds,
       ),
-      lanes.map((lane) => lane.id),
+      laneIds,
     ),
   };
 }

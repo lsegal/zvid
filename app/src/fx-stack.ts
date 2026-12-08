@@ -42,6 +42,7 @@ export {
 } from "./fx/stack/layer-fx.ts";
 export {
   addEffect,
+  copyLayerExclusions,
   createEffect,
   duplicateEffect,
   effectHistoryLabels,

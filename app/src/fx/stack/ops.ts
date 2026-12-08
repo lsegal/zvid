@@ -8,7 +8,9 @@ import {
   EXCLUDED_LAYERS_KEY,
   isOrderEffectName,
   ORDER_EFFECT_NAME,
+  parseLayerIdList,
   pruneLayerIdList,
+  serializeLayerIdList,
 } from "../../composition-order.ts";
 import {
   createDefaultAnimation,
@@ -614,14 +616,13 @@ export const effectHistoryLabels = {
     `Turn FX ${enabled ? "On" : "Off"} for ${layerName}`,
 };
 
-// The effects with each Order's excluded layers limited to `layerIds`, the
-// layers that still exist. Effects with nothing to drop are kept as they
-// are.
-export function pruneExcludedLayers<
+// The effects with each Order's stored excluded layers passed through
+// `update`. Returns `effects` itself when nothing changed.
+function updateExcludedLayers<
   T extends { effectName: string; parameters: EffectParameter[] },
->(effects: T[], layerIds: Iterable<string>) {
-  const existing = [...layerIds];
-  return effects.map((effect) => {
+>(effects: T[], update: (value: string) => string) {
+  let anyChanged = false;
+  const result = effects.map((effect) => {
     if (!isOrderEffectName(effect.effectName)) {
       return effect;
     }
@@ -631,13 +632,40 @@ export function pruneExcludedLayers<
       if (parameter.key !== EXCLUDED_LAYERS_KEY) {
         return parameter;
       }
-      const value = pruneLayerIdList(parameter.value, existing);
+      const value = update(parameter.value);
       if (value === parameter.value) {
         return parameter;
       }
       changed = true;
       return { key: parameter.key, value };
     });
+    anyChanged ||= changed;
     return changed ? { ...effect, parameters } : effect;
+  });
+  return anyChanged ? result : effects;
+}
+
+// The effects with each Order's excluded layers limited to `layerIds`, the
+// layers that still exist. Effects with nothing to drop are kept as they
+// are.
+export function pruneExcludedLayers<
+  T extends { effectName: string; parameters: EffectParameter[] },
+>(effects: T[], layerIds: Iterable<string>) {
+  const existing = [...layerIds];
+  return updateExcludedLayers(effects, (value) =>
+    pruneLayerIdList(value, existing),
+  );
+}
+
+// The effects with layer `copyId` excluded from each Order that excludes
+// `layerId`, the layer it was copied from.
+export function copyLayerExclusions<
+  T extends { effectName: string; parameters: EffectParameter[] },
+>(effects: T[], layerId: string, copyId: string) {
+  return updateExcludedLayers(effects, (value) => {
+    const ids = parseLayerIdList(value);
+    return ids.includes(layerId)
+      ? serializeLayerIdList([...ids, copyId])
+      : value;
   });
 }

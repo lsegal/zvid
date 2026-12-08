@@ -4,8 +4,10 @@ import {
   clipEffectTrackId,
   createEffect,
   ensureLayerLayouts,
+  GLOBAL_EFFECT_TRACK_ID,
   isLayoutEffectName,
   type SessionEffect,
+  setEffectParameter,
 } from "./fx-stack.ts";
 import {
   canMoveLane,
@@ -381,5 +383,91 @@ describe("clip stacks", () => {
     const next = deleteLane(withClipStacks(), "2");
     assert.ok(next.effects.every((effect) => effect.id !== "c2-transform"));
     assert.ok(next.effects.some((effect) => effect.id === "c1-colorize"));
+  });
+});
+
+describe("Order exclusions", () => {
+  // Orders on the Global stack and on an FX clip of Layer 1, both excluding
+  // `excluded`, and one that excludes only Layer 1.
+  function withOrders(excluded: string): Project {
+    const project = makeProject();
+    const orders: Array<[string, string, string]> = [
+      [GLOBAL_EFFECT_TRACK_ID, "global", excluded],
+      [clipEffectTrackId("c1"), "fx-clip", excluded],
+      [GLOBAL_EFFECT_TRACK_ID, "other", "1"],
+    ];
+    return {
+      ...project,
+      effects: [
+        ...project.effects,
+        ...orders.flatMap(([trackId, id, value]) =>
+          setEffectParameter(
+            [createEffect(trackId, "Order", id)],
+            id,
+            "ExcludedLayers",
+            value,
+          ),
+        ),
+      ],
+    };
+  }
+
+  function exclusions(project: Project) {
+    return ["global", "fx-clip", "other"].map(
+      (id) =>
+        project.effects
+          .find((effect) => effect.id === id)
+          ?.parameters.find((parameter) => parameter.key === "ExcludedLayers")
+          ?.value,
+    );
+  }
+
+  it("drops a deleted layer, so a new one with its id is included", () => {
+    const deleted = deleteLane(withOrders("1,3"), "3");
+    assert.deepEqual(exclusions(deleted), ["1", "1", "1"]);
+    const id = createLaneId(deleted.lanes);
+    assert.equal(id, "3");
+    const inserted = insertLane(deleted, 2, lane(id));
+    assert.deepEqual(exclusions(inserted), ["1", "1", "1"]);
+  });
+
+  it("excludes the copy of an excluded layer in the same Orders", () => {
+    const next = duplicateLane(withOrders("3"), "3", "4", counter());
+    assert.deepEqual(exclusions(next), ["3,4", "3,4", "1"]);
+  });
+
+  it("includes the copy of an included layer", () => {
+    const next = duplicateLane(withOrders("3"), "2", "4", counter());
+    assert.deepEqual(exclusions(next), ["3", "3", "1"]);
+  });
+
+  it("excludes the copy in the copied layer's own FX clips", () => {
+    const next = duplicateLane(withOrders("1"), "1", "4", counter());
+    const copy = next.clips.find((clip) => clip.laneId === "4");
+    assert.ok(copy);
+    const order = next.effects.find(
+      (effect) => effect.trackId === clipEffectTrackId(copy.id),
+    );
+    assert.equal(
+      order?.parameters.find((parameter) => parameter.key === "ExcludedLayers")
+        ?.value,
+      "1,4",
+    );
+  });
+
+  it("restores the layer and its exclusions on undo", () => {
+    const initial = withOrders("3");
+    const committed = projectHistoryReducer(
+      createProjectHistoryState(initial),
+      {
+        type: "commit",
+        label: "Delete Layer 3",
+        updater: (current) => deleteLane(current, "3"),
+      },
+    );
+    assert.deepEqual(exclusions(committed.present), ["", "", "1"]);
+    const undone = projectHistoryReducer(committed, { type: "undo" });
+    assert.deepEqual(laneNames(undone.present), laneNames(initial));
+    assert.deepEqual(exclusions(undone.present), ["3", "3", "1"]);
   });
 });
