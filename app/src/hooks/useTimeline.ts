@@ -17,7 +17,7 @@ import { useTimelineViewport } from "./useTimelineViewport.ts";
 export type TimelineInputs = {
   restoredSession: SavedWorkspaceSession | null;
   project: ProjectState;
-  store: Pick<ProjectStore, "playheadQRef" | "commitViewChange">;
+  store: Pick<ProjectStore, "playheadQRef" | "playheadSignal" | "commitViewChange">;
   selection: Pick<
     TimelineSelectionState,
     | "timelineClips"
@@ -27,6 +27,7 @@ export type TimelineInputs = {
   >;
   layout: Pick<
     AppLayout,
+    | "isPhone"
     | "labelWidth"
     | "labelResize"
     | "shortcutLabels"
@@ -69,7 +70,7 @@ export function useTimeline({
     fps,
     projectDurationFrames,
   } = project;
-  const { playheadQRef, commitViewChange } = store;
+  const { playheadQRef, playheadSignal, commitViewChange } = store;
   const { timelineClips, pendingSelection, selectedClipId } = selection;
   // A source clip being dragged draws where the drop would put it.
   const { timelineSourceSpans } = selection;
@@ -87,6 +88,8 @@ export function useTimeline({
     recordingEndQ,
     sessionLengthQ: getSessionLengthQ(projectDurationFrames, fps, bpm),
     labelWidth,
+    isPhone: layout.isPhone,
+    playheadSignal,
     playheadQRef,
     timelineScrollRef,
     arrangementLanesRef,

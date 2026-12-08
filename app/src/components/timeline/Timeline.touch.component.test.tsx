@@ -397,6 +397,57 @@ describe(`${Timeline.name} on a phone`, {
       expect(await playheadBeats()).toBe(100);
     });
 
+    // #1809: the timeline still reaches a playhead left past its end.
+    test("keeps the playhead centered, and a swipe moves it as far as the finger", async () => {
+      await usePhone();
+      await renderApp();
+      const last = await addFills();
+      await callZvid("set_playhead", { beats: 108 });
+      await expect.poll(offCenter).toBeLessThan(4);
+      const labels = timelineEdges().labels;
+      // Rests before lifting, so it doesn't fling on.
+      const swipedBeats = async (dx: number) => {
+        const before = await playheadBeats();
+        const { x } = centerOf(".timeline-scroll");
+        const y = laneMiddleY();
+        await drag({ x: x - dx / 2, y }, { x: x + dx / 2, y }, 0, 200);
+        return (await playheadBeats()) - before;
+      };
+      const unshortened = await swipedBeats(56);
+      expect(unshortened).toBeLessThan(-0.5);
+      await callZvid("set_playhead", { beats: 108 });
+
+      await callZvid("delete_clip", { clipId: last.id });
+      await expect.poll(clipCount).toBe(1);
+      expect(await playheadBeats()).toBe(108);
+      expect(offCenter()).toBeLessThan(4);
+      // The labels, ruler and lanes are in view, up to the playhead.
+      expect(timelineEdges().labels).toBeCloseTo(labels, 0);
+      const { center } = timelineEdges();
+      for (const selector of [
+        ".ruler-row__content--interactive",
+        '[data-timeline-lane-id="1"]',
+      ]) {
+        const box = boxOf(selector);
+        expect(box.left).toBeLessThan(labels + 1);
+        expect(box.right).toBeGreaterThan(center - 4);
+      }
+
+      expect(Math.abs((await swipedBeats(56)) - unshortened)).toBeLessThan(0.3);
+      expect(offCenter()).toBeLessThan(4);
+      // It can go forward again, but no further than it was left.
+      await swipedBeats(-120);
+      expect(Math.abs((await playheadBeats()) - 108)).toBeLessThan(0.1);
+      expect(offCenter()).toBeLessThan(4);
+
+      // Back among the clips, the timeline ends where it would have.
+      const width = query(".timeline-scroll").scrollWidth;
+      await callZvid("set_playhead", { beats: 8 });
+      await expect
+        .poll(() => query(".timeline-scroll").scrollWidth)
+        .toBeLessThan(width);
+    });
+
     test("leaves the playhead alone after a swipe", async () => {
       await usePhone();
       await renderApp();
@@ -422,16 +473,20 @@ describe(`${Timeline.name} on a phone`, {
       await expect.poll(playheadQ).toBeGreaterThan(56);
 
       // Playback goes on to where the clips ended when it started.
-      const scroll = query(".timeline-scroll");
-      const scrolled = scroll.scrollLeft;
+      const { scrollWidth } = query(".timeline-scroll");
       const before = (await callZvid("get_session")).playheadBeats;
       await callZvid("delete_clip", { clipId: last.id });
-      await expect.poll(() => scroll.scrollLeft).toBeLessThan(scrolled);
+      await expect
+        .poll(() => query(".timeline-scroll").scrollWidth)
+        .toBeLessThan(scrollWidth);
       // Long enough for the scroll event to land.
       await wait(200);
       const after = await callZvid("get_session");
       expect(after.isPlaying).toBe(true);
       expect(after.playheadBeats).toBeGreaterThan(before);
+      // The timeline grows with it, a bar at a time.
+      await expect.poll(playheadQ).toBeGreaterThan(before + 6);
+      expect(offCenter()).toBeLessThan(8);
     });
   });
 
