@@ -70,6 +70,10 @@ export type FxEnumParameterDefinition = {
   // `options` in the same order. A stored value outside them shows as the
   // nearest one.
   optionsFor?: (read: FxParameterReader) => readonly string[];
+  // The option a stored value that isn't spelled like one stands for, when
+  // the effect reads more spellings than its options', such as a font weight
+  // of 700. Opening a session stores the option instead.
+  readOption?: (value: string, numericValue?: number) => string | undefined;
   // Picks from a dropdown menu instead of segmented buttons, for long
   // option lists.
   menu?: boolean;

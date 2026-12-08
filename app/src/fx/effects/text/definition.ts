@@ -2,6 +2,7 @@ import {
   DEFAULT_FONT_FAMILY,
   FONT_WEIGHT_LABELS,
   getFontWeightLabels,
+  readFontWeightLabel,
 } from "../../../text-fonts.ts";
 import { formatEms, formatMultiple, formatPixels } from "../../params.ts";
 import type { FxEffectDefinition } from "../../types.ts";
@@ -56,6 +57,7 @@ export const definition: FxEffectDefinition = {
       label: "Weight",
       options: FONT_WEIGHT_LABELS,
       optionsFor: (read) => getFontWeightLabels(read("FontFamily")),
+      readOption: readFontWeightLabel,
       menu: true,
       defaultValue: "Regular",
     },
