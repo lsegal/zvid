@@ -1,6 +1,7 @@
 import type { FxEffectDefinition } from "../../types.ts";
+import { parseLayoutAnchor } from "./layout.ts";
 
-// Positions `parseLayoutAnchor` in CompositionPlayer.tsx understands.
+// Positions `parseLayoutAnchor` understands.
 export const LAYOUT_POSITIONS = ["Center", "Top", "Bottom"] as const;
 
 // Where the effect sits in the add menus, lowest first.
@@ -22,6 +23,12 @@ export const definition: FxEffectDefinition = {
       key: "Position",
       label: "Position",
       options: LAYOUT_POSITIONS,
+      readOption: (value, numericValue) => {
+        const anchor = parseLayoutAnchor(value, numericValue);
+        return LAYOUT_POSITIONS.find(
+          (position) => position.toLowerCase() === anchor,
+        );
+      },
       defaultValue: "Center",
     },
   ],

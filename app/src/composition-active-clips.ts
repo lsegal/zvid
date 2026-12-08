@@ -80,6 +80,7 @@ import {
   isColorEffectName,
   resolveFillPaint,
 } from "./fill-paint.ts";
+import { parseLayoutAnchor } from "./fx/effects/layout/layout.ts";
 import {
   findLayerMask,
   isMaskEffectName,
@@ -279,40 +280,6 @@ function normalizeUnitValue(value: number, fallback = 1) {
   }
 
   return value;
-}
-
-function parseLayoutAnchor(
-  rawValue: string | undefined,
-  numericValue?: number,
-) {
-  const value = rawValue?.trim().toLowerCase();
-  if (value) {
-    if (value.includes("top")) {
-      return "top" as const;
-    }
-
-    if (value.includes("bottom")) {
-      return "bottom" as const;
-    }
-
-    if (value.includes("center") || value.includes("middle")) {
-      return "center" as const;
-    }
-  }
-
-  if (numericValue !== undefined && Number.isFinite(numericValue)) {
-    if (numericValue <= 0.333) {
-      return "top" as const;
-    }
-
-    if (numericValue >= 0.667) {
-      return "bottom" as const;
-    }
-
-    return "center" as const;
-  }
-
-  return undefined;
 }
 
 // The effects with the clip's own stack moved last, so it overrides its

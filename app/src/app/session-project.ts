@@ -425,8 +425,8 @@ export function sessionToProject(
   // Margin knob, a renamed effect takes its new name, and an older
   // session's clips with sound get their Gain and its MIDI clips their
   // tracks' Synth and Arpeggiator, as part of the load so none of it is a
-  // separate undo step. Audio effect parameters are clamped to their ranges
-  // and options (#1771). Stacks of clips, source tracks and source clips
+  // separate undo step. Effect parameters are clamped to their ranges and
+  // options (#1771, #1817). Stacks of clips, source tracks and source clips
   // that could not be loaded are dropped with them.
   const effects = clampSessionEffectParameters(
     migrateMidiTrackEffects(

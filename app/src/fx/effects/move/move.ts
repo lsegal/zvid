@@ -53,7 +53,7 @@ export type LayerMove = {
   path?: MovePath;
 };
 
-function parseWaypointCount(value: string | undefined) {
+export function parseWaypointCount(value: string | undefined) {
   const count = Math.round(Number.parseFloat(value ?? ""));
   return Number.isFinite(count)
     ? Math.max(0, Math.min(MOVE_WAYPOINT_LIMIT, count))

@@ -1,6 +1,10 @@
 import { moveParameters } from "../../params.ts";
 import type { FxEffectDefinition } from "../../types.ts";
-import { DEFAULT_MOTION_CURVE, MOTION_CURVES } from "./motion-easing.ts";
+import {
+  DEFAULT_MOTION_CURVE,
+  MOTION_CURVES,
+  parseMotionCurve,
+} from "./motion-easing.ts";
 import {
   DEFAULT_MOVE_PATH,
   MOVE_EFFECT_NAME,
@@ -8,6 +12,7 @@ import {
   MOVE_WAYPOINT_COUNTS,
   MOVE_WAYPOINT_LIMIT,
   moveWaypointPrefix,
+  parseWaypointCount,
 } from "./move.ts";
 
 const WAYPOINTS = Array.from(
@@ -49,6 +54,7 @@ export const definition: FxEffectDefinition = {
       key: "Motion",
       label: "Motion",
       options: MOTION_CURVES,
+      readOption: parseMotionCurve,
       defaultValue: DEFAULT_MOTION_CURVE,
     },
     // How many waypoints are set. The path on the preview and the device's
@@ -58,6 +64,7 @@ export const definition: FxEffectDefinition = {
       key: "Waypoints",
       label: "Waypoints",
       options: MOVE_WAYPOINT_COUNTS,
+      readOption: (value) => String(parseWaypointCount(value)),
       defaultValue: "0",
       hidden: true,
     },

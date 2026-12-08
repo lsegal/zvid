@@ -150,6 +150,12 @@ export function parseFontWeight(label: string | undefined) {
   return Number.isFinite(numeric) ? Math.max(1, Math.min(1000, numeric)) : 400;
 }
 
+/** The label of the weight a stored value such as `700` is closest to. */
+export function readFontWeightLabel(value: string) {
+  const weight = nearestFontWeight(parseFontWeight(value), ALL_WEIGHTS);
+  return FONT_WEIGHTS.find((candidate) => candidate.value === weight)?.label;
+}
+
 /** The available weight closest to `weight`, preferring the heavier on a tie. */
 export function nearestFontWeight(
   weight: number,
