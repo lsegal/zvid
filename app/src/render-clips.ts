@@ -172,6 +172,9 @@ export function resolveRenderClips<Effect extends RenderEffect>({
       sourceWindowStartSeconds: span.trimStartSeconds,
       sourceWindowEndSeconds: span.trimStartSeconds + span.durationSeconds,
       warp: span.warp,
+      ...(span.retimeAnchorOffsetSeconds !== undefined
+        ? { retimeAnchorOffsetSeconds: span.retimeAnchorOffsetSeconds }
+        : {}),
       tint: span.tint,
       accent: span.accent,
     };

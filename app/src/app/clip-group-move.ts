@@ -1,4 +1,4 @@
-import { placeClips, withWindowTiming } from "../range-edit.ts";
+import { placeClips, slideClipWindow } from "../range-edit.ts";
 import { cloneClipAtStartQ } from "./clip-ops.ts";
 import { getClipDurationQ } from "./timeline-math.ts";
 import type { ArrangementClip } from "./types.ts";
@@ -69,15 +69,14 @@ export function moveClipGroup(
       )
     : 0;
 
-  const moved = moving.map(({ member, source, durationQ }) => {
+  const moved = moving.map(({ member, source }) => {
     const laneIndex = laneIds.indexOf(source.laneId);
     const clip = duplicate
       ? cloneClipAtStartQ(source, bpm, source.startQ, member.clipId)
       : source;
-    return withWindowTiming(
+    return slideClipWindow(
       clip,
       source.startQ + groupDeltaQ,
-      durationQ,
       bpm,
       laneIndex >= 0 ? laneIds[laneIndex + groupLaneShift] : source.laneId,
     );

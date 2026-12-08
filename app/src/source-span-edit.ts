@@ -23,6 +23,7 @@ import type {
   SourceTrackDropTarget,
 } from "./app/types.ts";
 import { resolveContainerOverlaps } from "./range-edit.ts";
+import { holdRetimeAnchor } from "./retime-anchor.ts";
 import { syncClipsToSourceSpans } from "./source-track-content.ts";
 
 export type SourceSpanDragKind = SourceSpanDragState["kind"];
@@ -42,7 +43,7 @@ export function retimeSourceSpan(
   bpm: number,
 ): SourceSpan {
   return {
-    ...span,
+    ...holdRetimeAnchor(span, startQ, bpm),
     startQ,
     durationSeconds: quartersToSeconds(durationQ, bpm),
     trimStartSeconds:

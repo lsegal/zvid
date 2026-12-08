@@ -160,6 +160,8 @@ export type ArrangementClip = {
   // Present when the clip's source follows warp markers instead of playing
   // at 1×.
   warp?: ClipWarp;
+  // See retime-anchor.ts.
+  retimeAnchorOffsetSeconds?: number;
   tint: string;
   accent: string;
   // Set when this is one piece of a layer clip (see render-clips.ts): the

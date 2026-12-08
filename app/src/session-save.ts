@@ -18,6 +18,7 @@ import { type SavedMediaRange, savedMediaRanges } from "./media-range.ts";
 import type { MidiNote } from "./midi-clip.ts";
 import type { MidiClipTimeline } from "./midi-clip-timeline.ts";
 import type { MidiMapping } from "./midi-map.ts";
+import { savedRetimeAnchor } from "./retime-anchor.ts";
 import type { ProjectLayerClip, ProjectSession } from "./session.ts";
 import type { SessionEncoding } from "./session-settings.ts";
 import {
@@ -78,6 +79,7 @@ export type SaveableSourceSpan = {
   warp?: ClipWarp;
   notes?: MidiNote[];
   midiTimeline?: MidiClipTimeline;
+  retimeAnchorOffsetSeconds?: number;
 };
 
 export type SaveableClip = {
@@ -93,6 +95,7 @@ export type SaveableClip = {
   // source-track-content.ts).
   sourceOffsetSeconds?: number;
   sourceSpanOffsetSeconds?: number;
+  retimeAnchorOffsetSeconds?: number;
 };
 
 export type SaveableEffect = {
@@ -243,6 +246,7 @@ export function projectToSession(
       frameStart: toFrames(quartersToSeconds(span.startQ, bpm), fps),
       frameCount: Math.max(1, toFrames(span.durationSeconds, fps)),
       ...spanSourceFrames(span, fps),
+      ...savedRetimeAnchor(span, bpm),
       filePath: span.mediaPath,
       ...(span.notes ? { notes: span.notes } : {}),
       ...(span.midiTimeline ? { midiTimeline: span.midiTimeline } : {}),
@@ -299,6 +303,7 @@ export function projectToSession(
       frameEnd: frameStart + Math.max(1, toFrames(clip.durationSeconds, fps)),
       ...(clip.id === view.selectedClipId ? { selected: true } : {}),
       ...selectionTrackOffset(clip, project.sourceSpans, bpm),
+      ...savedRetimeAnchor(clip, bpm),
     };
   });
   const layerClips = (kind: "fill" | "text" | "fx") =>
