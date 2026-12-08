@@ -198,6 +198,11 @@ export function useCenterPlayhead({
       if (swipe?.sideways || flingFrame !== null) {
         return;
       }
+      // The browser can report its scroll for a new width before the
+      // observer does.
+      if (followWidth()) {
+        return;
+      }
       const applied = appliedLeftRef.current;
       if (
         !scrubbingRef.current &&
@@ -254,6 +259,23 @@ export function useCenterPlayhead({
         commit(q);
       }
       return q;
+    };
+    let viewWidth = scroll.clientWidth;
+    // Centers the playhead again when the view's width changes, as when the
+    // phone turns, so the next swipe starts from it. Returns whether it did
+    // change. A fling centers on its next frame.
+    const followWidth = () => {
+      if (scroll.clientWidth === viewWidth) {
+        return false;
+      }
+      viewWidth = scroll.clientWidth;
+      if (swipe?.sideways) {
+        scrubBy(swipe.startQ, swipe.dx);
+      } else if (flingFrame === null) {
+        settle();
+        centerRef.current();
+      }
+      return true;
     };
     const stopFling = () => {
       if (flingFrame === null) {
@@ -437,6 +459,8 @@ export function useCenterPlayhead({
       }
     };
 
+    const widthObserver = new ResizeObserver(followWidth);
+    widthObserver.observe(scroll);
     scroll.addEventListener("scroll", handleScroll, { passive: true });
     scroll.addEventListener("scrollend", settle);
     scroll.addEventListener("touchstart", handleTouchStart, { passive: true });
@@ -451,6 +475,7 @@ export function useCenterPlayhead({
         window.cancelAnimationFrame(flingFrame);
       }
       scrubbingRef.current = false;
+      widthObserver.disconnect();
       scroll.removeAttribute("data-at-start");
       scroll.removeEventListener("scroll", handleScroll);
       scroll.removeEventListener("scrollend", settle);
