@@ -486,7 +486,7 @@ describe(`${Timeline.name} on a phone`, {
       expect(after.playheadBeats).toBeGreaterThan(before);
       // The timeline grows with it, a bar at a time.
       await expect.poll(playheadQ).toBeGreaterThan(before + 6);
-      expect(offCenter()).toBeLessThan(8);
+      await expect.poll(offCenter).toBeLessThan(4);
     });
   });
 

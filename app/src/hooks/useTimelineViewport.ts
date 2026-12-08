@@ -26,6 +26,7 @@ import type {
 } from "../app/types.ts";
 import { clamp } from "../app/util.ts";
 import { getFilmstripRange } from "../clip-filmstrip.ts";
+import type { PlayheadSignal } from "../playhead-signal";
 import { signatureBeatScale } from "../time-signature.ts";
 import {
   divisionQuarters,
@@ -37,7 +38,6 @@ import {
   RULER_LABEL_MIN_PX,
   resolveAdaptiveDivision,
 } from "../timeline-grid";
-import type { PlayheadSignal } from "../playhead-signal";
 import { usePlayheadReach } from "./usePlayheadReach.ts";
 
 export type TimelineViewportInputs = {

@@ -17,7 +17,10 @@ import { useTimelineViewport } from "./useTimelineViewport.ts";
 export type TimelineInputs = {
   restoredSession: SavedWorkspaceSession | null;
   project: ProjectState;
-  store: Pick<ProjectStore, "playheadQRef" | "playheadSignal" | "commitViewChange">;
+  store: Pick<
+    ProjectStore,
+    "playheadQRef" | "playheadSignal" | "commitViewChange"
+  >;
   selection: Pick<
     TimelineSelectionState,
     | "timelineClips"
