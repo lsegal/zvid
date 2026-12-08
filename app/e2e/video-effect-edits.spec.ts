@@ -363,7 +363,10 @@ test("a session's out-of-range video parameters open clamped (#1817)", async ({
   const path = testInfo.outputPath("Clamp.lvp");
   const effect = (
     effectName: string,
-    parameters: Record<string, { floatValue: number } | { stringValue: string }>,
+    parameters: Record<
+      string,
+      { floatValue: number } | { stringValue: string }
+    >,
   ) => ({ id: effectName, trackId: "1", effectName, parameters });
   await writeFile(
     path,
@@ -376,11 +379,11 @@ test("a session's out-of-range video parameters open clamped (#1817)", async ({
       fills: [{ id: "f1", mainTrackId: "1", frameStart: 0, frameEnd: 120 }],
       effects: [
         effect("Distortion", {
-          Type: { stringValue: "Bogus" },
-          Edges: { stringValue: "Bogus" },
-          Amount: { floatValue: 11 },
+          _Type: { stringValue: "Bogus" },
+          _Edges: { stringValue: "Bogus" },
+          _Amount: { floatValue: 11 },
         }),
-        effect("Exposure", { Exposure: { floatValue: 41 } }),
+        effect("Exposure", { _Stops: { floatValue: 41 } }),
         effect("Opacity", { Opacity: { floatValue: -3 } }),
       ],
     }),
@@ -410,13 +413,14 @@ test.describe("Mask and layer edits", () => {
   const CORNER = [0.1, 0.1] as const;
 
   // A red fill on Layer 1, shown only where Layer 2's half-size blue fill
-  // beneath it draws.
+  // beneath it draws, over a black fill on Layer 3.
   async function addMaskedFill(page: Page) {
     await openEmpty(page);
-    await addLayers(page, 1);
+    await addLayers(page, 2);
     // Stacks the layers instead of giving each its own band.
     const order = await onlyEffect(page, "Order");
     await zvid(page, "update_effect", { effectId: order.id, enabled: false });
+    await addClip(page, "fill", "3", { color: "#000000" });
     const target = await addClip(page, "fill", "2", { color: "#0000ff" });
     await addEffect(page, "Transform", target.id, { ScaleX: 0.5, ScaleY: 0.5 });
     const masked = await addClip(page, "fill", "1", { color: "#ff0000" });
