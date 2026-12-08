@@ -16,8 +16,12 @@ export const video: Guide = {
           items: [
             "**Layer 1 draws on top.** Each lower layer draws beneath it, with normal transparency.",
             "**Order** (on the Global stack of every session) arranges layers into bands, columns or a grid. Turn it off and every layer covers the whole frame, so they overlap.",
-            "**Layout** sits on every layer and anchors the picture within its slot: Center, Top or Bottom.",
+            "**Layout** sits on every layer and anchors the picture within its slot: Center, Top or Bottom. Add a Layout to a clip to override its layer's for that clip.",
           ],
+        },
+        {
+          type: "p",
+          text: "Order's **Layers** menu picks which layers it arranges. An unchecked layer gets no slot. It draws over the full frame in its normal stacking order, so arranged layers above it can hide it. **Include all** and **Exclude all** at the bottom of the menu check or uncheck every layer.",
         },
         { type: "h3", text: "Effect stacks" },
         {
@@ -55,6 +59,15 @@ export const video: Guide = {
         {
           type: "p",
           text: "Add a **Mask** to a layer and pick a **Target** layer. In **Additive** mode the layer only shows where the target draws; in **Subtractive** mode the target's shape is cut out of it. The target still draws normally, unless it's hidden, in which case it's used only as the mask.",
+        },
+        {
+          type: "list",
+          items: [
+            "A Mask on a clip replaces its layer's Mask for that clip.",
+            "Where the target has no clip playing, **Additive** hides the layer and **Subtractive** leaves it whole.",
+            "A layer can't mask itself.",
+            "Deleting the target layer sets **Target** back to **None**.",
+          ],
         },
       ],
     },
@@ -108,7 +121,7 @@ export const video: Guide = {
               "Order Vertical, Horizontal, Grid · Layers checklist · Grid Size 2×2–6×6 · Spacing, Margin 0–200 px · Border color",
             ],
             [
-              "**Layout**: anchors the picture in its slot. One per layer.",
+              "**Layout**: anchors the picture in its slot. One per layer, and a clip can have its own.",
               "Position Center, Top, Bottom (Center)",
             ],
             ["**Mask**", "Target layer · Mode Additive or Subtractive"],
@@ -120,6 +133,15 @@ export const video: Guide = {
               "**Transition**: FX clips only.",
               "See [Transitions](#transitions)",
             ],
+          ],
+        },
+        { type: "h3", text: "Retime" },
+        {
+          type: "list",
+          items: [
+            "Only the picture is retimed. The clip's sound keeps its own timing.",
+            "Playback starts from the clip's first frame and loops through the media when it runs past either end. At −1×, an untrimmed clip has nothing before its first frame, so it plays backwards from the end of the file.",
+            "Splitting a retimed clip or trimming its start doesn't change the frames that remain. Both halves of a frozen clip stay on the same frame.",
           ],
         },
         { type: "h3", text: "Color" },
