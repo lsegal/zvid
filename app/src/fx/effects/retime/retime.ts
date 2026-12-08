@@ -3,6 +3,7 @@
 // 5×. It scales the media time the clip is drawn at, after warp, around the
 // clip's start, so the clip's first frame stays put and the rest of it
 // plays faster, slower or backwards from there, looping through the media.
+// Splitting or trimming the clip keeps that anchor (see retime-anchor.ts).
 // Only the picture is retimed: the clip's sound keeps its own timing.
 //
 // Blend crossfades from each source frame into the next by how far the
@@ -96,7 +97,7 @@ export function resolveRetime(
 }
 
 // The media time a clip retimed to `speed` is drawn at, given the time it
-// would be drawn at and the time its start is drawn at.
+// would be drawn at and the time its anchor is drawn at.
 export function retimeSeconds(
   seconds: number,
   anchorSeconds: number,

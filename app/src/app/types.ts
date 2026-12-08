@@ -66,6 +66,9 @@ export type SourceSpan = {
   // Set on a MIDI clip whose Length, loop or Start was set (see
   // midi-clip-timeline.ts); without it the clip plays its notes once.
   midiTimeline?: MidiClipTimeline;
+  // Set when the start was split or trimmed away from where its Retime is
+  // anchored (see retime-anchor.ts).
+  retimeAnchorOffsetSeconds?: number;
   tint: string;
   accent: string;
 };
@@ -96,6 +99,9 @@ export type ArrangementClip = {
   // measure their offset against the span `sourceSpanId` names.
   sourceSpanOffsetSeconds?: number;
   warp?: ClipWarp;
+  // Set when the start was split or trimmed away from where its Retime is
+  // anchored (see retime-anchor.ts).
+  retimeAnchorOffsetSeconds?: number;
   tint: string;
   accent: string;
 };

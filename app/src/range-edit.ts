@@ -7,6 +7,8 @@
 // clip moved to a new start changes its offset to keep playing the same
 // source: warped or not, both play exactly what the original did.
 
+import { holdRetimeAnchor } from "./retime-anchor.ts";
+
 // Edges closer than this count as touching, not overlapping.
 const EPSILON = 0.0001;
 
@@ -18,6 +20,7 @@ export type RangeClip = {
   durationSeconds: number;
   trimStartSeconds: number;
   sourceOffsetSeconds: number;
+  retimeAnchorOffsetSeconds?: number;
 };
 
 /** A piece of copied content, `offsetQ` quarters after the copy's start. */
@@ -46,7 +49,8 @@ function getClipEndQ(clip: TimedClip, bpm: number) {
 
 /**
  * `clip` shown from `startQ` for `durationQ` quarters, optionally on another
- * layer, playing the same source position at each point in time.
+ * layer, playing the same source position at each point in time, retimed or
+ * not. For trims and cuts; `slideClipWindow` moves a clip.
  */
 export function withWindowTiming<Clip extends RangeClip>(
   clip: Clip,
@@ -56,10 +60,28 @@ export function withWindowTiming<Clip extends RangeClip>(
   laneId = clip.laneId,
 ): Clip {
   return {
-    ...clip,
+    ...holdRetimeAnchor(clip, startQ, bpm),
     laneId,
     startQ,
     durationSeconds: quartersToSeconds(durationQ, bpm),
+    trimStartSeconds: quartersToSeconds(startQ, bpm) + clip.sourceOffsetSeconds,
+  };
+}
+
+/**
+ * `clip` moved to `startQ` on layer `laneId`, showing the source at its new
+ * position. Its Retime anchor moves with it.
+ */
+export function slideClipWindow<Clip extends RangeClip>(
+  clip: Clip,
+  startQ: number,
+  bpm: number,
+  laneId: string,
+): Clip {
+  return {
+    ...clip,
+    laneId,
+    startQ,
     trimStartSeconds: quartersToSeconds(startQ, bpm) + clip.sourceOffsetSeconds,
   };
 }

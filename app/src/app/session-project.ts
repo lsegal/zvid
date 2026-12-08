@@ -4,10 +4,12 @@ import { createFillClip } from "../fill-clip.ts";
 import { clampSessionEffectParameters } from "../fx/stack/session-parameters.ts";
 import { createFxClip } from "../fx-clip.ts";
 import {
+  clipEffectTrackId,
   ensureLayerLayouts,
   mapEffects,
   pruneClipEffects,
   pruneSourceEffects,
+  sourceClipEffectTrackId,
 } from "../fx-stack.ts";
 import { pruneKeyMappings, readKeyMappings } from "../key-map.ts";
 import { isEffectMedia, isImageMedia, type MediaItem } from "../media.ts";
@@ -28,6 +30,7 @@ import {
   migrateOrderOuterMargin,
   migrateRenamedEffects,
 } from "../project-state-compat.ts";
+import { pruneRetimeAnchors, readRetimeAnchor } from "../retime-anchor.ts";
 import {
   formatOverlapNote,
   resolveSessionOverlaps,
@@ -163,6 +166,26 @@ export function patchProjectState(
     }
   }
 
+  // A clip keeps the Retime anchor a split or trim gave it only while its
+  // stack has a Retime.
+  if (patch.clips || patch.sourceSpans || patch.effects) {
+    const effects = patch.effects ?? current.effects;
+    const clips = patch.clips ?? current.clips;
+    const anchored = pruneRetimeAnchors(clips, effects, clipEffectTrackId);
+    if (anchored !== clips) {
+      patch = { ...patch, clips: anchored };
+    }
+    const sourceSpans = patch.sourceSpans ?? current.sourceSpans;
+    const anchoredSpans = pruneRetimeAnchors(
+      sourceSpans,
+      effects,
+      sourceClipEffectTrackId,
+    );
+    if (anchoredSpans !== sourceSpans) {
+      patch = { ...patch, sourceSpans: anchoredSpans };
+    }
+  }
+
   // And effects that are gone take their mapped keys with them.
   if (patch.effects) {
     const { effects } = patch;
@@ -284,6 +307,7 @@ export function sessionToProject(
       startQ: secondsToQuarters(clip.frameStart / fps, bpm),
       durationSeconds: Math.max(1, clip.frameCount) / fps,
       trimStartSeconds,
+      ...readRetimeAnchor(clip, clip.frameStart / fps),
       // `clipStart + frameOffset` is the content start in the warp markers'
       // seconds, before any capture offset. A start-trimmed span's warp
       // stays anchored where it was before the trim.
@@ -365,6 +389,7 @@ export function sessionToProject(
       trimStartSeconds: startSeconds + sourceOffsetSeconds,
       sourceOffsetSeconds,
       sourceSpanOffsetSeconds: spanOffsetSeconds,
+      ...readRetimeAnchor(selection, startSeconds),
       sourceWindowStartSeconds: sourceSpan?.trimStartSeconds ?? 0,
       sourceWindowEndSeconds: sourceSpan
         ? sourceSpan.trimStartSeconds + sourceSpan.durationSeconds

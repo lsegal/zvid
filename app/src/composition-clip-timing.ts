@@ -198,7 +198,8 @@ function liveClipTimings(
 
 // Where a clip `retime` plays at another speed is drawn, given where it
 // would be (`warpedTime`, at `rate`): its media time scaled around the time
-// its start is drawn at and looped through its media. With Blend, it is
+// its anchor, normally its start, is drawn at (see retime-anchor.ts) and
+// looped through its media. With Blend, it is
 // drawn at the middle of the source frame that time falls in, a video's
 // counted at its own frame rate, crossfaded toward the next one. A video
 // plays at the retimed rate; one that runs backwards, stands still or
@@ -213,12 +214,13 @@ function retimedTiming(
   retime: RetimeSettings,
   frameRate: number,
 ): Pick<ActiveClipTiming, "mediaTime" | "playbackRate" | "blend" | "retimed"> {
-  const startLinear =
+  const anchorLinear =
     quartersToSeconds(clip.layerClipStartQ ?? clip.startQ, bpm) +
+    (clip.retimeAnchorOffsetSeconds ?? 0) +
     clip.sourceOffsetSeconds;
   const anchor = clip.warp
-    ? warpSourceTime(clip.warp, startLinear, bpm).seconds
-    : startLinear;
+    ? warpSourceTime(clip.warp, anchorLinear, bpm).seconds
+    : anchorLinear;
   const seconds = wrapMediaTime(
     retimeSeconds(warpedTime, anchor, retime.speed),
     media.durationSeconds,

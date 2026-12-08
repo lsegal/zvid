@@ -1,6 +1,10 @@
 import { isGeneratedClip } from "../clip-media-state.ts";
 import type { MediaItem } from "../media.ts";
-import { resolveClipOverlaps, withWindowTiming } from "../range-edit.ts";
+import {
+  resolveClipOverlaps,
+  slideClipWindow,
+  withWindowTiming,
+} from "../range-edit.ts";
 import type {
   ArrangementClip,
   SourceSpan,
@@ -124,6 +128,11 @@ export function getClipEndQ(
   return clip.startQ + getClipDurationQ(clip, bpm);
 }
 
+/**
+ * `clips` while `activeClipId` is dragged, trimming those it covers: moved to
+ * `startQ` on `laneId`, or, without `laneId`, trimmed on its own layer to
+ * `durationQ` quarters from `startQ`.
+ */
 export function resolveClipOverlapPreview(
   clips: ArrangementClip[],
   activeClipId: string,
@@ -137,13 +146,10 @@ export function resolveClipOverlapPreview(
     return clips;
   }
 
-  const activeClip = withWindowTiming(
-    targetClip,
-    startQ,
-    durationQ,
-    bpm,
-    laneId,
-  );
+  const activeClip =
+    laneId === undefined
+      ? withWindowTiming(targetClip, startQ, durationQ, bpm)
+      : slideClipWindow(targetClip, startQ, bpm, laneId);
   return resolveClipOverlaps(clips, activeClip, bpm);
 }
 

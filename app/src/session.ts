@@ -80,6 +80,12 @@ export type ProjectSession = {
      * warp is anchored where the clip's source starts.
      */
     warpAnchorSeconds?: number;
+    /**
+     * zvid-only, set on a clip with a Retime whose start was split or
+     * trimmed: the song position, in seconds, its Retime is anchored at.
+     * Without it that is the clip's start.
+     */
+    retimeAnchorSeconds?: number;
     /** Seconds; the Layers app writes `"NaN"` for MIDI clips. */
     audioFileDuration?: number | "NaN";
     /**
@@ -107,6 +113,8 @@ export type ProjectSession = {
      * track at its own position.
      */
     sourceTrackOffsetSeconds?: number;
+    /** zvid-only: see `retimeAnchorSeconds` on a clip. */
+    retimeAnchorSeconds?: number;
     /**
      * zvid-only, written by older builds on a slipped selection: the clip
      * its source came from and its source position minus its song position,
