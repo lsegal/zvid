@@ -24,20 +24,24 @@ export function toneWav(seconds: number) {
   return wav;
 }
 
-// Opens a session file with File › Open › Session…, then links its offline
-// media with Offline Media › Locate Files…, since a lone session file
-// carries none.
-export async function openSessionLocatingMedia(
-  page: Page,
-  sessionPath: string,
-  mediaPath: string,
-) {
+// Opens a session file with File › Open › Session….
+export async function openSession(page: Page, sessionPath: string) {
   await page.goto("/");
   await page.getByRole("menuitem", { name: "File", exact: true }).click();
   const choosingSession = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Open", exact: true }).click();
   await page.getByRole("menuitem", { name: "Session…", exact: true }).click();
   await (await choosingSession).setFiles(sessionPath);
+}
+
+// Opens a session file, then links its offline media with Offline Media ›
+// Locate Files…, since a lone session file carries none.
+export async function openSessionLocatingMedia(
+  page: Page,
+  sessionPath: string,
+  mediaPath: string,
+) {
+  await openSession(page, sessionPath);
 
   await page.locator(".track-label__offline").click();
   const offlineMedia = page.getByRole("dialog", { name: "Offline Media" });
