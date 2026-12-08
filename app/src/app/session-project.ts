@@ -7,6 +7,7 @@ import {
   ensureLayerLayouts,
   mapEffects,
   pruneClipEffects,
+  pruneExcludedLayers,
   pruneSourceEffects,
 } from "../fx-stack.ts";
 import { pruneKeyMappings, readKeyMappings } from "../key-map.ts";
@@ -130,6 +131,18 @@ export function patchProjectState(
       effects,
       patch.sourceTracks ?? current.sourceTracks,
       patch.sourceSpans ?? current.sourceSpans,
+    );
+    if (pruned !== effects) {
+      patch = { ...patch, effects: pruned };
+    }
+  }
+  // An Order never excludes a layer that is gone, such as one pasted after
+  // the layer was deleted, since a new layer can reuse the id.
+  if (patch.lanes || patch.effects) {
+    const effects = patch.effects ?? current.effects;
+    const pruned = pruneExcludedLayers(
+      effects,
+      (patch.lanes ?? current.lanes).map((lane) => lane.id),
     );
     if (pruned !== effects) {
       patch = { ...patch, effects: pruned };

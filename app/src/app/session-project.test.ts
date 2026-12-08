@@ -116,6 +116,23 @@ describe("patchProjectState", () => {
     });
     assert.deepEqual(emptied.effects, []);
   });
+
+  it("drops a deleted layer from the exclusions of a pasted Order", () => {
+    const laneId = INITIAL_PROJECT_STATE.lanes[0].id;
+    const pasted = setEffectParameter(
+      [createEffect(GLOBAL_EFFECT_TRACK_ID, "Order", "pasted")],
+      "pasted",
+      "ExcludedLayers",
+      `${laneId},gone`,
+    );
+    const next = patchProjectState(INITIAL_PROJECT_STATE, { effects: pasted });
+    assert.equal(
+      next.effects[0].parameters.find(
+        (parameter) => parameter.key === "ExcludedLayers",
+      )?.value,
+      laneId,
+    );
+  });
 });
 
 describe("mergeMediaItemsById", () => {
