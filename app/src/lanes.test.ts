@@ -398,16 +398,17 @@ describe("Order exclusions", () => {
     ];
     return {
       ...project,
-      effects: orders.reduce(
-        (effects, [trackId, id, value]) =>
+      effects: [
+        ...project.effects,
+        ...orders.flatMap(([trackId, id, value]) =>
           setEffectParameter(
-            [...effects, createEffect(trackId, "Order", id)],
+            [createEffect(trackId, "Order", id)],
             id,
             "ExcludedLayers",
             value,
           ),
-        project.effects,
-      ),
+        ),
+      ],
     };
   }
 
