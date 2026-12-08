@@ -26,6 +26,7 @@ import type {
 } from "../app/types.ts";
 import { clamp } from "../app/util.ts";
 import { getFilmstripRange } from "../clip-filmstrip.ts";
+import type { PlayheadSignal } from "../playhead-signal";
 import { signatureBeatScale } from "../time-signature.ts";
 import {
   divisionQuarters,
@@ -37,6 +38,7 @@ import {
   RULER_LABEL_MIN_PX,
   resolveAdaptiveDivision,
 } from "../timeline-grid";
+import { usePlayheadReach } from "./usePlayheadReach.ts";
 
 export type TimelineViewportInputs = {
   zoom: number;
@@ -51,6 +53,9 @@ export type TimelineViewportInputs = {
   // The length set in Session Settings, which the timeline extends past.
   sessionLengthQ?: number;
   labelWidth: number;
+  // The phone timeline also extends to a playhead past its end.
+  isPhone: boolean;
+  playheadSignal: PlayheadSignal;
   playheadQRef: { current: number };
   timelineScrollRef: RefObject<HTMLDivElement | null>;
   arrangementLanesRef: RefObject<HTMLDivElement | null>;
@@ -73,6 +78,8 @@ export function useTimelineViewport({
   recordingEndQ = 0,
   sessionLengthQ = 0,
   labelWidth,
+  isPhone,
+  playheadSignal,
   playheadQRef,
   timelineScrollRef,
   arrangementLanesRef,
@@ -117,7 +124,7 @@ export function useTimelineViewport({
   // A double-click or double-tap on empty lane space selects one cell of
   // the finest grid drawn, which zoomed far out is a run of bars.
   const gridCellQ = getFinestGridQ(gridUnit, signature, quarterPx);
-  const totalQuarters = useMemo(() => {
+  const contentQuarters = useMemo(() => {
     let nextTotalQuarters = barLength * 12;
     for (const clip of timelineClips) {
       nextTotalQuarters = Math.max(
@@ -160,6 +167,14 @@ export function useTimelineViewport({
     sourceSpans,
     timelineClips,
   ]);
+  const playheadReachQ = usePlayheadReach({
+    enabled: isPhone,
+    playheadSignal,
+    endQ: contentQuarters,
+    barLength,
+    quarterPx,
+  });
+  const totalQuarters = Math.max(contentQuarters, playheadReachQ);
   const timelineWidth = totalQuarters * quarterPx;
   const gridStyle = useMemo(() => {
     // CSS paints the first layer on top, so the strongest lines go first.
