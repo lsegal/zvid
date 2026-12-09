@@ -175,6 +175,51 @@ describe("planLayerDraws with a Transition", () => {
       ["transition<a@0/1 > b@0/1>", "title@0/2"],
     );
   });
+
+  it("ignores a Transition beneath the topmost one", () => {
+    // Two Transitions over the same cut: the lower one, in neither comp,
+    // is a plain FX clip in comp B rather than a blend of comp B alone.
+    const comps = {
+      outgoing: new Set(["red"]),
+      incoming: new Set(["green"]),
+    };
+    assert.deepEqual(
+      describeSteps(
+        planLayerDraws(
+          [
+            layer("upper", 1, { fx: true, transition: comps }),
+            layer("lower", 2, { fx: true, transition: comps }),
+            layer("red", 3, { held: true }),
+            layer("green", 3),
+          ],
+          Z_ORDER_COMPOSITION,
+        ),
+      ),
+      ["upper<red@full > green@full lower>"],
+    );
+  });
+
+  it("ignores a Transition beneath an Order inside the topmost one", () => {
+    const comps = {
+      outgoing: new Set(["order", "red"]),
+      incoming: new Set(["order", "green"]),
+    };
+    assert.deepEqual(
+      describeSteps(
+        planLayerDraws(
+          [
+            layer("upper", 1, { fx: true, transition: comps }),
+            layer("order", 2, { fx: true, order: horizontal }),
+            layer("lower", 3, { fx: true, transition: comps }),
+            layer("red", 4, { held: true }),
+            layer("green", 4),
+          ],
+          Z_ORDER_COMPOSITION,
+        ),
+      ),
+      ["upper<order[red@0/1] > order[green@0/1 lower]>"],
+    );
+  });
 });
 
 function media(id: string): MediaItem {

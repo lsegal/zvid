@@ -4,6 +4,7 @@ import {
   expectColors,
   GREEN,
   RED,
+  type Rgb,
   renderScene,
   type Samples,
   sampleColors,
@@ -137,5 +138,95 @@ describe("Transition compositing", { timeout: 60_000 }, () => {
       YELLOW,
       YELLOW,
     ]);
+  });
+});
+
+// Renders, at `playheadSeconds`, red then green on Layer 3 with a cut at
+// 2 s, under two Transitions over 1-3 s (spanning the clip, linear): Layer
+// 1's with `upper` parameters and Layer 2's with `lower`, on three layers at
+// 120×120, then returns the colors at `samples`.
+async function renderStackedTransitions(
+  upper: Record<string, string>,
+  lower: Record<string, string>,
+  playheadSeconds: number,
+  samples: Samples,
+) {
+  const transition = (id: string, values: Record<string, string>) =>
+    ({
+      id: `${id}-effect`,
+      trackId: `clip:${id}`,
+      effectName: "Transition",
+      enabled: true,
+      parameters: parameters(values),
+      animation: {
+        enabled: true,
+        mode: "clip",
+        clip: { motionIn: "Linear", motionOut: "Linear", timing: "Full" },
+      },
+    }) as SessionEffect;
+  const frame = await renderScene(
+    3,
+    [
+      sceneClip("upper", "fx", "1", 1, 3),
+      sceneClip("lower", "fx", "2", 1, 3),
+      sceneClip("red", "fill", "3", 0, 2),
+      sceneClip("green", "fill", "3", 2, 4),
+    ],
+    [
+      transition("upper", upper),
+      transition("lower", lower),
+      solidColor("red-color", "clip:red", "#ff0000"),
+      solidColor("green-color", "clip:green", "#00ff00"),
+    ],
+    playheadSeconds,
+    120,
+  );
+  return sampleColors(frame, samples);
+}
+
+describe("Stacked Transitions over one cut", { timeout: 60_000 }, () => {
+  const wipe = (direction: string) => ({
+    Type: "Wipe",
+    Direction: direction,
+    Softness: "0",
+  });
+  const ACROSS_WIPE: Samples = [
+    [0.1, 0.5],
+    [0.4, 0.5],
+    [0.6, 0.5],
+    [0.9, 0.5],
+  ];
+
+  test("draws only the topmost Transition, opaque", async () => {
+    // The upper Wipe Left brings green in from the right; the lower Wipe
+    // Right changes nothing.
+    const expected: [number, Rgb[]][] = [
+      [1.5, [RED, RED, RED, GREEN]],
+      [2, [RED, RED, GREEN, GREEN]],
+      [2.5, [RED, GREEN, GREEN, GREEN]],
+    ];
+    for (const [seconds, colors] of expected) {
+      expectColors(
+        await renderStackedTransitions(
+          wipe("Left"),
+          wipe("Right"),
+          seconds,
+          ACROSS_WIPE,
+        ),
+        colors,
+      );
+    }
+  });
+
+  test("blends two Dissolves as one, opaque", async () => {
+    expectColors(
+      await renderStackedTransitions(
+        { Type: "Dissolve" },
+        { Type: "Dissolve" },
+        2,
+        [[0.5, 0.5]],
+      ),
+      [[128, 128, 0]],
+    );
   });
 });
