@@ -9,6 +9,7 @@ import {
 } from "./composition-active-clips.ts";
 import { type LayerDrawStep, planLayerDraws } from "./composition-layout.ts";
 import { orderSlideEdges } from "./composition-order-edges.ts";
+import { GLOBAL_EFFECT_TRACK_ID } from "./fx/stack/clip-stacks.ts";
 import { createEffect } from "./fx/stack/ops.ts";
 import { createDefaultAnimation } from "./fx-animation-defaults.ts";
 import { clipEffectTrackId } from "./fx-stack.ts";
@@ -20,7 +21,7 @@ const NO_EDGES = { atStart: false, atEnd: false };
 
 // A new session's Global Order: Normal timing, Squish.
 const globalOrder: SessionEffect = {
-  ...createEffect("global", "Order"),
+  ...createEffect(GLOBAL_EFFECT_TRACK_ID, "Order"),
   animation: createDefaultAnimation("Order"),
 };
 
@@ -88,7 +89,7 @@ function slidingAt(
     effects,
     FPS,
   );
-  const order = findAnimatedOrder(effects, "global", FPS);
+  const order = findAnimatedOrder(effects, GLOBAL_EFFECT_TRACK_ID, FPS);
   assert.ok(order?.slide);
   const sliding: string[] = [];
   const visit = (steps: LayerDrawStep<(typeof active)[number]>[]) => {

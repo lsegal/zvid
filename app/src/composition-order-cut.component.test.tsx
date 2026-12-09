@@ -9,6 +9,7 @@ import {
   sceneClip,
   solidColor,
 } from "./component-test/fx-clip.tsx";
+import { GLOBAL_EFFECT_TRACK_ID } from "./fx/stack/clip-stacks.ts";
 import { createEffect } from "./fx/stack/ops.ts";
 import { createDefaultAnimation } from "./fx-animation-defaults.ts";
 import type { SessionEffect } from "./fx-stack";
@@ -20,7 +21,7 @@ import "./composition-transition.ts";
 // export share is driven in real WebGL and sampled.
 
 const globalOrder: SessionEffect = {
-  ...createEffect("global", "Order", "global-order"),
+  ...createEffect(GLOBAL_EFFECT_TRACK_ID, "Order", "global-order"),
   animation: createDefaultAnimation("Order"),
 };
 
