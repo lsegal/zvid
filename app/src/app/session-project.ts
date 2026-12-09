@@ -526,7 +526,8 @@ export function sessionToProject(
   return {
     bpm,
     fps,
-    canvasWidth: readSessionCanvasDimension(session.timeline?.canvasWidth) ?? 1080,
+    canvasWidth:
+      readSessionCanvasDimension(session.timeline?.canvasWidth) ?? 1080,
     canvasHeight:
       readSessionCanvasDimension(session.timeline?.canvasHeight) ?? 1920,
     ...(session.timeline?.encoding !== undefined
