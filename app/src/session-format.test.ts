@@ -16,6 +16,8 @@ import {
   detectOpenedSessionFormat,
   detectSessionFormat,
   displayedSize,
+  fillMissingSessionFormat,
+  lacksSessionFormat,
   snapFrameRate,
 } from "./session-format.ts";
 import { probeVideoInput } from "./video-format-probe.ts";
@@ -342,6 +344,44 @@ describe("detectOpenedSessionFormat", () => {
       canvasHeight: 320,
     });
     assert.equal(opened.clips, session.clips);
+  });
+
+  it("detects what an .lvp session saved as an unusable value", async () => {
+    const opened = await detectOpenedSessionFormat(
+      {
+        timeline: { fps: -30, canvasWidth: "abc", canvasHeight: 1080 },
+      } as unknown as ProjectSession,
+      refs,
+      probeFixtureUrl,
+    );
+    assert.deepEqual(opened.timeline, {
+      fps: NTSC,
+      canvasWidth: 180,
+      canvasHeight: 320,
+    });
+  });
+
+  it("keeps a saved canvas out of range clamped and even", async () => {
+    let probed = false;
+    const session: ProjectSession = {
+      timeline: { fps: 25, canvasWidth: 1001, canvasHeight: 99999 },
+    };
+    assert.equal(lacksSessionFormat(session), false);
+    const opened = fillMissingSessionFormat(session, {
+      fps: 60,
+      width: 180,
+      height: 320,
+    });
+    assert.deepEqual(opened.timeline, {
+      fps: 25,
+      canvasWidth: 1002,
+      canvasHeight: 7680,
+    });
+    await detectOpenedSessionFormat(session, refs, async () => {
+      probed = true;
+      return null;
+    });
+    assert.equal(probed, false);
   });
 
   it("only fills in what an .lvp session lacks", async () => {
