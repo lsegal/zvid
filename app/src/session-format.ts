@@ -1,4 +1,8 @@
 import type { ProjectSession } from "./session.ts";
+import {
+  MAX_CANVAS_DIMENSION,
+  MIN_CANVAS_DIMENSION,
+} from "./session-settings.ts";
 
 // A session's canvas size and frame rate, detected from the video it is
 // created from. Imports and opens use it to match the session to its media,
@@ -218,9 +222,37 @@ export function applySessionFormat(
   };
 }
 
+// A session edited by hand, or written by another tool, can hold any value.
+// These read a saved rate or canvas size the way the Session Settings dialog
+// would accept it, and treat one that can't be used like a missing one.
+
+/** A saved frame rate, or `undefined` when it isn't a number above 0. */
+export function readSessionFps(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : undefined;
+}
+
+/**
+ * A saved canvas dimension clamped to the range Session Settings allows and
+ * rounded to the even size video encoders need, or `undefined` when it isn't
+ * a number above 0.
+ */
+export function readSessionCanvasDimension(value: unknown) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return undefined;
+  }
+  const clamped = Math.min(
+    MAX_CANVAS_DIMENSION,
+    Math.max(MIN_CANVAS_DIMENSION, value),
+  );
+  return Math.round(clamped / 2) * 2;
+}
+
 /**
  * The session with only the canvas and frame rate it lacks taken from
- * `detected`. A saved canvas or rate is an authored setting and is kept.
+ * `detected`. A saved canvas or rate is an authored setting and is kept,
+ * clamped to a usable value. One that can't be used counts as lacking.
  * Frame positions are left alone: without a saved rate they were never tied
  * to one.
  */
@@ -229,10 +261,12 @@ export function fillMissingSessionFormat(
   detected: Omit<DetectedSessionFormat, "notes">,
 ): ProjectSession {
   const timeline = session.timeline ?? {};
-  const hasCanvas = !!timeline.canvasWidth && !!timeline.canvasHeight;
-  const fps = timeline.fps || detected.fps;
-  const width = hasCanvas ? timeline.canvasWidth : detected.width;
-  const height = hasCanvas ? timeline.canvasHeight : detected.height;
+  const savedWidth = readSessionCanvasDimension(timeline.canvasWidth);
+  const savedHeight = readSessionCanvasDimension(timeline.canvasHeight);
+  const hasCanvas = !!savedWidth && !!savedHeight;
+  const fps = readSessionFps(timeline.fps) ?? detected.fps;
+  const width = hasCanvas ? savedWidth : detected.width;
+  const height = hasCanvas ? savedHeight : detected.height;
   return {
     ...session,
     timeline: {
@@ -243,10 +277,17 @@ export function fillMissingSessionFormat(
   };
 }
 
-/** Whether an opened session lacks a canvas size or frame rate of its own. */
+/**
+ * Whether an opened session lacks a usable canvas size or frame rate of its
+ * own.
+ */
 export function lacksSessionFormat(session: ProjectSession) {
   const timeline = session.timeline;
-  return !timeline?.fps || !timeline.canvasWidth || !timeline.canvasHeight;
+  return (
+    !readSessionFps(timeline?.fps) ||
+    !readSessionCanvasDimension(timeline?.canvasWidth) ||
+    !readSessionCanvasDimension(timeline?.canvasHeight)
+  );
 }
 
 type ProbeRef = { path: string; url: string; exists: boolean };
