@@ -135,7 +135,9 @@ for (const { bpm, fps } of [
     const reopened = await zvid<Session>(page, "get_session");
     expect(reopened.bpm).toBeCloseTo(bpm, 6);
     expect(reopened.fps).toBeCloseTo(fps, 6);
-    const halfFrameBeats = (0.5 * bpm) / 60 / fps;
+    // get_session rounds beats to 1e-6, and some beats fall exactly halfway
+    // between frames (beat 8 at 128 BPM / 30 fps is frame 112.5).
+    const halfFrameBeats = (0.5 * bpm) / 60 / fps + 1e-6;
     const clips = [...reopened.clips].sort(
       (a, b) => a.startBeats - b.startBeats,
     );
