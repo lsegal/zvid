@@ -6,9 +6,9 @@ import { addLayers } from "./layers.ts";
 // The Transition effect in the real app (#1825): across a cut on one layer,
 // stacked over the same span, with a clip inside its span, from an empty comp,
 // turned off and back on, and switching Type. Sessions are built through the
-// app's control surface, window.zvid, from solid fill clips (images imported
-// with import_media only reach the media library, not a layer), and read from
-// the preview's pixels.
+// app's control surface, window.zvid, from solid fill clips that don't fade
+// (images imported with import_media only reach the media library, not a
+// layer), and read from the preview's pixels.
 test.use({ viewport: { width: 1600, height: 1200 } });
 test.describe.configure({ timeout: 90_000 });
 
@@ -45,8 +45,7 @@ const session = (page: Page) => zvid<Session>(page, "get_session");
 
 // A new 640 × 360 session at 120 BPM and 30 fps, two beats a second, with
 // `layers` layers. Without `order` its global Order is removed, so clips
-// neither squish in and out (#1823) nor get a band each. Turning the Order
-// off is not enough: its Animation still runs.
+// neither squish in and out (#1823) nor get a band each.
 async function openSession(page: Page, layers: number, order = false) {
   await page.goto("/");
   await expect(page.locator('[data-timeline-lane-id="1"]')).toBeVisible();
