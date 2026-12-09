@@ -121,6 +121,28 @@ describe("SessionSettingsDialog", () => {
     expect(lengths).toEqual([undefined]);
   });
 
+  test("limits a custom frame rate to 1–240 fps", async () => {
+    const applied = await renderDialog(true);
+    const settings = dialog();
+    await settings.getByRole("combobox", { name: "Frame rate" }).click();
+    await page.getByRole("option", { name: "Custom…" }).click();
+    const custom = settings.getByLabelText("Custom frame rate");
+    const apply = settings.getByRole("button", { name: "Apply" });
+
+    for (const value of ["100000", "0.01"]) {
+      await custom.fill(value);
+      await expect
+        .element(settings.getByText("Frame rate must be 1–240 fps."))
+        .toBeVisible();
+      await expect.element(apply).toBeDisabled();
+    }
+
+    await custom.fill("120");
+    await expect.element(apply).toBeEnabled();
+    await apply.click();
+    expect(applied[0]).toMatchObject({ fps: 120 });
+  });
+
   test("validates sizes, and Cancel applies nothing", async () => {
     const applied = await renderDialog(true);
     const settings = dialog();

@@ -21,7 +21,9 @@ import {
   hasSessionSettingsErrors,
   initialCustomBitrateMbps,
   MAX_CUSTOM_BITRATE_MBPS,
+  MAX_FPS,
   MIN_CUSTOM_BITRATE_MBPS,
+  MIN_FPS,
   matchCanvasPreset,
   matchFrameRate,
   presetBitrateMbps,
@@ -418,7 +420,8 @@ function SessionSettingsForm({
                     aria-invalid={!!errors.fps}
                     aria-label="Custom frame rate"
                     className="session-settings__input"
-                    min={0}
+                    max={MAX_FPS}
+                    min={MIN_FPS}
                     onChange={(event) => {
                       const next = numberOrNaN(event.target.value);
                       setDraft((current) => ({ ...current, fps: next }));
@@ -434,7 +437,7 @@ function SessionSettingsForm({
         </div>
 
         <SessionLengthFields
-          fps={Number.isFinite(fps) && fps > 0 ? fps : initial.fps}
+          fps={errors.fps ? initial.fps : fps}
           length={length}
           lengthQ={lengthQ}
           onChange={setLengthQ}

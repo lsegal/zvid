@@ -12,6 +12,7 @@ import {
   applyCanvasPreset,
   applySessionSettings,
   CANVAS_PRESETS,
+  clampFrameRate,
   DEFAULT_SESSION_ENCODING,
   DEFAULT_SESSION_SETTINGS,
   exportAudioCodec,
@@ -22,6 +23,8 @@ import {
   hasSessionSettingsErrors,
   initialCustomBitrateMbps,
   MAX_CUSTOM_BITRATE_MBPS,
+  MAX_FPS,
+  MIN_FPS,
   matchCanvasPreset,
   presetBitrateMbps,
   readSessionEncoding,
@@ -140,13 +143,24 @@ describe("validateSessionSettings", () => {
     );
   });
 
-  it("rejects a frame rate that is not above 0", () => {
+  it("rejects a frame rate outside 1–240 fps", () => {
     assert.ok(validateSessionSettings(settings({ fps: 0 })).fps);
     assert.ok(validateSessionSettings(settings({ fps: Number.NaN })).fps);
-    assert.equal(
-      validateSessionSettings(settings({ fps: 12.5 })).fps,
-      undefined,
+    assert.match(
+      validateSessionSettings(settings({ fps: 0.01 })).fps ?? "",
+      /1–240 fps/,
     );
+    assert.ok(validateSessionSettings(settings({ fps: 100000 })).fps);
+    assert.ok(validateSessionSettings(settings({ fps: MAX_FPS + 0.5 })).fps);
+    for (const fps of [MIN_FPS, 12.5, MAX_FPS]) {
+      assert.equal(validateSessionSettings(settings({ fps })).fps, undefined);
+    }
+  });
+
+  it("clamps a frame rate into the session range", () => {
+    assert.equal(clampFrameRate(0.5), MIN_FPS);
+    assert.equal(clampFrameRate(1000), MAX_FPS);
+    assert.equal(clampFrameRate(29.97), 29.97);
   });
 
   it("requires a custom bitrate of at least 0.5 Mbps", () => {
@@ -219,8 +233,20 @@ describe("validateSessionSettings", () => {
     const fourK = at(3840, 2160, 60);
     assert.equal(initialCustomBitrateMbps(fourK), videoBitrateMbps(fourK));
     const huge = at(7680, 7680, 120);
-    assert.ok(videoBitrateMbps(huge) > MAX_CUSTOM_BITRATE_MBPS);
     assert.equal(initialCustomBitrateMbps(huge), MAX_CUSTOM_BITRATE_MBPS);
+  });
+
+  it("never gives a preset bitrate above the Custom maximum", () => {
+    for (const quality of ["low", "medium", "high"] as const) {
+      assert.equal(
+        presetBitrateMbps(7680, 7680, MAX_FPS, quality),
+        MAX_CUSTOM_BITRATE_MBPS,
+      );
+    }
+    assert.equal(
+      presetBitrateMbps(1920, 1080, 100000, "high"),
+      MAX_CUSTOM_BITRATE_MBPS,
+    );
   });
 
   it("rejects a codec the device can't encode", () => {
@@ -376,6 +402,15 @@ describe("applySessionSettings", () => {
     assert.equal(next.projectDurationFrames, 600);
     // Clips are placed in beats, so they don't move.
     assert.equal(next.clips, project.clips);
+  });
+
+  it("never rescales a set length to 0 frames, which would unset it", () => {
+    const short = { ...project, projectDurationFrames: 2 };
+    const slow = applySessionSettings(short, {
+      ...sessionSettingsFromProject(short),
+      fps: 1,
+    });
+    assert.equal(slow.projectDurationFrames, 1);
   });
 
   it("is a single undo step", () => {
