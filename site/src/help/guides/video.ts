@@ -335,7 +335,7 @@ export const video: Guide = {
         { type: "h3", text: "Transitions and the Order animation" },
         {
           type: "p",
-          text: "The global **Order** starts with its Animation on, using **Squish** (its entrance style, labelled **Transition**; the other style is **Push**). It animates each clip in as it starts and out as it ends, so a plain cut between two clips on the same layer collapses the outgoing clip and grows the incoming one, with black frames between. Inside a Transition it empties the held comps, so the blend dips to black instead of mixing the two clips. Until that's fixed, turn off the global Order's **Animation** toggle for clean cuts and Transitions.",
+          text: "The global **Order** starts with its Animation on, using **Squish** (its entrance style, labeled **Transition**; the other style is **Push**). It animates each clip in as it starts and out as it ends, so a plain cut between two clips on the same layer collapses the outgoing clip and grows the incoming one, with black frames between. Inside a Transition it empties the held comps, so the blend dips to black instead of mixing the two clips. Until that's fixed, turn off the global Order's **Animation** toggle for clean cuts and Transitions.",
         },
       ],
     },
