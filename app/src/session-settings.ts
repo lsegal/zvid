@@ -48,6 +48,15 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
 
 export const MIN_CANVAS_DIMENSION = 16;
 export const MAX_CANVAS_DIMENSION = 7680;
+// The frame rates a session can use. Video encoders and the timecode's
+// two-digit frame field don't go further.
+export const MIN_FPS = 1;
+export const MAX_FPS = 240;
+
+/** `fps` kept within the frame rates a session can use. */
+export function clampFrameRate(fps: number) {
+  return Math.min(MAX_FPS, Math.max(MIN_FPS, fps));
+}
 
 export type CanvasPreset = {
   id: string;
@@ -178,7 +187,12 @@ export function presetBitrateMbps(
     QUALITY_FACTORS[quality] *
     pixels ** 0.95 *
     rate ** 0.75;
-  return Math.max(MIN_CUSTOM_BITRATE_MBPS, Math.round(mbps * 2) / 2);
+  // Within the range Custom allows, so no preset exports at a bitrate the
+  // Custom field would reject.
+  return Math.min(
+    MAX_CUSTOM_BITRATE_MBPS,
+    Math.max(MIN_CUSTOM_BITRATE_MBPS, Math.round(mbps * 2) / 2),
+  );
 }
 
 /**
@@ -340,8 +354,12 @@ export function validateSessionSettings(
   if (heightError) {
     errors.canvasHeight = heightError;
   }
-  if (!Number.isFinite(settings.fps) || settings.fps <= 0) {
-    errors.fps = "Frame rate must be greater than 0.";
+  if (
+    !Number.isFinite(settings.fps) ||
+    settings.fps < MIN_FPS ||
+    settings.fps > MAX_FPS
+  ) {
+    errors.fps = `Frame rate must be ${MIN_FPS}–${MAX_FPS} fps.`;
   }
   const { encoding } = settings;
   if (encoding.quality === "custom") {
@@ -451,8 +469,10 @@ export function applySessionSettings(
     settings.fps !== project.fps &&
     project.fps > 0
   ) {
-    patch.projectDurationFrames = Math.round(
-      (project.projectDurationFrames * settings.fps) / project.fps,
+    // At least one frame: 0 reads as no set length, which would drop it.
+    patch.projectDurationFrames = Math.max(
+      1,
+      Math.round((project.projectDurationFrames * settings.fps) / project.fps),
     );
   }
   const changed = (Object.keys(patch) as Array<keyof typeof patch>).some(

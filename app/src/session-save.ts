@@ -20,6 +20,7 @@ import type { MidiClipTimeline } from "./midi-clip-timeline.ts";
 import type { MidiMapping } from "./midi-map.ts";
 import { savedRetimeAnchor } from "./retime-anchor.ts";
 import type { ProjectLayerClip, ProjectSession } from "./session.ts";
+import { readClipTime, saveClipTime } from "./session-clip-time.ts";
 import type { SessionEncoding } from "./session-settings.ts";
 import {
   getClipTrackOffsetSeconds,
@@ -239,12 +240,18 @@ export function projectToSession(
     NonNullable<ProjectSession["clips"]>[number]
   >((span) => {
     const clipId = sourceClipId(span.id);
+    const { frameEnd, ...time } = saveClipTime(
+      span.startQ,
+      span.durationSeconds,
+      bpm,
+      fps,
+    );
     return {
       id: clipId,
       trackId: span.sourceTrackId,
       name: span.label,
-      frameStart: toFrames(quartersToSeconds(span.startQ, bpm), fps),
-      frameCount: Math.max(1, toFrames(span.durationSeconds, fps)),
+      ...time,
+      frameCount: frameEnd - time.frameStart,
       ...spanSourceFrames(span, fps),
       ...savedRetimeAnchor(span, bpm),
       filePath: span.mediaPath,
@@ -292,15 +299,13 @@ export function projectToSession(
   const selections = mediaClips.map<
     NonNullable<ProjectSession["selections"]>[number]
   >((clip) => {
-    const frameStart = toFrames(quartersToSeconds(clip.startQ, bpm), fps);
     const id = allocateSelectionId(clip.id);
     savedClipIds.set(clip.id, `selection-${id}`);
     return {
       id,
       trackId: clip.sourceTrackId,
       mainTrackId: clip.laneId,
-      frameStart,
-      frameEnd: frameStart + Math.max(1, toFrames(clip.durationSeconds, fps)),
+      ...saveClipTime(clip.startQ, clip.durationSeconds, bpm, fps),
       ...(clip.id === view.selectedClipId ? { selected: true } : {}),
       ...selectionTrackOffset(clip, project.sourceSpans, bpm),
       ...savedRetimeAnchor(clip, bpm),
@@ -309,17 +314,12 @@ export function projectToSession(
   const layerClips = (kind: "fill" | "text" | "fx") =>
     project.clips
       .filter((clip) => clip.kind === kind)
-      .map<ProjectLayerClip>((clip) => {
-        const frameStart = toFrames(quartersToSeconds(clip.startQ, bpm), fps);
-        return {
-          id: clip.id,
-          mainTrackId: clip.laneId,
-          frameStart,
-          frameEnd:
-            frameStart + Math.max(1, toFrames(clip.durationSeconds, fps)),
-          ...(clip.id === view.selectedClipId ? { selected: true } : {}),
-        };
-      });
+      .map<ProjectLayerClip>((clip) => ({
+        id: clip.id,
+        mainTrackId: clip.laneId,
+        ...saveClipTime(clip.startQ, clip.durationSeconds, bpm, fps),
+        ...(clip.id === view.selectedClipId ? { selected: true } : {}),
+      }));
   const fills = layerClips("fill");
   const texts = layerClips("text");
   const fxClips = layerClips("fx");
@@ -504,14 +504,21 @@ function readLayerClips(
     ) {
       continue;
     }
+    const time = readClipTime(
+      {
+        frameStart: clip.frameStart,
+        frameEnd: clip.frameEnd,
+        startBeats: clip.startBeats,
+        durationBeats: clip.durationBeats,
+      },
+      bpm,
+      fps,
+    );
     clips.push({
       id: clip.id,
       laneId: clip.mainTrackId,
-      startQ: secondsToQuarters(clip.frameStart / fps, bpm),
-      durationQ: secondsToQuarters(
-        Math.max(1, clip.frameEnd - clip.frameStart) / fps,
-        bpm,
-      ),
+      startQ: time.startQ,
+      durationQ: secondsToQuarters(time.durationSeconds, bpm),
       selected: clip.selected === true,
     });
   }

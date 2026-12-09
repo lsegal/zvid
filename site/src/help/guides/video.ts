@@ -322,6 +322,21 @@ export const video: Guide = {
             ["Radial Wipe", "Origin: Center or a corner · Softness"],
           ],
         },
+        { type: "h3", text: "What gets blended" },
+        {
+          type: "list",
+          items: [
+            "The start of the blend (comp A) is everything beneath the FX clip at its first frame, and the end (comp B) is everything beneath it at its last frame.",
+            "Comp A holds on its last frame after its clips end, and comp B holds on its first frame before its clips start. Moving video freezes for that part of the Transition. To keep it moving, extend the clips so they overlap the whole FX clip.",
+            "A clip that starts and ends inside the FX clip is in neither comp, so it doesn't show at all. For example, a short clip between two others, all under one Transition, is skipped. Put it on a layer above the FX clip, or split the Transition into two.",
+            "Only the topmost FX clip with a Transition (or an Order) governs the layers beneath it. Stacking two Transition FX clips over the same span on different layers isn't supported yet and can leave the picture partly transparent. Use one Transition per cut.",
+          ],
+        },
+        { type: "h3", text: "Transitions and the Order animation" },
+        {
+          type: "p",
+          text: "The global **Order** starts with its Animation on, using **Squish** (its entrance style, labeled **Transition**; the other style is **Push**). It animates each clip in as it starts and out as it ends, so a plain cut between two clips on the same layer collapses the outgoing clip and grows the incoming one, with black frames between. Inside a Transition it empties the held comps, so the blend dips to black instead of mixing the two clips. Until that's fixed, turn off the global Order's **Animation** toggle for clean cuts and Transitions.",
+        },
       ],
     },
     {
@@ -411,10 +426,19 @@ export const video: Guide = {
         {
           type: "list",
           items: [
-            "**Canvas**: 1080p 16:9 (1920 × 1080), 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom size from 16 to 7680, with aspect lock and a swap button.",
+            "**Canvas**: 1080p 16:9 (1920 × 1080), 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom size. Custom width and height must be even whole numbers from 16 to 7680 px, since video encoders need even sizes. With the aspect lock on, the other side follows and is rounded to an even size. The swap button flips width and height.",
             "**Frame rate**: 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, or a custom rate.",
             "**Session length**: set where the timeline, preview and export end, or leave it to end with the last clip.",
+            "**Video encoding** and **Audio**: the session's video codec, quality or bitrate, and audio bitrate and sample rate. The Export dialog starts from these; see the [Export settings](../export/#output).",
           ],
+        },
+        {
+          type: "p",
+          text: "Changing the frame rate leaves clips at their musical (beat) positions. A set session length keeps its time and is recounted in frames at the new rate, and [motion](../motion/#clip-mode) timings, which are counted in frames, play faster or slower in seconds. Everything you change in the dialog is one undo step.",
+        },
+        {
+          type: "p",
+          text: "Sessions store positions in whole frames at the session rate. At rates where beats fall between frames, such as the NTSC rates (23.976, 29.97, 59.94) or 128 BPM at 30 fps, clip positions are rounded to the nearest frame when you save.",
         },
         {
           type: "figure",

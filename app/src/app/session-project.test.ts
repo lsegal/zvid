@@ -284,6 +284,54 @@ describe("a session's tempo", () => {
   });
 });
 
+describe("a session's frame rate and canvas", () => {
+  const openWith = (timeline: Record<string, unknown>) => {
+    const project = sessionToProject(
+      {
+        timeline: { bpm: 120, ...timeline } as ProjectSession["timeline"],
+        tracks: [],
+        clips: [],
+      },
+      [],
+    );
+    return {
+      fps: project.fps,
+      width: project.canvasWidth,
+      height: project.canvasHeight,
+    };
+  };
+
+  it("falls back to 30 fps for a rate that isn't a number above 0", () => {
+    for (const fps of [0, -30, "abc", null, Number.NaN]) {
+      assert.equal(openWith({ fps }).fps, 30, String(fps));
+    }
+  });
+
+  it("keeps a valid rate", () => {
+    assert.equal(openWith({ fps: 30000 / 1001 }).fps, 30000 / 1001);
+  });
+
+  it("falls back to the default size for a dimension that isn't a number", () => {
+    assert.deepEqual(openWith({ canvasWidth: "abc", canvasHeight: 1080 }), {
+      fps: 30,
+      width: 1080,
+      height: 1080,
+    });
+    assert.equal(openWith({ canvasWidth: 640, canvasHeight: -2 }).height, 1920);
+  });
+
+  it("clamps the canvas to 16–7680 px and rounds it to even", () => {
+    const sized = (canvasWidth: number, canvasHeight: number) => {
+      const { width, height } = openWith({ canvasWidth, canvasHeight });
+      return [width, height];
+    };
+    assert.deepEqual(sized(99999, 1080), [7680, 1080]);
+    assert.deepEqual(sized(1001, 777), [1002, 778]);
+    assert.deepEqual(sized(640.5, 360), [640, 360]);
+    assert.deepEqual(sized(3, 9), [16, 16]);
+  });
+});
+
 describe("pickMediaByPath", () => {
   it("matches the source path first, then the file name", () => {
     const bySource = media({ id: "src", sourcePath: "C:\\clips\\take.mp4" });

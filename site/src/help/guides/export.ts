@@ -58,7 +58,10 @@ export const exportGuide: Guide = {
               "Resolution",
               "1080p 16:9, 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom width × height",
             ],
-            ["Frame rate", "23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps"],
+            [
+              "Frame rate",
+              "23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, plus the session's own rate when it is a custom one",
+            ],
             [
               "Video codec",
               "**Auto** (HEVC, then AV1, then H.264, whichever your device can encode), H.264, HEVC, AV1, VP8 or VP9. Codecs your device can't encode are marked unsupported.",
