@@ -427,7 +427,7 @@ export const video: Guide = {
           type: "list",
           items: [
             "**Canvas**: 1080p 16:9 (1920 × 1080), 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom size. Custom width and height must be even whole numbers from 16 to 7680 px, since video encoders need even sizes. With the aspect lock on, the other side follows and is rounded to an even size. The swap button flips width and height.",
-            "**Frame rate**: 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, or a custom rate.",
+            "**Frame rate**: 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, or a custom rate from 1 to 240 fps. Apply stays disabled while a custom rate is outside that range.",
             "**Session length**: set where the timeline, preview and export end, or leave it to end with the last clip.",
             "**Video encoding** and **Audio**: the session's video codec, quality or bitrate, and audio bitrate and sample rate. The Export dialog starts from these; see the [Export settings](../export/#output).",
           ],
@@ -438,7 +438,7 @@ export const video: Guide = {
         },
         {
           type: "p",
-          text: "Sessions store positions in whole frames at the session rate. At rates where beats fall between frames, such as the NTSC rates (23.976, 29.97, 59.94) or 128 BPM at 30 fps, clip positions are rounded to the nearest frame when you save.",
+          text: "Sessions store positions in whole frames at the session rate. At rates where beats fall between frames, such as the NTSC rates (23.976, 29.97, 59.94) or 128 BPM at 30 fps, each clip's start and end are rounded to the nearest frame, so back-to-back clips stay back to back. zvid also saves the exact beat positions of those clips, so they reopen right on their beats. If another app changes the frames in the file, the clips follow the frames instead.",
         },
         {
           type: "figure",
