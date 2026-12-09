@@ -7,7 +7,9 @@ import {
   FRAME_RATES,
   hasSessionSettingsErrors,
   MAX_CANVAS_DIMENSION,
+  MAX_FPS,
   MIN_CANVAS_DIMENSION,
+  MIN_FPS,
   sessionSettingsFromProject,
   VIDEO_CODECS,
   type VideoCodecChoice,
@@ -132,8 +134,9 @@ export const sessionCommands: ControlCommand[] = [
       },
       fps: {
         type: "number",
-        description: "Frame rate in frames per second.",
-        exclusiveMinimum: 0,
+        description: `Frame rate in frames per second, ${MIN_FPS}–${MAX_FPS}.`,
+        minimum: MIN_FPS,
+        maximum: MAX_FPS,
       },
       canvasWidth: {
         type: "integer",
