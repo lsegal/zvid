@@ -63,7 +63,7 @@ function assertBackToBackFrames(
 }
 
 describe("saveClipTime", () => {
-  it("rounds the end, not the length, so neighbours stay adjacent", () => {
+  it("rounds the end, not the length, so neighbors stay adjacent", () => {
     // One beat at 128 BPM and 30 fps is 14.0625 frames.
     const ends = Array.from(
       { length: 16 },
