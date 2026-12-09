@@ -96,6 +96,9 @@ export type StackedLayer = {
   clipProgress?: number;
   // The clip's ends on the session's, which it doesn't slide in or out at.
   sessionEdges?: SessionEdges;
+  // Those and the ends where its layer's slot stays in the arrangement, at a
+  // cut on the layer or across a Transition. Overrides sessionEdges.
+  orderEdges?: SessionEdges;
   // Set for a clip drawn only for a Transition beneath which it is not
   // active, held on its last or first frame (see composition-clip-timing.ts).
   held?: boolean;

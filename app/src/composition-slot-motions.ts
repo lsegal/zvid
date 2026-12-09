@@ -83,7 +83,7 @@ export function resolveSlotMotions<T extends StackedLayer>(
           slide,
           layer.clipProgress * duration,
           duration,
-          layer.sessionEdges,
+          layer.orderEdges ?? layer.sessionEdges,
         );
   });
   // Moving layers, grouped by weight, so clips entering or exiting together

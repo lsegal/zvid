@@ -80,6 +80,7 @@ import {
   isColorEffectName,
   resolveFillPaint,
 } from "./fill-paint.ts";
+import { orderSlideEdges } from "./composition-order-edges.ts";
 import { parseLayoutAnchor } from "./fx/effects/layout/layout.ts";
 import {
   findLayerMask,
@@ -226,6 +227,9 @@ export type ActiveClip = {
   clipProgress: number;
   // The clip's ends on the session's, which Clip-mode animations skip.
   sessionEdges: SessionEdges;
+  // Those and the ends an animated Order doesn't slide the clip's layer at:
+  // cuts on its layer and Transitions (see orderSlideEdges).
+  orderEdges: SessionEdges;
   visual: VisualState;
   // The clip's chain steps, then its layer's.
   effectChain: EffectChainStep[];
@@ -565,13 +569,22 @@ export function computeActiveClips(
     audio,
     signature,
   });
+  const transitions = findTransitionClips(clips, effectIndex);
+  const orderEdgesOf = orderSlideEdges(
+    clips,
+    mediaById,
+    bpm,
+    lanePriority,
+    transitions,
+    fps,
+  );
   return computeActiveClipTimings(
     clips,
     mediaById,
     playheadQ,
     bpm,
     lanePriority,
-    findTransitionClips(clips, effectIndex),
+    transitions,
     findClipRetimes(clips, effectIndex, fps),
   ).map<ActiveClip>((timing) => {
     const { clip } = timing;
@@ -608,6 +621,7 @@ export function computeActiveClips(
       ...timing,
       clipProgress,
       sessionEdges,
+      orderEdges: orderEdgesOf(clip, sessionEdges),
       visual: resolveVisualState(effects, clip.laneId, clip.id, clipProgress),
     };
     if (clip.kind === "fx") {
