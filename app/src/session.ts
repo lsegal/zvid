@@ -60,73 +60,73 @@ export type ProjectSession = {
   }>;
   clips?: Array<
     ClipTimeFields & {
-    id: string;
-    trackId: string;
-    name?: string;
-    frameStart: number;
-    frameCount: number;
-    frameOffset?: number;
-    clipStart?: number;
-    filePath: string;
-    warpMarkers?: Array<{
       id: string;
-      clipId: string;
-      secTime: number;
-      beatTime: number;
-    }>;
-    frameHiddenLoopEnd?: number;
-    captureOffset?: number;
-    /**
-     * zvid-only, set on a warped clip whose start was trimmed: the linear
-     * source position, in seconds, its warp is anchored at. Without it the
-     * warp is anchored where the clip's source starts.
-     */
-    warpAnchorSeconds?: number;
-    /**
-     * zvid-only, set on a clip with a Retime whose start was split or
-     * trimmed: the song position, in seconds, its Retime is anchored at.
-     * Without it that is the clip's start.
-     */
-    retimeAnchorSeconds?: number;
-    /** Seconds; the Layers app writes `"NaN"` for MIDI clips. */
-    audioFileDuration?: number | "NaN";
-    /**
-     * zvid-only, set on a MIDI clip: its notes, in quarter notes from its
-     * content start (see midi-clip.ts). A MIDI clip imported from a Live set
-     * has none and stays a media-less placeholder.
-     */
-    notes?: MidiNote[];
-    /**
-     * zvid-only, set on a MIDI clip whose Length, loop brace or Start marker
-     * was set (see midi-clip-timeline.ts).
-     */
-    midiTimeline?: MidiClipTimeline;
-  }
+      trackId: string;
+      name?: string;
+      frameStart: number;
+      frameCount: number;
+      frameOffset?: number;
+      clipStart?: number;
+      filePath: string;
+      warpMarkers?: Array<{
+        id: string;
+        clipId: string;
+        secTime: number;
+        beatTime: number;
+      }>;
+      frameHiddenLoopEnd?: number;
+      captureOffset?: number;
+      /**
+       * zvid-only, set on a warped clip whose start was trimmed: the linear
+       * source position, in seconds, its warp is anchored at. Without it the
+       * warp is anchored where the clip's source starts.
+       */
+      warpAnchorSeconds?: number;
+      /**
+       * zvid-only, set on a clip with a Retime whose start was split or
+       * trimmed: the song position, in seconds, its Retime is anchored at.
+       * Without it that is the clip's start.
+       */
+      retimeAnchorSeconds?: number;
+      /** Seconds; the Layers app writes `"NaN"` for MIDI clips. */
+      audioFileDuration?: number | "NaN";
+      /**
+       * zvid-only, set on a MIDI clip: its notes, in quarter notes from its
+       * content start (see midi-clip.ts). A MIDI clip imported from a Live set
+       * has none and stays a media-less placeholder.
+       */
+      notes?: MidiNote[];
+      /**
+       * zvid-only, set on a MIDI clip whose Length, loop brace or Start marker
+       * was set (see midi-clip-timeline.ts).
+       */
+      midiTimeline?: MidiClipTimeline;
+    }
   >;
   selections?: Array<
     ClipTimeFields & {
-    id: number;
-    trackId: string;
-    mainTrackId: string;
-    frameStart: number;
-    frameEnd: number;
-    selected?: boolean;
-    /**
-     * zvid-only, set on a slipped selection: its source track position minus
-     * its song position, in seconds. Without it the selection shows its
-     * track at its own position.
-     */
-    sourceTrackOffsetSeconds?: number;
-    /** zvid-only: see `retimeAnchorSeconds` on a clip. */
-    retimeAnchorSeconds?: number;
-    /**
-     * zvid-only, written by older builds on a slipped selection: the clip
-     * its source came from and its source position minus its song position,
-     * in seconds. Read only when `sourceTrackOffsetSeconds` is missing.
-     */
-    sourceClipId?: string;
-    sourceOffsetSeconds?: number;
-  }
+      id: number;
+      trackId: string;
+      mainTrackId: string;
+      frameStart: number;
+      frameEnd: number;
+      selected?: boolean;
+      /**
+       * zvid-only, set on a slipped selection: its source track position minus
+       * its song position, in seconds. Without it the selection shows its
+       * track at its own position.
+       */
+      sourceTrackOffsetSeconds?: number;
+      /** zvid-only: see `retimeAnchorSeconds` on a clip. */
+      retimeAnchorSeconds?: number;
+      /**
+       * zvid-only, written by older builds on a slipped selection: the clip
+       * its source came from and its source position minus its song position,
+       * in seconds. Read only when `sourceTrackOffsetSeconds` is missing.
+       */
+      sourceClipId?: string;
+      sourceOffsetSeconds?: number;
+    }
   >;
   /** zvid-only: fill clips, painted by their main track's Color effect. */
   fills?: ProjectLayerClip[];

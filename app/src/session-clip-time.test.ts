@@ -16,11 +16,7 @@ const close = (actual: number, expected: number) =>
   );
 
 // 16 back-to-back one-beat clips of `kind` on one layer, from beat 0.
-function backToBack(
-  bpm: number,
-  fps: number,
-  kind?: "fill",
-): SaveableProject {
+function backToBack(bpm: number, fps: number, kind?: "fill"): SaveableProject {
   return {
     bpm,
     fps,
@@ -165,7 +161,9 @@ describe("saving and reopening off-grid clips", () => {
     });
     const framesOnly = {
       ...session,
-      fills: session.fills?.map(({ startBeats, durationBeats, ...clip }) => clip),
+      fills: session.fills?.map(
+        ({ startBeats, durationBeats, ...clip }) => clip,
+      ),
     };
     const reopened = readSessionFills(framesOnly, 128, 30);
     for (let index = 1; index < reopened.length; index++) {

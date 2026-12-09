@@ -71,8 +71,7 @@ export function readClipTime(
     durationBeats > 0
   ) {
     const startFrames = quartersToFrames(startBeats, bpm, fps);
-    const endFrames =
-      startFrames + quartersToFrames(durationBeats, bpm, fps);
+    const endFrames = startFrames + quartersToFrames(durationBeats, bpm, fps);
     if (
       Math.round(startFrames) === frameStart &&
       frameEndFor(frameStart, endFrames) === frameEnd
