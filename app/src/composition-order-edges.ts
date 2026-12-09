@@ -3,10 +3,7 @@
 // arrangement, so they skip the ends where the slot never actually leaves:
 // a cut to another clip on the same layer, and the clips a Transition blends
 // between, whose comps it already crossfades.
-import type {
-  ArrangementClip,
-  MediaItem,
-} from "./composition-active-clips.ts";
+import type { ArrangementClip, MediaItem } from "./composition-active-clips.ts";
 import {
   quartersToSeconds,
   transitionCompTimings,

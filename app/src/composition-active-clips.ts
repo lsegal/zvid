@@ -57,6 +57,7 @@ import {
   parseCompositionOrder,
   Z_ORDER_COMPOSITION,
 } from "./composition-order.ts";
+import { orderSlideEdges } from "./composition-order-edges.ts";
 import { getCompositionEndQ } from "./composition-progress.ts";
 import { findClipRetimes } from "./composition-retime.ts";
 import { withInheritedSourceEffects } from "./composition-source-effects.ts";
@@ -80,7 +81,6 @@ import {
   isColorEffectName,
   resolveFillPaint,
 } from "./fill-paint.ts";
-import { orderSlideEdges } from "./composition-order-edges.ts";
 import { parseLayoutAnchor } from "./fx/effects/layout/layout.ts";
 import {
   findLayerMask,
