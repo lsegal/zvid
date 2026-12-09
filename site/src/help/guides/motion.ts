@@ -62,7 +62,7 @@ export const motion: Guide = {
             ],
             [
               "Transition (Order only)",
-              "**Push** slides layers in from the canvas edge, **Squish** grows them from nothing (Squish).",
+              "Order's entrance style, labelled Transition. It's a separate control from the [Transition effect](../video/#transitions). **Push** slides layers in from the canvas edge, **Squish** grows them from nothing (Squish).",
             ],
           ],
         },
