@@ -184,7 +184,11 @@ export type LayerDrawStep<T> =
  * beneath it the same way, if it is above any FX clip with an Order: they
  * are planned as two comps, each arranged by the clip's Order or `order`,
  * in a "transition" step. A layer whose clip is in neither comp started
- * after the Transition did, so it is coming in with comp B.
+ * after the Transition did, so it is coming in with comp B. Only the
+ * topmost Transition blends: inside its comps, and inside any Order there,
+ * an FX clip's Transition is ignored (`transitions` false) and the clip is
+ * applied as a plain FX clip. Blending a lower one there would draw it over
+ * only the clips of one comp, from or to nothing.
  *
  * Clips on a hidden layer are left out, as if they weren't there: they take
  * no slot and FX clips on it change nothing (see planHiddenLayerDraws).
@@ -198,10 +202,12 @@ export function planLayerDraws<
 >(
   allLayers: readonly T[],
   order: CompositionOrder = DEFAULT_COMPOSITION_ORDER,
+  transitions = true,
 ): LayerDrawStep<T>[] {
   const layers = allLayers.filter((layer) => !layer.clip.hidden);
+  const blends = (layer: T) => transitions && layer.transition !== undefined;
   const arranger = layers
-    .filter((layer) => layer.fx && (layer.order || layer.transition))
+    .filter((layer) => layer.fx && (layer.order || blends(layer)))
     .reduce<T | undefined>(
       (top, layer) =>
         top === undefined || layer.laneRank < top.laneRank ? layer : top,
@@ -251,7 +257,7 @@ export function planLayerDraws<
   }));
   const arrange: LayerDrawStep<T>[] = !arranger
     ? []
-    : arranger.transition
+    : blends(arranger)
       ? [planTransition(arranger, layers.filter(isGoverned), order)]
       : arranger.order
         ? [
@@ -259,7 +265,11 @@ export function planLayerDraws<
               type: "arrange",
               entry: arranger,
               order: arranger.order,
-              steps: planLayerDraws(layers.filter(isGoverned), arranger.order),
+              steps: planLayerDraws(
+                layers.filter(isGoverned),
+                arranger.order,
+                transitions,
+              ),
             },
           ]
         : [];
@@ -330,8 +340,8 @@ function planTransition<
     type: "transition",
     entry,
     order: compOrder,
-    outgoing: planLayerDraws(governed.filter(outgoing), compOrder),
-    incoming: planLayerDraws(governed.filter(incoming), compOrder),
+    outgoing: planLayerDraws(governed.filter(outgoing), compOrder, false),
+    incoming: planLayerDraws(governed.filter(incoming), compOrder, false),
   };
 }
 
