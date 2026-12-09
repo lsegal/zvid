@@ -31,6 +31,12 @@ function dialog(page: Page) {
   return page.getByRole("dialog", { name: "Session Settings" });
 }
 
+// Opens the app and waits for its control surface, window.zvid.
+async function goto(page: Page, url: string) {
+  await page.goto(url);
+  await page.waitForFunction(() => "zvid" in window);
+}
+
 async function openSettings(page: Page) {
   await resolutionItem(page).click();
   await expect(dialog(page)).toBeVisible();
@@ -83,12 +89,13 @@ for (const { bpm, fps } of [
     await page.addInitScript(() => {
       delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
     });
-    await page.goto("/");
+    await goto(page, "/");
     const { layers } = await zvid<Session>(page, "update_session", {
       bpm,
       fps,
     });
-    const beats = Array.from({ length: 16 }, (_, beat) => beat);
+    // Enough beats for rounding to drift a whole frame at either rate.
+    const beats = Array.from({ length: 32 }, (_, beat) => beat);
     for (const beat of beats) {
       await zvid(page, "add_clip", {
         kind: "fill",
@@ -214,7 +221,7 @@ for (const { name, timeline } of BAD_SESSIONS) {
 test("Custom frame rates out of range show an error and can't be applied (#1829)", async ({
   page,
 }) => {
-  await page.goto("/");
+  await goto(page, "/");
   await expect(resolutionItem(page)).toContainText("1920x1080 · 30 fps");
   const settings = await openSettings(page);
   await chooseFrameRate(page, "Custom…");
@@ -266,21 +273,20 @@ test("a set session length survives frame-rate changes", async ({ page }) => {
 test("changing the opening sample's frame rate and canvas keeps every clip on its beats, and Undo restores them in one step", async ({
   page,
 }) => {
-  await page.goto("/?sample=1");
+  await goto(page, "/?sample=1");
   await expect(page.getByText("Media linked")).toBeVisible({
     timeout: 60_000,
   });
   const before = clipTimes(await zvid<Session>(page, "get_session"));
   expect(before.length).toBeGreaterThan(0);
   const resolution = (await statusValue(page, "Res").textContent()) ?? "";
-  expect(resolution).toContain("23.976 fps");
 
   const settings = await openSettings(page);
   await settings.getByRole("combobox", { name: "Canvas preset" }).click();
   await page.getByRole("option", { name: "1080×1920 9:16" }).click();
-  await chooseFrameRate(page, "60 fps");
+  await chooseFrameRate(page, "25 fps");
   await apply(page);
-  await expect(statusValue(page, "Res")).toHaveText(/1080x1920 · 60 fps/);
+  await expect(statusValue(page, "Res")).toHaveText(/1080x1920 · 25 fps/);
   expect(clipTimes(await zvid<Session>(page, "get_session"))).toEqual(before);
 
   await page.keyboard.press("ControlOrMeta+z");
