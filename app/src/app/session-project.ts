@@ -37,6 +37,7 @@ import {
   resolveSessionOverlaps,
 } from "../selection-overlaps.ts";
 import { clipSourceFrame, type ProjectSession } from "../session.ts";
+import { readClipTime } from "../session-clip-time.ts";
 import { snapFrameRate } from "../session-format.ts";
 import {
   readSelectionTrackOffset,
@@ -304,6 +305,16 @@ export function sessionToProject(
     );
     const media = pickMediaByPath(mediaItems, clip.filePath);
     const trimStartSeconds = clipSourceFrame(clip) / fps;
+    const time = readClipTime(
+      {
+        frameStart: clip.frameStart,
+        frameEnd: clip.frameStart + Math.max(1, clip.frameCount),
+        startBeats: clip.startBeats,
+        durationBeats: clip.durationBeats,
+      },
+      bpm,
+      fps,
+    );
     const notes = readMidiNotes(clip.notes);
     const midiTimeline = notes
       ? readMidiTimeline(clip.midiTimeline)
@@ -317,10 +328,10 @@ export function sessionToProject(
         nameByTrack.get(clip.trackId) ?? clip.name ?? `Track ${clip.trackId}`,
       mediaPath: clip.filePath,
       mediaId: media?.id,
-      startQ: secondsToQuarters(clip.frameStart / fps, bpm),
-      durationSeconds: Math.max(1, clip.frameCount) / fps,
+      startQ: time.startQ,
+      durationSeconds: time.durationSeconds,
       trimStartSeconds,
-      ...readRetimeAnchor(clip, clip.frameStart / fps),
+      ...readRetimeAnchor(clip, quartersToSeconds(time.startQ, bpm)),
       // `clipStart + frameOffset` is the content start in the warp markers'
       // seconds, before any capture offset. A start-trimmed span's warp
       // stays anchored where it was before the trim.
@@ -343,14 +354,13 @@ export function sessionToProject(
   // offset, whatever source clips are there. Its media fields describe the
   // first (see source-track-content.ts); one over nothing keeps its place.
   for (const selection of session.selections ?? []) {
-    const selectionStartQ = secondsToQuarters(selection.frameStart / fps, bpm);
-    const selectionDurationQ = secondsToQuarters(
-      Math.max(1, selection.frameEnd - selection.frameStart) / fps,
+    const { startQ: selectionStartQ, durationSeconds } = readClipTime(
+      selection,
       bpm,
+      fps,
     );
-    const startSeconds = selection.frameStart / fps;
-    const durationSeconds =
-      Math.max(1, selection.frameEnd - selection.frameStart) / fps;
+    const selectionDurationQ = secondsToQuarters(durationSeconds, bpm);
+    const startSeconds = quartersToSeconds(selectionStartQ, bpm);
     const trackOffsetSeconds = readSelectionTrackOffset(
       selection,
       sourceSpans,

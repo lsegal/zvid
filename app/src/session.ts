@@ -8,11 +8,12 @@ import type { MidiNote, SynthParams } from "./midi-clip.ts";
 import type { MidiClipTimeline } from "./midi-clip-timeline.ts";
 import type { MidiMapping } from "./midi-map.ts";
 import type { NoteGenerator } from "./note-generators.ts";
+import type { ClipTimeFields } from "./session-clip-time.ts";
 import type { SessionEncoding } from "./session-settings.ts";
 
 // Fields marked zvid-only are written by zvid and ignored by the Layers app.
 /** A zvid-only clip with no media, drawn by its main track's effects. */
-export type ProjectLayerClip = {
+export type ProjectLayerClip = ClipTimeFields & {
   id: string;
   mainTrackId: string;
   frameStart: number;
@@ -57,7 +58,8 @@ export type ProjectSession = {
       frameRate?: number;
     }>;
   }>;
-  clips?: Array<{
+  clips?: Array<
+    ClipTimeFields & {
     id: string;
     trackId: string;
     name?: string;
@@ -99,8 +101,10 @@ export type ProjectSession = {
      * was set (see midi-clip-timeline.ts).
      */
     midiTimeline?: MidiClipTimeline;
-  }>;
-  selections?: Array<{
+  }
+  >;
+  selections?: Array<
+    ClipTimeFields & {
     id: number;
     trackId: string;
     mainTrackId: string;
@@ -122,7 +126,8 @@ export type ProjectSession = {
      */
     sourceClipId?: string;
     sourceOffsetSeconds?: number;
-  }>;
+  }
+  >;
   /** zvid-only: fill clips, painted by their main track's Color effect. */
   fills?: ProjectLayerClip[];
   /** zvid-only: text clips, styled by their main track's Text effect. */
