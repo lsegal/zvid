@@ -322,6 +322,21 @@ export const video: Guide = {
             ["Radial Wipe", "Origin: Center or a corner · Softness"],
           ],
         },
+        { type: "h3", text: "What gets blended" },
+        {
+          type: "list",
+          items: [
+            "The start of the blend (comp A) is everything beneath the FX clip at its first frame, and the end (comp B) is everything beneath it at its last frame.",
+            "Comp A holds on its last frame after its clips end, and comp B holds on its first frame before its clips start. Moving video freezes for that part of the Transition. To keep it moving, extend the clips so they overlap the whole FX clip.",
+            "A clip that starts and ends inside the FX clip is in neither comp, so it doesn't show at all. For example, a short clip between two others, all under one Transition, is skipped. Put it on a layer above the FX clip, or split the Transition into two.",
+            "Only the topmost FX clip with a Transition (or an Order) governs the layers beneath it. Stacking two Transition FX clips over the same span on different layers isn't supported yet and can leave the picture partly transparent. Use one Transition per cut.",
+          ],
+        },
+        { type: "h3", text: "Transitions and the Order animation" },
+        {
+          type: "p",
+          text: "The global **Order** starts with its Animation on, using **Squish** (its entrance style, labeled **Transition**; the other style is **Push**). It animates each clip in as it starts and out as it ends, so a plain cut between two clips on the same layer collapses the outgoing clip and grows the incoming one, with black frames between. Inside a Transition it empties the held comps, so the blend dips to black instead of mixing the two clips. Until that's fixed, turn off the global Order's **Animation** toggle for clean cuts and Transitions.",
+        },
       ],
     },
     {
