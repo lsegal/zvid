@@ -411,10 +411,19 @@ export const video: Guide = {
         {
           type: "list",
           items: [
-            "**Canvas**: 1080p 16:9 (1920 × 1080), 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom size from 16 to 7680, with aspect lock and a swap button.",
+            "**Canvas**: 1080p 16:9 (1920 × 1080), 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom size. Custom width and height must be even whole numbers from 16 to 7680 px, since video encoders need even sizes. With the aspect lock on, the other side follows and is rounded to an even size. The swap button flips width and height.",
             "**Frame rate**: 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, or a custom rate.",
             "**Session length**: set where the timeline, preview and export end, or leave it to end with the last clip.",
+            "**Video encoding** and **Audio**: the session's video codec, quality or bitrate, and audio bitrate and sample rate. The Export dialog starts from these; see the [Export settings](../export/#output).",
           ],
+        },
+        {
+          type: "p",
+          text: "Changing the frame rate leaves clips at their musical (beat) positions. A set session length keeps its time and is recounted in frames at the new rate, and [motion](../motion/#clip-mode) timings, which are counted in frames, play faster or slower in seconds. Everything you change in the dialog is one undo step.",
+        },
+        {
+          type: "p",
+          text: "Sessions store positions in whole frames at the session rate. At rates where beats fall between frames, such as the NTSC rates (23.976, 29.97, 59.94) or 128 BPM at 30 fps, clip positions are rounded to the nearest frame when you save.",
         },
         {
           type: "figure",
