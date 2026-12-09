@@ -2,6 +2,7 @@ import { isEffectMedia, isImageMedia, type MediaItem } from "../media.ts";
 import { detectSessionFormat } from "../session-format.ts";
 import {
   applySessionSettings,
+  clampFrameRate,
   MIN_CANVAS_DIMENSION,
   sessionSettingsFromProject,
 } from "../session-settings.ts";
@@ -61,7 +62,7 @@ export function adoptPendingMediaFormat(project: ProjectState): ProjectState {
         canvasWidth: Math.max(MIN_CANVAS_DIMENSION, detected.width),
         canvasHeight: Math.max(MIN_CANVAS_DIMENSION, detected.height),
       }),
-    ...(detected.fps && { fps: detected.fps }),
+    ...(detected.fps && { fps: clampFrameRate(detected.fps) }),
   });
   return pending
     ? { ...formatted, mediaFormatPending: true }

@@ -483,6 +483,13 @@ describe("control surface errors", () => {
       failure(await zvid.call("update_session", { canvasWidth: 1281 })).code,
       "invalid_input",
     );
+    for (const fps of [1e6, 0.001]) {
+      assert.equal(
+        failure(await zvid.call("update_session", { fps })).code,
+        "invalid_input",
+      );
+    }
+    assert.equal(host.getProject().fps, 30);
   });
 
   it("checks effects and their parameters against the registry", async () => {
