@@ -32,16 +32,21 @@ const GREEN: Rgb = [0, 255, 0];
 // An even mix of the two.
 const RED_GREEN: Rgb = [128, 128, 0];
 
-// Points across the middle of the picture, left to right.
-const ACROSS: Point[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((x) => [x, 0.5]);
-// Points down the middle of the picture, top to bottom.
-const DOWN: Point[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((y) => [0.5, y]);
+// A point of the picture clear of the transform handles at its center.
+const CENTER: Point = [0.3, 0.3];
+
+// Points across the picture, left to right, above the transform handles at
+// its center.
+const ACROSS: Point[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((x) => [x, 0.3]);
+// Points down the picture, top to bottom, left of its center.
+const DOWN: Point[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((y) => [0.3, y]);
 
 const session = (page: Page) => zvid<Session>(page, "get_session");
 
 // A new 640 × 360 session at 120 BPM and 30 fps, two beats a second, with
-// `layers` layers. Without `order` its global Order is turned off, so clips
-// neither squish in and out (#1823) nor get a band each.
+// `layers` layers. Without `order` its global Order is removed, so clips
+// neither squish in and out (#1823) nor get a band each. Turning the Order
+// off is not enough: its Animation still runs.
 async function openSession(page: Page, layers: number, order = false) {
   await page.goto("/");
   await expect(page.locator('[data-timeline-lane-id="1"]')).toBeVisible();
@@ -59,13 +64,12 @@ async function openSession(page: Page, layers: number, order = false) {
       (effect) => effect.effectName === "Order",
     );
     expect(found).toHaveLength(1);
-    await zvid(page, "update_effect", {
-      effectId: found[0].id,
-      enabled: false,
-    });
+    await zvid(page, "remove_effect", { effectId: found[0].id });
   }
 }
 
+// A still of solid `color` on `layerId`: a fill clip whose Color doesn't
+// fade it in and out, as its Animation does by default.
 async function addFill(
   page: Page,
   layerId: string,
@@ -80,6 +84,13 @@ async function addFill(
     durationBeats,
     color,
   });
+  await zvid(page, "select_clip", { clipId: clip.id });
+  const animate = page
+    .locator('.fx-chain .fx-device-panel[aria-label="Color"]')
+    .locator(".fx-device-panel__animate");
+  await expect(animate).toHaveAttribute("aria-pressed", "true");
+  await animate.click();
+  await expect(animate).toHaveAttribute("aria-pressed", "false");
   return clip;
 }
 
@@ -246,8 +257,8 @@ test.describe("A Transition across a cut in a default session (#1823)", () => {
       value: 0,
     });
     // A Wipe Left at its midpoint: red on the left half, green on the right.
-    await expectColor(page, [0.25, 0.5], RED);
-    await expectColor(page, [0.75, 0.5], GREEN);
+    await expectColor(page, [0.25, 0.3], RED);
+    await expectColor(page, [0.75, 0.3], GREEN);
   });
 
   test("a plain cut has no black frames", async ({ page }) => {
@@ -311,7 +322,7 @@ test("a clip inside the Transition's span is not shown", async ({ page }) => {
   await addTransition(page, "1", { Type: "Dissolve" });
 
   await setPlayhead(page, 1);
-  await expectColor(page, [0.5, 0.5], RED);
+  await expectColor(page, CENTER, RED);
   for (const beat of [3.5, 4, 4.5]) {
     await setPlayhead(page, beat);
     for (const point of ACROSS) {
@@ -324,9 +335,9 @@ test("a clip inside the Transition's span is not shown", async ({ page }) => {
     }
   }
   await setPlayhead(page, 4);
-  await expectColor(page, [0.5, 0.5], RED_GREEN);
+  await expectColor(page, CENTER, RED_GREEN);
   await setPlayhead(page, 7);
-  await expectColor(page, [0.5, 0.5], GREEN);
+  await expectColor(page, CENTER, GREEN);
 });
 
 test("a Transition from an empty comp A blends from nothing into comp B", async ({
@@ -342,7 +353,7 @@ test("a Transition from an empty comp A blends from nothing into comp B", async 
     await setPlayhead(page, beat);
     const color = await expectColorWhere(
       page,
-      [0.5, 0.5],
+      CENTER,
       (rgb) => rgb[0] <= 32 && rgb[1] > rgb[2],
       "a shade of green",
     );
@@ -354,7 +365,7 @@ test("a Transition from an empty comp A blends from nothing into comp B", async 
   expect(greens[1]).toBeLessThan(180);
 
   await setPlayhead(page, 7);
-  await expectColor(page, [0.5, 0.5], GREEN);
+  await expectColor(page, CENTER, GREEN);
 });
 
 test("turning the Transition off shows the plain cut, and Undo brings it back", async ({
@@ -365,21 +376,21 @@ test("turning the Transition off shows the plain cut, and Undo brings it back", 
   const { effect } = await addTransition(page, "1", { Type: "Dissolve" });
 
   await setPlayhead(page, 4);
-  await expectColor(page, [0.5, 0.5], RED_GREEN);
+  await expectColor(page, CENTER, RED_GREEN);
 
   await zvid(page, "update_effect", { effectId: effect.id, enabled: false });
   expect((await transition(page, effect.id)).enabled).toBe(false);
   await setPlayhead(page, 3.9);
-  await expectColor(page, [0.5, 0.5], RED);
+  await expectColor(page, CENTER, RED);
   await setPlayhead(page, 4.1);
-  await expectColor(page, [0.5, 0.5], GREEN);
+  await expectColor(page, CENTER, GREEN);
 
   await undoFromMenu(page);
   await expect
     .poll(async () => (await transition(page, effect.id)).enabled)
     .toBe(true);
   await setPlayhead(page, 4);
-  await expectColor(page, [0.5, 0.5], RED_GREEN);
+  await expectColor(page, CENTER, RED_GREEN);
 });
 
 test("switching Type keeps Direction and Softness and shows only the new type's controls", async ({
@@ -393,9 +404,7 @@ test("switching Type keeps Direction and Softness and shows only the new type's 
     Softness: 0.5,
   });
 
-  const card = page.locator(`.clip-card[data-clip-id="${clip.id}"]`);
-  await card.locator(".clip-card__body").click();
-  await expect(card).toHaveClass(/clip-card--selected/);
+  await zvid(page, "select_clip", { clipId: clip.id });
   const device = page.locator(
     '.fx-chain .fx-device-panel[aria-label="Transition"]',
   );

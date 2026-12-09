@@ -32,16 +32,21 @@ const GREEN: Rgb = [0, 255, 0];
 // An even mix of the two.
 const RED_GREEN: Rgb = [128, 128, 0];
 
-// Points across the middle of the picture, left to right.
-const ACROSS: Point[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((x) => [x, 0.5]);
-// Points down the middle of the picture, top to bottom.
-const DOWN: Point[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((y) => [0.5, y]);
+// A point of the picture clear of the transform handles at its center.
+const CENTER: Point = [0.3, 0.3];
+
+// Points across the picture, left to right, above the transform handles at
+// its center.
+const ACROSS: Point[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((x) => [x, 0.3]);
+// Points down the picture, top to bottom, left of its center.
+const DOWN: Point[] = [0.1, 0.3, 0.5, 0.7, 0.9].map((y) => [0.3, y]);
 
 const session = (page: Page) => zvid<Session>(page, "get_session");
 
 // A new 640 × 360 session at 120 BPM and 30 fps, two beats a second, with
-// `layers` layers. Without `order` its global Order is turned off, so clips
-// neither squish in and out (#1823) nor get a band each.
+// `layers` layers. Without `order` its global Order is removed, so clips
+// neither squish in and out (#1823) nor get a band each. Turning the Order
+// off is not enough: its Animation still runs.
 async function openSession(page: Page, layers: number, order = false) {
   await page.goto("/");
   await expect(page.locator('[data-timeline-lane-id="1"]')).toBeVisible();
@@ -59,13 +64,12 @@ async function openSession(page: Page, layers: number, order = false) {
       (effect) => effect.effectName === "Order",
     );
     expect(found).toHaveLength(1);
-    await zvid(page, "update_effect", {
-      effectId: found[0].id,
-      enabled: false,
-    });
+    await zvid(page, "remove_effect", { effectId: found[0].id });
   }
 }
 
+// A still of solid `color` on `layerId`: a fill clip whose Color doesn't
+// fade it in and out, as its Animation does by default.
 async function addFill(
   page: Page,
   layerId: string,
@@ -80,6 +84,13 @@ async function addFill(
     durationBeats,
     color,
   });
+  await zvid(page, "select_clip", { clipId: clip.id });
+  const animate = page
+    .locator('.fx-chain .fx-device-panel[aria-label="Color"]')
+    .locator(".fx-device-panel__animate");
+  await expect(animate).toHaveAttribute("aria-pressed", "true");
+  await animate.click();
+  await expect(animate).toHaveAttribute("aria-pressed", "false");
   return clip;
 }
 
@@ -217,10 +228,47 @@ const isRedOrGreen = (color: Rgb) =>
 const isOpaqueRedGreen = (color: Rgb) =>
   color[2] <= 16 && Math.abs(color[0] + color[1] - 255) <= 24;
 
+const P: Point[] = [[0.1,0.3],[0.3,0.3],[0.7,0.3],[0.9,0.7]];
+async function dump(page: Page, label: string, beats: number[]) {
+  for (const beat of beats) {
+    await setPlayhead(page, beat);
+    await page.waitForTimeout(1200);
+    const cs = [];
+    for (const p of P) cs.push((await colorAt(page, p)).join(","));
+    console.log(label, beat, cs.join(" | "));
+  }
+}
+test(`d`, async ({ page }) => {
+  await openSession(page, 2);
+  await addFill(page, "2", 0, 3, "#ff0000");
+  await addFill(page, "2", 3, 2, "#0000ff");
+  await addFill(page, "2", 5, 3, "#00ff00");
+  await addTransition(page, "1", { Type: "Dissolve" });
+  await dump(page, `d`, [1, 2.5, 3.5, 4, 4.5, 5.5, 7]);
+});
+test("e", async ({ page }) => {
+  await openSession(page, 2);
+  await addFill(page, "2", 4, 4, "#00ff00");
+  await addTransition(page, "1", { Type: "Dissolve" });
+  await dump(page, "e", [1, 2.5, 3.5, 4, 4.5, 5.5, 7]);
+});
+test("f", async ({ page }) => {
+  await openSession(page, 2);
+  await addCut(page, "2");
+  const { effect } = await addTransition(page, "1", { Type: "Dissolve" });
+  await dump(page, "f-on", [3, 3.9, 4, 4.1, 5]);
+  await zvid(page, "update_effect", { effectId: effect.id, enabled: false });
+  await dump(page, "f-off", [3.9, 4, 4.1]);
+});
 
-test("fx", async ({ page }) => {
+test("cut", async ({ page }) => {
+  await openSession(page, 1);
+  await addCut(page, "1");
+  await dump(page, "cut", [3.6, 3.9, 3.97, 4, 4.03, 4.1]);
+});
+test("orderOn", async ({ page }) => {
   await openSession(page, 2, true);
   await addCut(page, "2");
   await addTransition(page, "1", { Type: "Dissolve" });
-  console.log(JSON.stringify((await session(page)).effects, null, 1));
+  await dump(page, "orderOn", [3.9, 4, 4.1]);
 });
