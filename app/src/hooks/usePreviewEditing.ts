@@ -30,6 +30,7 @@ import {
   type SessionEffect,
   setEffectParameter,
 } from "../fx-stack";
+import { MOVE_PATH_HISTORY_LABEL } from "../fx/effects/move/move-edit.ts";
 import {
   getPreviewEditTrackId,
   moveHistoryLabel,
@@ -55,8 +56,6 @@ import {
 import { getSourceRenderedId } from "../render-clips.ts";
 import { isTextClip } from "../text-clip.ts";
 import { resolveTextStyle } from "../text-style.ts";
-
-const MOVE_PATH_HISTORY_LABEL = "Edit Move path";
 
 export type PreviewEditingInputs = {
   bpm: number;

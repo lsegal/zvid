@@ -8,6 +8,8 @@ export type FxSetParameter = (
   key: string,
   value: number | string,
   mode: FxEditMode,
+  // The undo label for a commit, in place of "Change <parameter>".
+  label?: string,
 ) => void;
 
 // Props every parameter control receives from FxParameterControl.

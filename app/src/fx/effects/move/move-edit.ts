@@ -17,6 +17,10 @@ export type MoveParameterValues = Record<string, number | string>;
 
 export const MOVE_WAYPOINTS_KEY = "Waypoints";
 
+// The undo label for editing a Move's points: dragging, adding or removing
+// them, on the preview or from the Move device's chips.
+export const MOVE_PATH_HISTORY_LABEL = "Edit Move path";
+
 const FIELD_KEYS: Record<keyof LayerTransform, string> = {
   positionX: "PositionX",
   positionY: "PositionY",
