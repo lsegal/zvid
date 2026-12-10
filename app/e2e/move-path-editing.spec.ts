@@ -448,13 +448,11 @@ test("a point off the canvas keeps a grabbable dot that drags it back, as one un
   );
   const before = await moveParameters(page, moveId);
 
-  // The dot moves the point by the pointer's travel: 1.3 canvas widths
-  // right brings X from −150% to −20%, and a tenth of its height down.
-  const canvas = await page
-    .locator(".composition-player__canvas")
-    .boundingBox();
-  if (!canvas) throw new Error("The preview is not visible");
-  await drag(page, from, { x: canvas.width * 1.3, y: canvas.height * 0.1 });
+  // The dot moves the point by the pointer's travel, in the 640 × 360
+  // canvas as the preview fits it: 1.3 canvas widths right brings X from
+  // −150% to −20%, and a tenth of its height down brings Y to 10%.
+  const width = Math.min(preview.width, (preview.height * 640) / 360);
+  await drag(page, from, { x: width * 1.3, y: ((width * 360) / 640) * 0.1 });
 
   await expect
     .poll(() => parameter(page, moveId, "EndPositionX"))
