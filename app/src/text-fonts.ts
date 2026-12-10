@@ -304,8 +304,9 @@ function listenForOnline() {
  */
 export function retryMissingFonts() {
   return Promise.all(
-    Array.from(missingFaces, ([key, { face }]) =>
-      pendingFaces.get(key) ?? startLoad(face, key),
+    Array.from(
+      missingFaces,
+      ([key, { face }]) => pendingFaces.get(key) ?? startLoad(face, key),
     ),
   );
 }
