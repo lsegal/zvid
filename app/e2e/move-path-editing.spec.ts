@@ -34,11 +34,15 @@ const SMALL = Object.fromEntries(
 
 // A new 640 × 360 session at 120 BPM, two beats a second, without its global
 // Order, holding a red fill over beats 0 to 8 on Layer 1 with a Move in its
-// clip stack set to `parameters`. The clip is selected, so the preview draws
-// the Move's path.
+// clip stack with `waypoints` waypoints, set to `parameters`. The clip is
+// selected, so the preview draws the Move's path. The Waypoints count has no
+// control, on the device or the control surface, so the device's chips add
+// the waypoints.
 async function openMove(
   page: Page,
-  parameters: Record<string, number | string>,
+  { waypoints = 0, ...parameters }: Record<string, number | string> & {
+    waypoints?: number;
+  },
 ) {
   await page.goto("/");
   await expect(page.locator('[data-timeline-lane-id="1"]')).toBeVisible();
@@ -66,6 +70,13 @@ async function openMove(
     target: "clip",
     targetId: clip.id,
   });
+  await zvid(page, "select_clip", { clipId: clip.id });
+  for (let index = 1; index <= waypoints; index += 1) {
+    await chips(page)
+      .getByRole("button", { name: `Add Waypoint ${index}`, exact: true })
+      .click();
+    await expect(dot(page, index)).toBeVisible();
+  }
   for (const [key, value] of Object.entries({ ...SMALL, ...parameters })) {
     await zvid(page, "set_effect_parameter", {
       effectId: move.id,
@@ -73,7 +84,6 @@ async function openMove(
       value,
     });
   }
-  await zvid(page, "select_clip", { clipId: clip.id });
   // The fill's Color fades it in and out by default; hold it steady.
   const animate = device(page, "Color").locator(".fx-device-panel__animate");
   await expect(animate).toHaveAttribute("aria-pressed", "true");
@@ -189,27 +199,27 @@ async function drag(
 // Start left, End right, and two waypoints above and below the line between
 // them, on a smooth curve.
 const TWO_WAYPOINTS = {
-  StartPositionX: -0.6,
+  StartPositionX: -0.35,
   StartPositionY: 0,
-  EndPositionX: 0.6,
+  EndPositionX: 0.35,
   EndPositionY: 0,
-  Waypoints: "2",
+  waypoints: 2,
   Path: "Curve",
-  Point1PositionX: -0.2,
-  Point1PositionY: -0.4,
-  Point2PositionX: 0.2,
-  Point2PositionY: 0.4,
+  Point1PositionX: -0.12,
+  Point1PositionY: -0.25,
+  Point2PositionX: 0.12,
+  Point2PositionY: 0.25,
 };
 
 const FOUR_WAYPOINTS = {
   ...TWO_WAYPOINTS,
-  Waypoints: "4",
-  Point1PositionX: -0.36,
-  Point2PositionX: -0.12,
-  Point3PositionX: 0.12,
-  Point3PositionY: -0.4,
-  Point4PositionX: 0.36,
-  Point4PositionY: 0.4,
+  waypoints: 4,
+  Point1PositionX: -0.21,
+  Point2PositionX: -0.07,
+  Point3PositionX: 0.07,
+  Point3PositionY: -0.25,
+  Point4PositionX: 0.21,
+  Point4PositionY: 0.25,
 };
 
 test("clicking the path adds a waypoint under the pointer", async ({
@@ -288,8 +298,8 @@ for (const how of ["right-click", "Alt-click"] as const) {
     await expect.poll(() => waypointCount(page, moveId)).toBe(1);
     expect(await dotNames(page)).toEqual(["start", "1", "end"]);
     // The old waypoint 2 is now waypoint 1.
-    expect(await parameter(page, moveId, "Point1PositionX")).toBeCloseTo(0.2);
-    expect(await parameter(page, moveId, "Point1PositionY")).toBeCloseTo(0.4);
+    expect(await parameter(page, moveId, "Point1PositionX")).toBeCloseTo(0.12);
+    expect(await parameter(page, moveId, "Point1PositionY")).toBeCloseTo(0.25);
     // Removing waypoint 1 selects the point before it, the Start.
     await expect(dot(page, "start")).toHaveAttribute("aria-pressed", "true");
     await expect(
@@ -300,8 +310,8 @@ for (const how of ["right-click", "Alt-click"] as const) {
 
     await undoFromMenu(page);
     await expect.poll(() => waypointCount(page, moveId)).toBe(2);
-    expect(await parameter(page, moveId, "Point1PositionX")).toBeCloseTo(-0.2);
-    expect(await parameter(page, moveId, "Point2PositionX")).toBeCloseTo(0.2);
+    expect(await parameter(page, moveId, "Point1PositionX")).toBeCloseTo(-0.12);
+    expect(await parameter(page, moveId, "Point2PositionX")).toBeCloseTo(0.12);
     expect(await dotNames(page)).toEqual(["start", "1", "2", "end"]);
   });
 }
@@ -310,8 +320,8 @@ test("the device's chips add the next waypoint and remove the selected one", asy
   page,
 }) => {
   const { moveId } = await openMove(page, {
-    StartPositionX: -0.6,
-    EndPositionX: 0.6,
+    StartPositionX: -0.35,
+    EndPositionX: 0.35,
   });
   const group = chips(page);
   const add = (index: number) =>
@@ -369,9 +379,9 @@ test("dragging a dot moves only that point, as one undo step", async ({
 
   await expect
     .poll(() => parameter(page, moveId, "Point1PositionX"))
-    .toBeGreaterThan(-0.2);
+    .toBeGreaterThan(-0.12);
   const after = await moveParameters(page, moveId);
-  expect(Number(after.Point1PositionY)).toBeGreaterThan(-0.4);
+  expect(Number(after.Point1PositionY)).toBeGreaterThan(-0.25);
   const changed = Object.keys(after).filter(
     (key) => String(after[key]) !== String(before[key]),
   );
@@ -384,8 +394,8 @@ test("dragging a dot moves only that point, as one undo step", async ({
   await undoFromMenu(page);
   await expect
     .poll(() => parameter(page, moveId, "Point1PositionX"))
-    .toBeCloseTo(-0.2);
-  expect(await parameter(page, moveId, "Point1PositionY")).toBeCloseTo(-0.4);
+    .toBeCloseTo(-0.12);
+  expect(await parameter(page, moveId, "Point1PositionY")).toBeCloseTo(-0.25);
 });
 
 test("dragging a dot far off the canvas clamps it to ±200%", async ({
@@ -415,7 +425,7 @@ test("Shift keeps a dot's drag to one axis", async ({ page }) => {
   await expect
     .poll(() => parameter(page, moveId, "Point2PositionX"))
     .toBeGreaterThan(0.2);
-  expect(await parameter(page, moveId, "Point2PositionY")).toBeCloseTo(0.4);
+  expect(await parameter(page, moveId, "Point2PositionY")).toBeCloseTo(0.25);
 
   // Mostly down: only Y changes.
   const x = await parameter(page, moveId, "Point1PositionX");
@@ -424,7 +434,7 @@ test("Shift keeps a dot's drag to one axis", async ({ page }) => {
   });
   await expect
     .poll(() => parameter(page, moveId, "Point1PositionY"))
-    .toBeGreaterThan(-0.4);
+    .toBeGreaterThan(-0.25);
   expect(await parameter(page, moveId, "Point1PositionX")).toBeCloseTo(x);
 });
 
@@ -524,13 +534,13 @@ test.describe("rendering", () => {
   test("the picture follows the path the dots draw", async ({ page }) => {
     await openMove(page, {
       Motion: "Linear",
-      StartPositionX: -0.5,
-      StartPositionY: -0.3,
-      EndPositionX: 0.5,
-      EndPositionY: -0.3,
-      Waypoints: "1",
+      StartPositionX: -0.3,
+      StartPositionY: -0.2,
+      EndPositionX: 0.3,
+      EndPositionY: -0.2,
+      waypoints: 1,
       Point1PositionX: 0,
-      Point1PositionY: 0.3,
+      Point1PositionY: 0.2,
     });
 
     // With a Linear Motion and one waypoint, the clip reaches the waypoint
