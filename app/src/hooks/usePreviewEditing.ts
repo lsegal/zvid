@@ -25,12 +25,12 @@ import type {
   PreviewTextEdit,
 } from "../components/PreviewTransformOverlay";
 import { isMoveEffectName, parseLayerMove } from "../composition-transform.ts";
+import { MOVE_PATH_HISTORY_LABEL } from "../fx/effects/move/move-edit.ts";
 import {
   clipEffectTrackId,
   type SessionEffect,
   setEffectParameter,
 } from "../fx-stack";
-import { MOVE_PATH_HISTORY_LABEL } from "../fx/effects/move/move-edit.ts";
 import {
   getPreviewEditTrackId,
   moveHistoryLabel,

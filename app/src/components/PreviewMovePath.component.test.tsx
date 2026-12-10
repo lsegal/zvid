@@ -226,4 +226,33 @@ describe("PreviewMovePath", () => {
       .toBe("A Move has at most 4 waypoints");
     expect(edits.length).toBe(count);
   });
+
+  test("pins a point past the preview's edge just inside it, and drags it back", async () => {
+    // End is 800px left of and 675px below the monitor's top-left corner.
+    const edits = await renderMonitor({
+      EndPositionX: -1.5,
+      EndPositionY: 1.5,
+    });
+    await expect.poll(() => dot("end")).not.toBeNull();
+
+    expect(dotCenter("end")).toEqual({ x: 12, y: 588 });
+    expect(dot("end")?.dataset.pinned).toBe("true");
+    expect(dot("end")?.title).toBe("End is off the preview. Drag to move it.");
+    expect(dot("start")?.dataset.pinned).toBeUndefined();
+
+    // Dragging the pinned dot moves the point by the pointer's travel.
+    const origin = monitorOrigin();
+    await mouse.move(origin.x + 12, origin.y + 588);
+    await mouse.down();
+    await mouse.move(origin.x + 412, origin.y + 288, { steps: 5 });
+    await mouse.up();
+
+    expect(edits.at(-1)?.mode).toBe("commit");
+    expect(edits.at(-2)?.values.EndPositionX).toBeCloseTo(
+      -1.5 + (400 * SCALE) / CANVAS.width,
+    );
+    expect(edits.at(-2)?.values.EndPositionY).toBeCloseTo(
+      1.5 - (300 * SCALE) / CANVAS.height,
+    );
+  });
 });
