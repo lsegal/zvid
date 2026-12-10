@@ -197,7 +197,7 @@ export const motion: Guide = {
       blocks: [
         {
           type: "p",
-          text: "There's no keyframe or automation lane. For a hand-placed path, use **Move**: set a Start and End placement and add up to four waypoints along a straight or curved path, with a Motion curve across the clip. For everything else, Clip, Reactive and LFO cover the moves you'd usually keyframe, and they follow your edits and tempo automatically.",
+          text: "There's no keyframe or automation lane. For a hand-placed path, use **Move**, and [edit its path on the preview](../video/#move-path): set a Start and End placement and add up to four waypoints along a straight or curved path, with a Motion curve across the clip. For everything else, Clip, Reactive and LFO cover the moves you'd usually keyframe, and they follow your edits and tempo automatically.",
         },
       ],
     },
