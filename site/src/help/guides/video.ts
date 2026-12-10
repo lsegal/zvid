@@ -105,7 +105,7 @@ export const video: Guide = {
               "X, Y ±200% (0) · Width, Height 5–800% (100%) · Origin X, Y ±100% (0) · Rotation ±180° (0°)",
             ],
             [
-              "**Move**: travels from a start to an end placement over each clip, optionally through up to four waypoints.",
+              "**Move**: travels from a start to an end placement over each clip, optionally through up to four waypoints. Edit its path on the preview; see [Move paths](#move-path).",
               "Motion Linear, Ease In, Ease Out, Ease In Out (Ease In Out) · Start, Points 1–4 and End, each with Transform's controls · Path Lines or Curve (Curve)",
             ],
             [
@@ -279,7 +279,14 @@ export const video: Guide = {
         },
         {
           type: "p",
-          text: "The font picker searches three groups: **Bundled** fonts (Inter, Montserrat, Playfair Display, Bebas Neue, Anton, Space Grotesk, IBM Plex Mono), popular **Google Fonts** (and any other family by name), and **Local** fonts on your computer. Local fonts may look different for collaborators who don't have them.",
+          text: "The font picker searches three groups: **Bundled** fonts (Inter, Montserrat, Playfair Display, Bebas Neue, Anton, Space Grotesk, IBM Plex Mono), popular **Google Fonts** (and any other family by name), and **Local** fonts on your computer. Local fonts may look different for collaborators who don't have them. Type a name that isn't listed to get **Use Google Font “…”**.",
+        },
+        {
+          type: "list",
+          items: [
+            "A font that can't be loaded, such as a misspelled Google family, a Local font missing on this machine, or any Google font with no network, shows **Font not available: <name>** on the Text device and draws in Inter.",
+            "**Weight** lists only the weights a bundled font has. If the stored weight isn't one of them, the nearest weight is shown and drawn, and the stored weight comes back when you pick a font that has it.",
+          ],
         },
       ],
     },
@@ -412,6 +419,44 @@ export const video: Guide = {
           shot: "video-scopes",
           alt: "The Scopes panel under the preview showing a vectorscope during playback.",
           width: 480,
+        },
+      ],
+    },
+    {
+      id: "move-path",
+      title: "Move paths",
+      blocks: [
+        {
+          type: "p",
+          text: "When a clip with a **Move** is selected, the preview draws its motion path: **Start**, the numbered waypoints and **End** as dots joined by the path.",
+        },
+        {
+          type: "table",
+          compact: true,
+          head: ["To", "Do this"],
+          rows: [
+            [
+              "Move a point",
+              "Drag its dot. Hold [[Shift]] to lock to one axis.",
+            ],
+            [
+              "Add a waypoint",
+              "Click the path where you want it. A Move has at most four waypoints; clicking the path at the limit shows a hint instead.",
+            ],
+            ["Remove a waypoint", "Right-click or [[Alt]]-click its dot."],
+          ],
+        },
+        {
+          type: "p",
+          text: "On the Move device, the **Start**, **1**–**4** and **End** chips pick which point the knobs edit, and they stay in sync with the dot you last touched on the preview. A dimmed chip adds the next waypoint, and **Remove** deletes the selected one.",
+        },
+        {
+          type: "list",
+          items: [
+            "X and Y run from −200% to +200%, so a point can sit off the canvas, for a layer that flies in from off-screen. Edit off-canvas points with the knobs for now.",
+            "The path is drawn from the Move as stored. A Reactive or LFO in its Animation section can make playback stray from the drawn path.",
+            "A Move runs over **each** clip, so splitting a clip gives each half the whole Move.",
+          ],
         },
       ],
     },
