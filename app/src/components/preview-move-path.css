@@ -85,6 +85,7 @@
    dashed so it reads as a marker for a point out of view. */
 .preview-move-path__dot--pinned {
   border-style: dashed;
+  border-color: #fff;
 }
 
 .preview-move-path__dot:focus-visible {
