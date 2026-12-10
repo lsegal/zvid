@@ -224,12 +224,22 @@ export function resolveFontFace(
 
 // Loading state, shared by every renderer and the FX panel.
 
-type FaceStatus = "loading" | "ready";
+// A face is "missing" once it failed to load. It is drawn in the default
+// font meanwhile, but loading it is retried, since the failure may only have
+// been the network dropping for a moment (#1844).
+type FaceStatus = "loading" | "ready" | "missing";
+
+// How long a missing face waits before asking for it again retries it.
+export const MISSING_FONT_RETRY_MS = 5000;
 
 const faceStatuses = new Map<string, FaceStatus>();
+const pendingFaces = new Map<string, Promise<void>>();
+// The faces that failed to load and when they last failed.
+const missingFaces = new Map<string, { face: FontFace; failedAt: number }>();
 const googleStylesheets = new Map<string, Promise<boolean>>();
 let missingFonts: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
+let retryOnOnline = false;
 
 function faceKey(face: FontFace) {
   return `${face.value}|${face.weight}|${face.italic ? "italic" : "normal"}`;
@@ -254,10 +264,51 @@ export function getMissingFonts() {
   return missingFonts;
 }
 
-function markMissing(value: string) {
-  if (!missingFonts.has(value)) {
-    missingFonts = new Set([...missingFonts, value]);
+function markMissing(face: FontFace, key: string) {
+  faceStatuses.set(key, "missing");
+  missingFaces.set(key, { face, failedAt: Date.now() });
+  if (!missingFonts.has(face.value)) {
+    missingFonts = new Set([...missingFonts, face.value]);
   }
+  listenForOnline();
+}
+
+// The font loaded after all, so it is drawn as chosen again. Its other faces
+// that failed are loaded afresh the next time they are drawn.
+function markAvailable(value: string) {
+  if (!missingFonts.has(value)) {
+    return;
+  }
+  missingFonts = new Set([...missingFonts].filter((font) => font !== value));
+  for (const [key, entry] of missingFaces) {
+    if (entry.face.value === value) {
+      missingFaces.delete(key);
+      faceStatuses.delete(key);
+    }
+  }
+}
+
+function listenForOnline() {
+  if (retryOnOnline || typeof window === "undefined") {
+    return;
+  }
+  retryOnOnline = true;
+  window.addEventListener("online", () => {
+    void retryMissingFonts();
+  });
+}
+
+/**
+ * Tries loading every face that failed to load again, such as once the
+ * network is back. Fonts that load are no longer reported missing.
+ */
+export function retryMissingFonts() {
+  return Promise.all(
+    Array.from(
+      missingFaces,
+      ([key, { face }]) => pendingFaces.get(key) ?? startLoad(face, key),
+    ),
+  );
 }
 
 function getFontSet(): FontFaceSet | undefined {
@@ -280,7 +331,8 @@ export function googleFontsCssUrl(
 }
 
 // Adds a Google Fonts stylesheet once per URL. Resolves false when it
-// can't be loaded, such as for a family Google doesn't have.
+// can't be loaded, such as for a family Google doesn't have or while
+// offline, and is fetched again the next time it is asked for.
 export function loadGoogleStylesheet(url: string) {
   let loaded = googleStylesheets.get(url);
   if (!loaded) {
@@ -292,6 +344,7 @@ export function loadGoogleStylesheet(url: string) {
       link.onload = () => resolve(true);
       link.onerror = () => {
         link.remove();
+        googleStylesheets.delete(url);
         resolve(false);
       };
       document.head.append(link);
@@ -350,7 +403,8 @@ export function isFontFaceReady(face: FontFace) {
   }
   const key = faceKey(face);
   const status = faceStatuses.get(key);
-  if (status === "ready") {
+  if (status === "ready" || status === "missing") {
+    // A missing font is drawn in the default font, so it holds nothing back.
     return true;
   }
   if (!status) {
@@ -359,27 +413,62 @@ export function isFontFaceReady(face: FontFace) {
   return false;
 }
 
-/** Loads the face, resolving once it is ready or reported missing. */
-export async function loadFontFace(face: FontFace) {
+/**
+ * Loads the face, resolving once it is ready or reported missing. A face
+ * that failed to load is tried again once `MISSING_FONT_RETRY_MS` has passed.
+ */
+export function loadFontFace(face: FontFace) {
   const fonts = getFontSet();
   const key = faceKey(face);
   if (!fonts || faceStatuses.get(key) === "ready") {
-    return;
+    return Promise.resolve();
   }
-  faceStatuses.set(key, "loading");
-  let available: boolean;
-  try {
-    available = await loadFace(face, fonts);
-  } catch {
-    available = false;
+  const pending = pendingFaces.get(key);
+  if (pending) {
+    return pending;
   }
-  if (!available) {
-    markMissing(face.value);
+  const missing = missingFaces.get(key);
+  if (missing && Date.now() - missing.failedAt < MISSING_FONT_RETRY_MS) {
+    return Promise.resolve();
   }
-  // A missing font is drawn in the default font from now on, so this face
-  // no longer holds anything back.
-  faceStatuses.set(key, "ready");
-  notify();
+  return startLoad(face, key);
+}
+
+function startLoad(face: FontFace, key: string) {
+  const fonts = getFontSet();
+  if (!fonts) {
+    return Promise.resolve();
+  }
+  if (!faceStatuses.has(key)) {
+    faceStatuses.set(key, "loading");
+  }
+  const load = (async () => {
+    let available: boolean;
+    try {
+      available = await loadFace(face, fonts);
+    } catch {
+      available = false;
+    }
+    pendingFaces.delete(key);
+    if (available) {
+      faceStatuses.set(key, "ready");
+      missingFaces.delete(key);
+      markAvailable(face.value);
+      // A Google font loading again means the network is back, so the
+      // others that failed are worth another try.
+      if (
+        parseFontChoice(face.value).source === "google" &&
+        missingFaces.size > 0
+      ) {
+        void retryMissingFonts();
+      }
+    } else {
+      markMissing(face, key);
+    }
+    notify();
+  })();
+  pendingFaces.set(key, load);
+  return load;
 }
 
 /** Loads the face each text style draws in, as `loadFontFace` does. */
