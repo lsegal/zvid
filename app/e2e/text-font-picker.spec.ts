@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { zvid } from "./control-surface.ts";
 
@@ -6,6 +8,8 @@ import { zvid } from "./control-surface.ts";
 // are built through the app's control surface, window.zvid. Google Fonts are
 // blocked, so nothing here depends on the network: the bundled fonts are
 // served with the app, and a Google font fails to load as it would offline.
+// The network-recovery check (#1844) then serves the font hosts from a local
+// fixture, still without the live network.
 test.use({ viewport: { width: 1600, height: 1200 } });
 test.describe.configure({ timeout: 90_000 });
 
@@ -16,11 +20,10 @@ type Effect = {
 };
 type Session = { effects: Effect[] };
 
+const FONT_HOSTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
+
 test.beforeEach(async ({ context }) => {
-  await context.route(
-    /^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
-    (route) => route.abort(),
-  );
+  await context.route(FONT_HOSTS, (route) => route.abort());
 });
 
 // A new 640 × 360 session holding a selected text clip over beats 0 to 8,
@@ -199,4 +202,53 @@ test("a weight the next font lacks shows as Regular and comes back with a font t
   await chooseFont(page, "Inter");
   await expect(weight(page)).toHaveText("Black");
   expect(await textParameter(page, effectId, "FontWeight")).toBe("Black");
+});
+
+test("a Google font that failed offline loads once the network is back", async ({
+  page,
+  context,
+}) => {
+  const effectId = await openText(page);
+  await chooseFont(page, "Lobster");
+  await expect
+    .poll(() => textParameter(page, effectId, "FontFamily"))
+    .toBe("google:Lobster");
+  await expect(device(page)).toContainText("Font not available: Lobster");
+
+  // The network comes back: serve the font hosts from a local fixture, a
+  // stylesheet naming any font file as Lobster and a bundled font as it.
+  const font = readFileSync(
+    path.join(
+      import.meta.dirname,
+      "../node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2",
+    ),
+  );
+  const served: string[] = [];
+  await context.unroute(FONT_HOSTS);
+  await context.route(FONT_HOSTS, (route) => {
+    const url = new URL(route.request().url());
+    served.push(url.hostname);
+    const cors = { "access-control-allow-origin": "*" };
+    if (url.hostname === "fonts.googleapis.com") {
+      return route.fulfill({
+        headers: cors,
+        contentType: "text/css",
+        body: `@font-face { font-family: "Lobster"; src: url(https://fonts.gstatic.com/s/lobster/fixture.woff2) format("woff2"); }`,
+      });
+    }
+    return route.fulfill({
+      headers: cors,
+      contentType: "font/woff2",
+      body: font,
+    });
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+
+  await chooseFont(page, "Lobster");
+  await expect(device(page)).not.toContainText("Font not available");
+  expect(served).toContain("fonts.googleapis.com");
+  expect(served).toContain("fonts.gstatic.com");
+  expect(await textParameter(page, effectId, "FontFamily")).toBe(
+    "google:Lobster",
+  );
 });
