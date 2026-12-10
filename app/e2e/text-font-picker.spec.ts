@@ -134,10 +134,7 @@ test("searching lists a bundled match first, and offers any other name from Goog
   const options = picker.getByRole("option");
   await expect(options.first()).toHaveText("Bebas Neue");
   await expect(
-    picker
-      .locator('[cmdk-group-heading]')
-      .filter({ visible: true })
-      .first(),
+    picker.locator("[cmdk-group-heading]").filter({ visible: true }).first(),
   ).toHaveText("Bundled");
   await page.keyboard.press("Enter");
   await expect(picker).toHaveCount(0);
@@ -173,9 +170,7 @@ test("a font that can't be loaded is flagged, and the text still draws in Inter"
   await expect
     .poll(() => textParameter(page, effectId, "FontFamily"))
     .toBe("google:zzqx nonfont");
-  await expect(device(page)).toContainText(
-    "Font not available: zzqx nonfont",
-  );
+  await expect(device(page)).toContainText("Font not available: zzqx nonfont");
 
   // Drawn in the default font instead, so just as many pixels are lit.
   await expect

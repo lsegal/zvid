@@ -40,7 +40,10 @@ const SMALL = Object.fromEntries(
 // the waypoints.
 async function openMove(
   page: Page,
-  { waypoints = 0, ...parameters }: Record<string, number | string> & {
+  {
+    waypoints = 0,
+    ...parameters
+  }: Record<string, number | string> & {
     waypoints?: number;
   },
 ) {
@@ -419,9 +422,14 @@ test("Shift keeps a dot's drag to one axis", async ({ page }) => {
   const { moveId } = await openMove(page, TWO_WAYPOINTS);
 
   // Mostly sideways: only X changes.
-  await drag(page, await center(dot(page, 2)), { x: 60, y: 15 }, {
-    shift: true,
-  });
+  await drag(
+    page,
+    await center(dot(page, 2)),
+    { x: 60, y: 15 },
+    {
+      shift: true,
+    },
+  );
   await expect
     .poll(() => parameter(page, moveId, "Point2PositionX"))
     .toBeGreaterThan(0.2);
@@ -429,9 +437,14 @@ test("Shift keeps a dot's drag to one axis", async ({ page }) => {
 
   // Mostly down: only Y changes.
   const x = await parameter(page, moveId, "Point1PositionX");
-  await drag(page, await center(dot(page, 1)), { x: 12, y: 50 }, {
-    shift: true,
-  });
+  await drag(
+    page,
+    await center(dot(page, 1)),
+    { x: 12, y: 50 },
+    {
+      shift: true,
+    },
+  );
   await expect
     .poll(() => parameter(page, moveId, "Point1PositionY"))
     .toBeGreaterThan(-0.25);
