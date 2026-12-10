@@ -65,12 +65,37 @@ type DragState = {
 const DRAG_THRESHOLD_PX = 3;
 // How long the hint at the waypoint limit shows.
 const HINT_MS = 1600;
+// How far inside the preview's edge, in CSS pixels, a point off it is
+// pinned: half a selected dot and a little more, so all of it shows.
+const EDGE_INSET_PX = 12;
+
+// Where a point's dot goes on the preview: at the point, or pinned to the
+// nearest spot just inside the preview's edge when the point is past it, so
+// the dot can still be seen and dragged back. The preview clips anything
+// outside it.
+function placeDot(screen: Point, monitor: Size) {
+  const inset = (value: number, size: number) =>
+    Math.min(
+      Math.max(value, Math.min(EDGE_INSET_PX, size / 2)),
+      Math.max(size - EDGE_INSET_PX, size / 2),
+    );
+  const placed = {
+    x: inset(screen.x, monitor.width),
+    y: inset(screen.y, monitor.height),
+  };
+  return {
+    ...placed,
+    pinned: placed.x !== screen.x || placed.y !== screen.y,
+  };
+}
 
 // The selected clip's Move path over the preview: its Start, waypoints and
 // End as dots joined by the path the clip takes between them, with its other
 // Transforms and Moves where the playhead has them. Dragging a dot
 // moves that point, clicking the path adds a waypoint there, and
-// right-clicking (or Alt-clicking) a waypoint removes it. Only the dots and
+// right-clicking (or Alt-clicking) a waypoint removes it. A point past the
+// preview's edge keeps its dot pinned just inside the edge, so it can be
+// dragged back. Only the dots and
 // the path itself take the pointer; everywhere else reaches the transform
 // overlay beneath.
 export function PreviewMovePath({
@@ -331,23 +356,25 @@ export function PreviewMovePath({
             </polyline>
           </svg>
           {movePoints(waypointCount).map((point, index) => {
-            const screen = toScreen(path.points[index]);
+            const screen = placeDot(toScreen(path.points[index]), monitor);
             const name = describeMovePoint(point);
             const isWaypoint = typeof point === "number";
+            const where = screen.pinned ? " is off the preview" : "";
             return (
               <button
                 key={String(point)}
                 type="button"
                 className={`preview-move-path__dot preview-move-path__dot--${
                   isWaypoint ? "waypoint" : point
-                }`}
+                }${screen.pinned ? " preview-move-path__dot--pinned" : ""}`}
                 data-testid={`preview-move-point-${point}`}
+                data-pinned={screen.pinned || undefined}
                 aria-label={`${name} of the Move path`}
                 aria-pressed={point === selectedPoint}
                 title={
                   isWaypoint
-                    ? `${name}. Drag to move it, right-click or Alt-click to remove it.`
-                    : `${name}. Drag to move it.`
+                    ? `${name}${where}. Drag to move it, right-click or Alt-click to remove it.`
+                    : `${name}${where}. Drag to move it.`
                 }
                 style={{ left: screen.x, top: screen.y }}
                 onClick={(event) => {

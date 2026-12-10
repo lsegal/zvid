@@ -25,6 +25,7 @@ import type {
   PreviewTextEdit,
 } from "../components/PreviewTransformOverlay";
 import { isMoveEffectName, parseLayerMove } from "../composition-transform.ts";
+import { MOVE_PATH_HISTORY_LABEL } from "../fx/effects/move/move-edit.ts";
 import {
   clipEffectTrackId,
   type SessionEffect,
@@ -55,8 +56,6 @@ import {
 import { getSourceRenderedId } from "../render-clips.ts";
 import { isTextClip } from "../text-clip.ts";
 import { resolveTextStyle } from "../text-style.ts";
-
-const MOVE_PATH_HISTORY_LABEL = "Edit Move path";
 
 export type PreviewEditingInputs = {
   bpm: number;

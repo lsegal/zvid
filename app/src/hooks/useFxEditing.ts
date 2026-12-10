@@ -223,9 +223,15 @@ export function useFxEditing({
   );
 
   const setFxDeviceParameter = useCallback(
-    (device: FxDevice, key: string, value: number | string, mode: FxEditMode) =>
+    (
+      device: FxDevice,
+      key: string,
+      value: number | string,
+      mode: FxEditMode,
+      label?: string,
+    ) =>
       editEffects(
-        effectHistoryLabels.parameter(device.effectName, key),
+        label ?? effectHistoryLabels.parameter(device.effectName, key),
         (current) => setEffectParameter(current, device.id, key, value),
         mode,
       ),

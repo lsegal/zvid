@@ -81,6 +81,13 @@
     0 0 0 3px rgba(7, 8, 15, 0.6);
 }
 
+/* A point past the preview's edge: its dot is pinned just inside the edge,
+   dashed so it reads as a marker for a point out of view. */
+.preview-move-path__dot--pinned {
+  border-style: dashed;
+  border-color: #fff;
+}
+
 .preview-move-path__dot:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;

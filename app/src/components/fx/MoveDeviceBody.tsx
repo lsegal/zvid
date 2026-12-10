@@ -6,6 +6,7 @@ import {
   appendMoveWaypoint,
   clampMovePoint,
   describeMovePoint,
+  MOVE_PATH_HISTORY_LABEL,
   MOVE_WAYPOINTS_KEY,
   type MoveParameterValues,
   type MovePoint,
@@ -67,7 +68,8 @@ export function MoveDeviceBody({
         })),
       ),
     ]);
-  // Writes several parameters as one undo step.
+  // Writes several parameters as one undo step, named as the preview's path
+  // edits name it.
   const write = (values: MoveParameterValues) => {
     const entries = Object.entries(values);
     entries.forEach(([key, value], index) => {
@@ -76,6 +78,7 @@ export function MoveDeviceBody({
         key,
         value,
         index === entries.length - 1 ? "commit" : "transient",
+        MOVE_PATH_HISTORY_LABEL,
       );
     });
   };

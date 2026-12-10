@@ -20,12 +20,14 @@ async function openMove(parameters: Record<string, number | string> = {}) {
     parameters,
   );
   let latest: ProjectState = project;
+  let lastLabel: string | undefined;
   await render(
     <FxEditor
       project={project}
       selection={{ laneId: "2" }}
       onChange={(history: ProjectHistoryState<ProjectState>) => {
         latest = history.present;
+        lastLabel = history.past.at(-1)?.label;
       }}
     />,
   );
@@ -35,7 +37,7 @@ async function openMove(parameters: Record<string, number | string> = {}) {
     latest.effects
       .find((effect) => effect.id === effectId)
       ?.parameters.find((parameter) => parameter.key === key)?.value;
-  return { device, effectId, value };
+  return { device, effectId, value, undoLabel: () => lastLabel };
 }
 
 function rowLabel() {
@@ -81,11 +83,13 @@ describe("Move device", () => {
   });
 
   test("a dimmed chip adds a waypoint halfway along the last leg, and Remove takes it out", async () => {
-    const { device, value } = await openMove({ EndPositionX: 0.5 });
+    const { device, value, undoLabel } = await openMove({ EndPositionX: 0.5 });
 
     await device.getByRole("button", { name: "Add Waypoint 1" }).click();
     await expect.poll(() => value("Waypoints")).toBe("1");
     expect(Number(value("Point1PositionX"))).toBeCloseTo(0.25);
+    // Undone as the preview's path edits are, not as its last knob.
+    expect(undoLabel()).toBe("Edit Move path");
     await expect
       .element(device.getByRole("button", { name: "Waypoint 1", exact: true }))
       .toHaveAttribute("aria-pressed", "true");
@@ -93,6 +97,7 @@ describe("Move device", () => {
 
     await device.getByRole("button", { name: "Remove Waypoint 1" }).click();
     await expect.poll(() => value("Waypoints")).toBe("0");
+    expect(undoLabel()).toBe("Edit Move path");
     expect(rowLabel()).toBe("Start");
   });
 
