@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { zvid } from "./control-surface.ts";
-import { undoFromMenu } from "./edit-menu.ts";
+import { undoFromMenu, undoLabel } from "./edit-menu.ts";
 
 // Editing a Move's path on the preview in the real app (#1846): clicking the
 // path to add a waypoint, the waypoint limit, removing waypoints, the Move
@@ -9,6 +9,7 @@ import { undoFromMenu } from "./edit-menu.ts";
 // control surface, window.zvid. The moved clip is a solid red fill, since an
 // image imported with import_media only reaches the media library, shrunk
 // to 20% at every point so its position reads from the preview's pixels.
+// A point past the preview's edge keeps a dot pinned inside it (#1845).
 test.use({ viewport: { width: 1600, height: 1200 } });
 test.describe.configure({ timeout: 90_000 });
 
@@ -214,6 +215,9 @@ const TWO_WAYPOINTS = {
   Point2PositionY: 0.25,
 };
 
+// The undo label of every path edit, the chips' included (#1845).
+const UNDO_PATH_EDIT = "Undo Edit Move path";
+
 const FOUR_WAYPOINTS = {
   ...TWO_WAYPOINTS,
   waypoints: 4,
@@ -339,6 +343,7 @@ test("the device's chips add the next waypoint and remove the selected one", asy
   await add(1).click();
   await expect.poll(() => waypointCount(page, moveId)).toBe(1);
   await expect(dot(page, 1)).toHaveAttribute("aria-pressed", "true");
+  expect(await undoLabel(page)).toBe(UNDO_PATH_EDIT);
   // Halfway along the only leg.
   expect(await parameter(page, moveId, "Point1PositionX")).toBeCloseTo(0);
   await expect(add(2)).toBeEnabled();
@@ -355,6 +360,7 @@ test("the device's chips add the next waypoint and remove the selected one", asy
   const point2 = await parameter(page, moveId, "Point2PositionX");
   await group.getByRole("button", { name: "Remove Waypoint 1" }).click();
   await expect.poll(() => waypointCount(page, moveId)).toBe(1);
+  expect(await undoLabel(page)).toBe(UNDO_PATH_EDIT);
   expect(await parameter(page, moveId, "Point1PositionX")).toBeCloseTo(point2);
   await expect(
     group.getByRole("button", { name: "Start", exact: true }),
@@ -416,6 +422,60 @@ test("dragging a dot far off the canvas clamps it to ±200%", async ({
   await drag(page, start, { x: -2000, y: -2000 });
   await expect.poll(() => parameter(page, moveId, "StartPositionX")).toBe(-2);
   expect(await parameter(page, moveId, "StartPositionY")).toBe(-2);
+});
+
+test("a point off the canvas keeps a grabbable dot that drags it back, as one undo step", async ({
+  page,
+}) => {
+  const { moveId } = await openMove(page, {
+    StartPositionX: 0.35,
+    StartPositionY: 0,
+    EndPositionX: -1.5,
+    EndPositionY: 0,
+  });
+  const end = dot(page, "end");
+  await expect(end).toBeVisible();
+  await expect(end).toHaveAttribute("data-pinned", "true");
+  await expect(end).toHaveAttribute("title", /^End is off the preview\./);
+  // Pinned just inside the preview's left edge, level with the point.
+  const preview = await page.getByTestId("preview-move-path").boundingBox();
+  if (!preview) throw new Error("The path is not drawn");
+  const from = await center(end);
+  expect(from.x - preview.x).toBeGreaterThan(0);
+  expect(from.x - preview.x).toBeLessThanOrEqual(20);
+  expect(Math.abs(from.y - (await center(dot(page, "start"))).y)).toBeLessThan(
+    2,
+  );
+  const before = await moveParameters(page, moveId);
+
+  // The dot moves the point by the pointer's travel: 1.3 canvas widths
+  // right brings X from −150% to −20%, and a tenth of its height down.
+  const canvas = await page
+    .locator(".composition-player__canvas")
+    .boundingBox();
+  if (!canvas) throw new Error("The preview is not visible");
+  await drag(page, from, { x: canvas.width * 1.3, y: canvas.height * 0.1 });
+
+  await expect
+    .poll(() => parameter(page, moveId, "EndPositionX"))
+    .toBeGreaterThan(-0.3);
+  expect(await parameter(page, moveId, "EndPositionX")).toBeLessThan(-0.1);
+  expect(await parameter(page, moveId, "EndPositionY")).toBeCloseTo(0.1, 1);
+  const after = await moveParameters(page, moveId);
+  const changed = Object.keys(after).filter(
+    (key) => String(after[key]) !== String(before[key]),
+  );
+  expect(changed.sort()).toEqual(["EndPositionX", "EndPositionY"]);
+  // Back on the canvas, the dot sits on the point again.
+  await expect(end).not.toHaveAttribute("data-pinned", /.*/);
+  await expect(end).toHaveAttribute("title", /^End\. Drag/);
+
+  await undoFromMenu(page);
+  await expect
+    .poll(() => parameter(page, moveId, "EndPositionX"))
+    .toBeCloseTo(-1.5);
+  expect(await parameter(page, moveId, "EndPositionY")).toBeCloseTo(0);
+  await expect(end).toHaveAttribute("data-pinned", "true");
 });
 
 test("Shift keeps a dot's drag to one axis", async ({ page }) => {
