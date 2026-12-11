@@ -397,59 +397,56 @@ test.describe("Order on an FX clip", () => {
   });
 });
 
-// Fails until #1854 is fixed: the warning counts only layers playing video,
-// so a Grid that drops a fill layer shows none.
-test.describe
-  .fixme("Order grid warning (#1854)", () => {
-    const WARNING = "1 layer hidden by grid";
+test.describe("Order grid warning (#1854)", () => {
+  const WARNING = "1 layer hidden by grid";
 
-    function warning(page: Page) {
-      return device(page, "Order").locator(".fx-device-panel__warning");
+  function warning(page: Page) {
+    return device(page, "Order").locator(".fx-device-panel__warning");
+  }
+
+  test("on the Global Order", async ({ page }) => {
+    await page.goto("/");
+    await expect(lane(page, "1")).toBeVisible();
+    await zvid(page, "update_session", {
+      bpm: 120,
+      canvasWidth: 320,
+      canvasHeight: 320,
+    });
+    for (let index = 2; index <= 5; index += 1) {
+      await zvid(page, "add_layer", {});
     }
-
-    test("on the Global Order", async ({ page }) => {
-      await page.goto("/");
-      await expect(lane(page, "1")).toBeVisible();
-      await zvid(page, "update_session", {
-        bpm: 120,
-        canvasWidth: 320,
-        canvasHeight: 320,
+    await addFills(page, 1, 5);
+    for (const [key, value] of Object.entries({
+      Arrangement: "Grid",
+      GridSize: 2,
+    })) {
+      await zvid(page, "set_effect_parameter", {
+        effectId: "order-global",
+        key,
+        value,
       });
-      for (let index = 2; index <= 5; index += 1) {
-        await zvid(page, "add_layer", {});
-      }
-      await addFills(page, 1, 5);
-      for (const [key, value] of Object.entries({
-        Arrangement: "Grid",
-        GridSize: 2,
-      })) {
-        await zvid(page, "set_effect_parameter", {
-          effectId: "order-global",
-          key,
-          value,
-        });
-      }
-      await zvid(page, "set_playhead", { beats: 4 });
-      const { clips } = await session(page);
-      await selectClip(page, clips[0].id);
-      await expect(warning(page)).toHaveText(WARNING);
+    }
+    await zvid(page, "set_playhead", { beats: 4 });
+    const { clips } = await session(page);
+    await selectClip(page, clips[0].id);
+    await expect(warning(page)).toHaveText(WARNING);
 
-      await header(page, "5").locator(".track-label__hide").click();
-      await expect(warning(page)).toHaveCount(0);
-    });
-
-    test("on an FX clip's Order", async ({ page }) => {
-      await openEmpty(page, 6);
-      await addFills(page, 2, 5);
-      const { clip } = await addOrderClip(page, "1", 2, 4, {
-        Arrangement: "Grid",
-        GridSize: 2,
-      });
-      await zvid(page, "set_playhead", { beats: 4 });
-      await selectClip(page, clip.id);
-      await expect(warning(page)).toHaveText(WARNING);
-
-      await header(page, "6").locator(".track-label__hide").click();
-      await expect(warning(page)).toHaveCount(0);
-    });
+    await header(page, "5").locator(".track-label__hide").click();
+    await expect(warning(page)).toHaveCount(0);
   });
+
+  test("on an FX clip's Order", async ({ page }) => {
+    await openEmpty(page, 6);
+    await addFills(page, 2, 5);
+    const { clip } = await addOrderClip(page, "1", 2, 4, {
+      Arrangement: "Grid",
+      GridSize: 2,
+    });
+    await zvid(page, "set_playhead", { beats: 4 });
+    await selectClip(page, clip.id);
+    await expect(warning(page)).toHaveText(WARNING);
+
+    await header(page, "6").locator(".track-label__hide").click();
+    await expect(warning(page)).toHaveCount(0);
+  });
+});
