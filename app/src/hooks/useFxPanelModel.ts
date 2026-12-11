@@ -103,8 +103,7 @@ export function useFxPanelModel({
     [bpm, lanes, sourceSpans, sourceTracks, timelineClips],
   );
   const playheadVisualLaneIds = useMemo(
-    () =>
-      getPlayheadVisualLaneIds(renderClips, mediaItemsById, playheadQ, bpm),
+    () => getPlayheadVisualLaneIds(renderClips, mediaItemsById, playheadQ, bpm),
     [bpm, mediaItemsById, playheadQ, renderClips],
   );
   const playheadVisualLayerIds = useMemo(
