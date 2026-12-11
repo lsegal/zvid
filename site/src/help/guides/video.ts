@@ -61,9 +61,9 @@ export const video: Guide = {
           items: [
             "Add an **Order** to an FX clip to rearrange the layers beneath it for just that stretch. Its **Layers** menu lists only those layers; layers above the FX clip are never arranged.",
             "An FX clip's Order always arranges first, before the clip's other effects. When it isn't the first device, it shows \"Arranges the layers before the effects to its left\".",
+            "Add a **Mask** to limit where its effects apply, **Opacity** to mix them, or **Transform** and **Move** to move the box it adjusts.",
             "With an Order, the FX clip's **Opacity** and **Mask** mix its other effects over the arranged picture. They don't fade the arrangement itself in or out.",
             "Turning off the **fx** button of the FX clip's layer bypasses all of the clip's effects, its Order included. Hiding that layer does the same.",
-            "Add a **Mask** to limit where its effects apply, **Opacity** to mix them, or **Transform** and **Move** to move the box it adjusts.",
             "Add a **Transition** to blend between what's beneath it at its start and at its end. See [Transitions](#transitions).",
           ],
         },
