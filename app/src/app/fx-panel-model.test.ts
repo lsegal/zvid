@@ -72,6 +72,7 @@ const mediaItemsById = new Map([
   ["video", media("video", "video")],
   ["audio", media("audio", "audio")],
   ["offline", media("offline", "video", "offline")],
+  ["image", media("image", "image")],
 ]);
 
 describe("getFxKind", () => {
@@ -96,6 +97,33 @@ describe("getPlayheadVisualLaneIds", () => {
       { ...clip, id: "audio", laneId: "2", mediaId: "audio" },
       { ...clip, id: "offline", laneId: "3", mediaId: "offline" },
       { ...clip, id: "later", laneId: "4", startQ: 100 },
+    ];
+
+    assert.deepEqual(
+      [...getPlayheadVisualLaneIds(clips, mediaItemsById, 0, 120)],
+      ["1"],
+    );
+  });
+
+  it("counts fill, text and image layers the compositor arranges", () => {
+    const clips: ArrangementClip[] = [
+      { ...clip, id: "fill", laneId: "1", kind: "fill", mediaId: undefined },
+      { ...clip, id: "text", laneId: "2", kind: "text", mediaId: undefined },
+      { ...clip, id: "image", laneId: "3", mediaId: "image" },
+      { ...clip, id: "video", laneId: "4" },
+    ];
+
+    assert.deepEqual(
+      [...getPlayheadVisualLaneIds(clips, mediaItemsById, 0, 120)],
+      ["1", "2", "3", "4"],
+    );
+  });
+
+  it("leaves out hidden layers and FX clips, which take no Order slot", () => {
+    const clips = [
+      clip,
+      { ...clip, id: "hidden", laneId: "3", hidden: true },
+      { ...fxClip, laneId: "4" },
     ];
 
     assert.deepEqual(

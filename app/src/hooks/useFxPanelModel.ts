@@ -26,6 +26,7 @@ import {
 } from "../fx-stack";
 import type { MediaItem } from "../media";
 import { getMidiPanelModel, midiReactiveOnsets } from "../midi-panel-model.ts";
+import { resolveRenderClips } from "../render-clips.ts";
 import { getMissingFonts, subscribeFonts } from "../text-fonts.ts";
 
 export type FxPanelModelInputs = {
@@ -86,10 +87,25 @@ export function useFxPanelModel({
           ? mediaItemsById.get(sourceStacks.mediaId)?.kind
           : undefined
     : getFxKind(selectedClip, mediaItemsById);
+  // The clips the compositor renders, so the Order's warning counts the
+  // layers it arranges: hidden layers' clips are marked, and media clips
+  // over no source clip or on a hidden source track are left out.
+  const renderClips = useMemo(
+    () =>
+      resolveRenderClips({
+        clips: timelineClips,
+        lanes,
+        sourceTracks,
+        sourceSpans,
+        bpm,
+        effects: [],
+      }).clips,
+    [bpm, lanes, sourceSpans, sourceTracks, timelineClips],
+  );
   const playheadVisualLaneIds = useMemo(
     () =>
-      getPlayheadVisualLaneIds(timelineClips, mediaItemsById, playheadQ, bpm),
-    [bpm, mediaItemsById, playheadQ, timelineClips],
+      getPlayheadVisualLaneIds(renderClips, mediaItemsById, playheadQ, bpm),
+    [bpm, mediaItemsById, playheadQ, renderClips],
   );
   const playheadVisualLayerIds = useMemo(
     () => [...playheadVisualLaneIds],

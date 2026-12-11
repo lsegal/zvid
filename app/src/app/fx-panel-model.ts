@@ -36,27 +36,44 @@ export function getFxKind(
     : undefined;
 }
 
-// Layers the compositor draws at the playhead: one per layer with an
-// online video clip there. The Order device warns when a grid hides some.
+// Layers the compositor arranges at the playhead: one per layer with a
+// fill, text, image (Lottie included) or online video clip there, among the
+// clips it renders (see resolveRenderClips), which leave out media clips
+// over no source clip and those on hidden source tracks. Clips on hidden
+// layers take no Order slot, and FX clips draw nothing, so neither counts.
+// The Order device warns when a grid hides some.
 export function getPlayheadVisualLaneIds(
-  timelineClips: readonly ArrangementClip[],
+  renderClips: readonly (ArrangementClip & { hidden?: boolean })[],
   mediaItemsById: ReadonlyMap<string, MediaItem>,
   playheadQ: number,
   bpm: number,
 ) {
   return new Set(
-    timelineClips
-      .filter((clip) => {
-        const media = clip.mediaId
-          ? mediaItemsById.get(clip.mediaId)
-          : undefined;
-        return (
-          media?.kind === "video" &&
+    renderClips
+      .filter(
+        (clip) =>
+          !clip.hidden &&
           isClipAtPlayhead(clip, playheadQ, bpm) &&
-          describeMediaAvailability(media.availability) === "online"
-        );
-      })
+          isVisualClip(clip, mediaItemsById),
+      )
       .map((clip) => clip.laneId),
+  );
+}
+
+function isVisualClip(
+  clip: ArrangementClip,
+  mediaItemsById: ReadonlyMap<string, MediaItem>,
+) {
+  if (clip.kind === "fill" || clip.kind === "text") {
+    return true;
+  }
+  if (clip.kind === "fx") {
+    return false;
+  }
+  const media = clip.mediaId ? mediaItemsById.get(clip.mediaId) : undefined;
+  return (
+    (media?.kind === "video" || media?.kind === "image") &&
+    describeMediaAvailability(media.availability) === "online"
   );
 }
 
