@@ -23,6 +23,15 @@ export const video: Guide = {
           type: "p",
           text: "Order's **Layers** menu picks which layers it arranges. An unchecked layer gets no slot. It draws over the full frame in its normal stacking order, so arranged layers above it can hide it. **Include all** and **Exclude all** at the bottom of the menu check or uncheck every layer.",
         },
+        {
+          type: "list",
+          items: [
+            '**Grid** has room for Grid Size × Grid Size layers, so 3×3 holds nine. Layers past the last cell aren\'t drawn, and the Order device shows "2 layers hidden by grid". Raise **Grid Size** or uncheck layers in **Layers** to bring them back.',
+            "A hidden layer (its eye toggled off) takes no slot. The other layers move up to close the gap.",
+            "**Spacing** and **Margin** are pixels at 1080p and scale with the canvas's shorter side, like other pixel sizes. Large values on a big Grid can leave the cells almost no room, so you see mostly the **Border** color.",
+            "Deleting a layer you've unchecked removes it from the **Layers** list. Undo brings it back still unchecked.",
+          ],
+        },
         { type: "h3", text: "Effect stacks" },
         {
           type: "table",
@@ -50,7 +59,10 @@ export const video: Guide = {
         {
           type: "list",
           items: [
-            "Add an **Order** to an FX clip to rearrange the layers beneath it for just that stretch.",
+            "Add an **Order** to an FX clip to rearrange the layers beneath it for just that stretch. Its **Layers** menu lists only those layers; layers above the FX clip are never arranged.",
+            "An FX clip's Order always arranges first, before the clip's other effects. When it isn't the first device, it shows \"Arranges the layers before the effects to its left\".",
+            "With an Order, the FX clip's **Opacity** and **Mask** mix its other effects over the arranged picture. They don't fade the arrangement itself in or out.",
+            "Turning off the **fx** button of the FX clip's layer bypasses all of the clip's effects, its Order included. Hiding that layer does the same.",
             "Add a **Mask** to limit where its effects apply, **Opacity** to mix them, or **Transform** and **Move** to move the box it adjusts.",
             "Add a **Transition** to blend between what's beneath it at its start and at its end. See [Transitions](#transitions).",
           ],
