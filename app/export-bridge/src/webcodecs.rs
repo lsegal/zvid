@@ -2,10 +2,12 @@
 //! `WebCodecs` video and AAC encoders the export drives. web-sys gates its
 //! `WebCodecs` bindings behind an unstable cfg, so the few calls used here
 //! are bound directly.
+use crate::aac_delay;
 use crate::codec::{self, VideoCodec};
 use crate::{EncodedTrack, mux_mp4, mux_webm};
 use js_sys::{Float32Array, Function, Object, Promise, Reflect, Uint8Array};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
@@ -66,6 +68,28 @@ extern "C" {
     fn new(init: &Object) -> JsResult<JsAudioData>;
     #[wasm_bindgen(method)]
     fn close(this: &JsAudioData);
+    #[wasm_bindgen(method, getter, js_name = numberOfFrames)]
+    fn number_of_frames(this: &JsAudioData) -> u32;
+    #[wasm_bindgen(method, js_name = copyTo, catch)]
+    fn copy_to(this: &JsAudioData, destination: &Float32Array, options: &Object) -> JsResult<()>;
+
+    #[wasm_bindgen(js_name = AudioDecoder)]
+    type JsAudioDecoder;
+    #[wasm_bindgen(constructor, js_class = "AudioDecoder", catch)]
+    fn new(init: &Object) -> JsResult<JsAudioDecoder>;
+    #[wasm_bindgen(method, catch)]
+    fn configure(this: &JsAudioDecoder, config: &Object) -> JsResult<()>;
+    #[wasm_bindgen(method, catch)]
+    fn decode(this: &JsAudioDecoder, chunk: &JsEncodedAudioChunk) -> JsResult<()>;
+    #[wasm_bindgen(method)]
+    fn flush(this: &JsAudioDecoder) -> Promise;
+    #[wasm_bindgen(method, catch)]
+    fn close(this: &JsAudioDecoder) -> JsResult<()>;
+
+    #[wasm_bindgen(js_name = EncodedAudioChunk)]
+    type JsEncodedAudioChunk;
+    #[wasm_bindgen(constructor, js_class = "EncodedAudioChunk", catch)]
+    fn new(init: &Object) -> JsResult<JsEncodedAudioChunk>;
 
     /// An `EncodedVideoChunk` or `EncodedAudioChunk`.
     type EncodedChunk;
@@ -312,13 +336,13 @@ pub async fn can_encode_aac(sample_rate: u32, channels: u16, bitrate: u32) -> bo
 const AAC_CHUNK_FRAMES: usize = 48_000;
 
 /// Encodes interleaved `pcm` to AAC-LC with the browser's encoder, returning
-/// the track and its gapless trim.
-async fn encode_aac(
+/// what it delivered.
+async fn run_aac_encoder(
     pcm: &[f32],
     channels: u16,
     sample_rate: u32,
     bitrate: u32,
-) -> JsResult<(EncodedTrack, AudioGapless)> {
+) -> JsResult<Output> {
     let channel_count = usize::from(channels);
     if channel_count == 0 || pcm.is_empty() || !pcm.len().is_multiple_of(channel_count) {
         return Err(js_error(
@@ -362,12 +386,128 @@ async fn encode_aac(
     .await;
     let _ = encoder.close();
     encoded?;
+    Ok(output.take())
+}
 
-    let output = output.take();
-    let input_frames = (pcm.len() / channel_count) as u64;
+/// Decodes AAC `chunks` under `description` with the browser's decoder,
+/// returning the first channel.
+async fn decode_aac(
+    chunks: &[Chunk],
+    description: Option<&[u8]>,
+    channels: u16,
+    sample_rate: u32,
+) -> JsResult<Vec<f32>> {
+    let decoded = Rc::new(RefCell::new(Vec::new()));
+    let failed = Rc::new(RefCell::new(None::<String>));
+    let on_output = {
+        let decoded = Rc::clone(&decoded);
+        let failed = Rc::clone(&failed);
+        Closure::<dyn FnMut(JsAudioData)>::new(move |data: JsAudioData| {
+            let channel = Float32Array::new_with_length(data.number_of_frames());
+            let copied = data.copy_to(
+                &channel,
+                &object(&[("planeIndex", 0.into()), ("format", "f32-planar".into())]),
+            );
+            data.close();
+            match copied {
+                Ok(()) => decoded.borrow_mut().extend(channel.to_vec()),
+                Err(error) => *failed.borrow_mut() = Some(error_message(&error)),
+            }
+        })
+    };
+    let on_error = {
+        let failed = Rc::clone(&failed);
+        Closure::<dyn FnMut(JsValue)>::new(move |error: JsValue| {
+            *failed.borrow_mut() = Some(error_message(&error));
+        })
+    };
+    let decoder = JsAudioDecoder::new(&object(&[
+        ("output", on_output.as_ref().clone()),
+        ("error", on_error.as_ref().clone()),
+    ]))?;
+    let decoding = async {
+        let config = object(&[
+            ("codec", "mp4a.40.2".into()),
+            ("sampleRate", sample_rate.into()),
+            ("numberOfChannels", channels.into()),
+        ]);
+        if let Some(description) = description {
+            let _ = Reflect::set(
+                &config,
+                &"description".into(),
+                &Uint8Array::from(description),
+            );
+        }
+        decoder.configure(&config)?;
+        for chunk in chunks {
+            let encoded = JsEncodedAudioChunk::new(&object(&[
+                ("type", "key".into()),
+                ("timestamp", chunk.timestamp.into()),
+                ("data", Uint8Array::from(chunk.data.as_slice()).into()),
+            ]))?;
+            decoder.decode(&encoded)?;
+        }
+        JsFuture::from(decoder.flush()).await.map(|_| ())
+    }
+    .await;
+    let _ = decoder.close();
+    decoding?;
+    if let Some(message) = failed.take() {
+        return Err(js_error(message));
+    }
+    Ok(decoded.take())
+}
+
+thread_local! {
+    /// The measured AAC encoder delay of each sample rate, channel count and
+    /// bitrate.
+    static AAC_DELAYS: RefCell<HashMap<(u32, u16, u32), Option<u32>>> =
+        RefCell::new(HashMap::new());
+}
+
+/// The browser's AAC encoder delay at `sample_rate`, `channels` and
+/// `bitrate`, in frames, measured by encoding and decoding a noise burst
+/// once per configuration. `None` when the round trip fails.
+async fn aac_encoder_delay(channels: u16, sample_rate: u32, bitrate: u32) -> Option<u32> {
+    let key = (sample_rate, channels, bitrate);
+    if let Some(delay) = AAC_DELAYS.with(|delays| delays.borrow().get(&key).copied()) {
+        return delay;
+    }
+    let probe = aac_delay::probe_signal();
+    let interleaved: Vec<f32> = probe
+        .iter()
+        .flat_map(|value| std::iter::repeat_n(*value, usize::from(channels)))
+        .collect();
+    let delay = async {
+        let output = run_aac_encoder(&interleaved, channels, sample_rate, bitrate).await?;
+        decode_aac(
+            &output.chunks,
+            output.description.as_deref(),
+            channels,
+            sample_rate,
+        )
+        .await
+    }
+    .await
+    .ok()
+    .and_then(|decoded| aac_delay::measure_delay(&probe, &decoded));
+    AAC_DELAYS.with(|delays| delays.borrow_mut().insert(key, delay));
+    delay
+}
+
+/// Encodes interleaved `pcm` to AAC-LC with the browser's encoder, returning
+/// the track and its gapless trim.
+async fn encode_aac(
+    pcm: &[f32],
+    channels: u16,
+    sample_rate: u32,
+    bitrate: u32,
+) -> JsResult<(EncodedTrack, AudioGapless)> {
+    let output = run_aac_encoder(pcm, channels, sample_rate, bitrate).await?;
+    let input_frames = (pcm.len() / usize::from(channels)) as u64;
     let to_frames = |micros: f64| (micros * f64::from(sample_rate) / 1e6).round();
     // An encoder that primes ahead of the input starts before zero.
-    let priming = output
+    let reported_priming = output
         .chunks
         .first()
         .map_or(0.0, |chunk| to_frames(-chunk.timestamp).max(0.0)) as u32;
@@ -395,7 +535,15 @@ async fn encode_aac(
     if samples.is_empty() {
         return Err(js_error("the AAC encoder returned no audio"));
     }
-    let padding = (pts as u64).saturating_sub(u64::from(priming) + input_frames) as u32;
+    let encoded_frames = pts as u64;
+    // Others, like Chrome's, start at zero with the delay inside the first
+    // chunks, so it has to be measured.
+    let measured = if reported_priming == 0 && encoded_frames > input_frames {
+        aac_encoder_delay(channels, sample_rate, bitrate).await
+    } else {
+        None
+    };
+    let gapless = aac_delay::gapless(reported_priming, measured, encoded_frames, input_frames);
     let audio_specific_config = output
         .description
         .and_then(|description| codec::audio_specific_config(&description))
@@ -408,10 +556,7 @@ async fn encode_aac(
         },
         format: Mp4TrackFormat::Audio { channels },
     };
-    Ok((
-        EncodedTrack { config, samples },
-        AudioGapless { priming, padding },
-    ))
+    Ok((EncodedTrack { config, samples }, gapless))
 }
 
 /// Encodes the export's canvas frames as they render, then writes the final
