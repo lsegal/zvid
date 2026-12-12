@@ -11,6 +11,7 @@ use zvidlib::{
     OPUS_SAMPLE_RATE, Result, SampleRange, WebmMuxer, native_opus_audio_encoder_factory,
 };
 
+pub mod aac_delay;
 pub mod codec;
 #[cfg(target_arch = "wasm32")]
 mod webcodecs;

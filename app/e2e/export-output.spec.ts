@@ -240,15 +240,18 @@ async function hasAacEncoder(page: Page) {
 }
 
 // Exports the click session and checks the click lands at 1.000 s in a full
-// export and at 0.500 s in a range starting at beat 1.
+// export and at 0.500 s in a range starting at beat 1. Returns the range
+// export's URL and decoded duration.
 async function expectClickOnTime(page: Page) {
   const full = await decodedAudio(page, await exportUrl(page));
   expect(full.onset).not.toBeNull();
   expect(Math.abs((full.onset ?? 0) - 1)).toBeLessThan(0.001);
 
-  const range = await decodedAudio(page, await exportUrl(page, [1, 5]));
+  const rangeUrl = await exportUrl(page, [1, 5]);
+  const range = await decodedAudio(page, rangeUrl);
   expect(range.onset).not.toBeNull();
   expect(Math.abs((range.onset ?? 0) - 0.5)).toBeLessThan(0.001);
+  return { rangeUrl, rangeDuration: range.duration };
 }
 
 test("a WebM export keeps a click on time, in full and in a range", async ({
@@ -262,14 +265,20 @@ test("a WebM export keeps a click on time, in full and in a range", async ({
 test("an MP4 export keeps a click on time, in full and in a range", async ({
   page,
 }) => {
-  // MP4 audio is 44 ms late until the AAC encoder delay is trimmed (#1864).
-  test.fail();
   const layerId = await openSession(page);
   // Chromium builds without proprietary codecs, like Playwright's on Linux,
   // have no AAC encoder, so they can't write audible MP4s.
   test.skip(!(await hasAacEncoder(page)), "This browser has no AAC encoder.");
   await addAudio(page, layerId, CLICK_WAV);
-  await expectClickOnTime(page);
+  const { rangeUrl, rangeDuration } = await expectClickOnTime(page);
+
+  // The audio edit skips the AAC encoder's delay, and the audio still lasts
+  // as long as the range: 4 beats, 2 s (#1864).
+  const audio = readMp4(await readBytes(page, rangeUrl)).tracks.find(
+    (track) => track.handler === "soun",
+  );
+  expect(audio?.editMediaTime).toBeGreaterThan(0);
+  expect(Math.abs(rangeDuration - 2)).toBeLessThan(0.001);
 });
 
 test("a range export shows the range's content", async ({ page }) => {
