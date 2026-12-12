@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { zvid } from "./control-surface.ts";
+import { reportNoHevcEncoder } from "./encoder-support.ts";
 import { readMp4, sampleCount, videoTrack } from "./mp4-boxes.ts";
 
 // What an export contains (#1865): picture, audio timing, frame counts and
@@ -194,7 +195,7 @@ function expectColor(actual: number[], expected: Rgb) {
 
 // Decodes the export's audio and reports where the first sample louder
 // than 0.1 is, and the RMS level over [from, to) seconds.
-function decodedAudio(page: Page, url: string, window?: [number, number]) {
+function decodedAudio(page: Page, url: string, span?: [number, number]) {
   return page.evaluate(
     async ({ blobUrl, rate, from, to }) => {
       const bytes = await (await fetch(blobUrl)).arrayBuffer();
@@ -214,7 +215,12 @@ function decodedAudio(page: Page, url: string, window?: [number, number]) {
         rms: end > start ? Math.sqrt(total / (end - start)) : null,
       };
     },
-    { blobUrl: url, rate: SAMPLE_RATE, from: window?.[0] ?? 0, to: window?.[1] ?? 0 },
+    {
+      blobUrl: url,
+      rate: SAMPLE_RATE,
+      from: span?.[0] ?? 0,
+      to: span?.[1] ?? 0,
+    },
   );
 }
 
@@ -367,14 +373,7 @@ test("an empty session has nothing to export", async ({ page }) => {
 test("a codec the device can't encode fails and suggests Auto", async ({
   page,
 }) => {
-  // Report no HEVC encoder, whatever the machine has.
-  await page.addInitScript(() => {
-    const isConfigSupported = VideoEncoder.isConfigSupported.bind(VideoEncoder);
-    VideoEncoder.isConfigSupported = async (config) =>
-      /^(hev|hvc)1/.test(config.codec)
-        ? { supported: false, config }
-        : isConfigSupported(config);
-  });
+  await reportNoHevcEncoder(page);
   const layerId = await openSession(page, { videoCodec: "hevc" });
   await addFill(page, layerId, 0, 8, "#ff0000");
   await expect(exportUrl(page)).rejects.toThrow(

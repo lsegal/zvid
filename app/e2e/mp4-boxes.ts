@@ -86,10 +86,7 @@ export type Mp4Summary = {
 
 export function readMp4(mp4: Buffer): Mp4Summary {
   const moov = boxPath(mp4, { start: 0, end: mp4.length }, ["moov"]);
-  const movie = readTimescaleAndDuration(
-    mp4,
-    boxPath(mp4, moov, ["mvhd"]),
-  );
+  const movie = readTimescaleAndDuration(mp4, boxPath(mp4, moov, ["mvhd"]));
   const tracks = findBoxes(mp4, moov, "trak").map((trak): Mp4Track => {
     const mdia = boxPath(mp4, trak, ["mdia"]);
     // hdlr: version and flags, pre_defined, then the handler type.
@@ -120,7 +117,9 @@ export function readMp4(mp4: Buffer): Mp4Summary {
 }
 
 export function videoTrack(summary: Mp4Summary) {
-  const track = summary.tracks.find((candidate) => candidate.handler === "vide");
+  const track = summary.tracks.find(
+    (candidate) => candidate.handler === "vide",
+  );
   if (!track) throw new Error("MP4 has no video track");
   return track;
 }

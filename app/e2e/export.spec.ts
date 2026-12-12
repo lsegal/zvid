@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { reportNoHevcEncoder } from "./encoder-support.ts";
 import { findBox } from "./mp4-boxes.ts";
 
 // Playwright, not a component test: it runs real web exports and reads the
@@ -170,14 +171,7 @@ test("the web export uses the Session Settings audio sample rate", async ({
 test("an unsupported Session Settings codec fails early and suggests Auto", async ({
   page,
 }) => {
-  // Report no HEVC encoder, whatever the machine has.
-  await page.addInitScript(() => {
-    const isConfigSupported = VideoEncoder.isConfigSupported.bind(VideoEncoder);
-    VideoEncoder.isConfigSupported = async (config) =>
-      /^(hev|hvc)1/.test(config.codec)
-        ? { supported: false, config }
-        : isConfigSupported(config);
-  });
+  await reportNoHevcEncoder(page);
   await page.goto("/export-smoke.html?codec=hevc");
   await page.click("#video");
   await expect(page.locator("#status")).toContainText(
