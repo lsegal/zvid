@@ -510,7 +510,8 @@ async fn encode_aac(
     let reported_priming = output
         .chunks
         .first()
-        .map_or(0.0, |chunk| to_frames(-chunk.timestamp).max(0.0)) as u32;
+        .map_or(0.0, |chunk| to_frames(-chunk.timestamp).max(0.0))
+        as u32;
     let mut pts = 0_i64;
     let samples: Vec<EncodedSample> = output
         .chunks

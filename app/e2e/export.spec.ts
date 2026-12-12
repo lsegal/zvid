@@ -225,7 +225,10 @@ function readAudioEdit(mp4: Buffer) {
     offset = trak.end;
     const mdia = findBox(mp4, trak.start, trak.end, "mdia");
     const hdlr = mdia && findBox(mp4, mdia.start, mdia.end, "hdlr");
-    if (!hdlr || mp4.toString("latin1", hdlr.start + 8, hdlr.start + 12) !== "soun")
+    if (
+      !hdlr ||
+      mp4.toString("latin1", hdlr.start + 8, hdlr.start + 12) !== "soun"
+    )
       continue;
     const edts = findBox(mp4, trak.start, trak.end, "edts");
     const elst = edts && findBox(mp4, edts.start, edts.end, "elst");
@@ -317,9 +320,9 @@ for (const { name, query, filename, container } of [
         `${query}&start=${start}`,
         filename,
       );
-      expect(
-        Math.abs(exported.onsetSeconds - (1 - start)),
-      ).toBeLessThanOrEqual(0.001);
+      expect(Math.abs(exported.onsetSeconds - (1 - start))).toBeLessThanOrEqual(
+        0.001,
+      );
       if (container === "mp4") {
         const edit = readAudioEdit(exported.file);
         // The edit skips the encoder's priming and plays the 2 s range.

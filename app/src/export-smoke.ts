@@ -65,7 +65,10 @@ async function reportAutomationError(error: unknown) {
 }
 
 // A 48 kHz mono WAV of `seconds`, from `sample(index, sampleRate)`.
-function wavUrl(seconds: number, sample: (index: number, rate: number) => number) {
+function wavUrl(
+  seconds: number,
+  sample: (index: number, rate: number) => number,
+) {
   const sampleRate = 48_000;
   const frames = sampleRate * seconds;
   const wav = new ArrayBuffer(44 + frames * 2);
@@ -87,18 +90,15 @@ function wavUrl(seconds: number, sample: (index: number, rate: number) => number
   ascii(36, "data");
   view.setUint32(40, frames * 2, true);
   for (let index = 0; index < frames; index++)
-    view.setInt16(
-      44 + index * 2,
-      Math.round(sample(index, sampleRate)),
-      true,
-    );
+    view.setInt16(44 + index * 2, Math.round(sample(index, sampleRate)), true);
   return URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
 }
 
 // Two seconds of a 440 Hz tone.
 function tone() {
-  return wavUrl(2, (index, rate) =>
-    Math.sin((2 * Math.PI * 440 * index) / rate) * 12_000,
+  return wavUrl(
+    2,
+    (index, rate) => Math.sin((2 * Math.PI * 440 * index) / rate) * 12_000,
   );
 }
 
