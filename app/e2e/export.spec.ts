@@ -1,31 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { findBox } from "./mp4-boxes.ts";
 
 // Playwright, not a component test: it runs real web exports and reads the
 // encoded files.
-
-// Returns the payload of the first `type` box in data[start, end).
-function findBox(
-  data: Buffer,
-  start: number,
-  end: number,
-  type: string,
-): { start: number; end: number } | null {
-  let offset = start;
-  while (offset + 8 <= end) {
-    // A 32-bit size of 1 means a 64-bit size follows the type.
-    const extended = data.readUInt32BE(offset) === 1;
-    const header = extended ? 16 : 8;
-    const size = extended
-      ? Number(data.readBigUInt64BE(offset + 8))
-      : data.readUInt32BE(offset);
-    if (size < header || offset + size > end) return null;
-    if (data.toString("latin1", offset + 4, offset + 8) === type)
-      return { start: offset + header, end: offset + size };
-    offset += size;
-  }
-  return null;
-}
 
 // Reads moov/udta/meta/ilst/covr/data, the iTunes-style cover art that file
 // browsers show as the thumbnail.
