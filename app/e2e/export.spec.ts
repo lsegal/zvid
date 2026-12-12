@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // Playwright, not a component test: it runs real web exports and reads the
 // encoded files.
@@ -206,3 +206,127 @@ test("an unsupported Session Settings codec fails early and suggests Auto", asyn
     "HEVC encoding at 320×180 is not supported on this device. Choose Auto in Session Settings",
   );
 });
+
+// The audio track's edit: where its media starts (media_time, in the track's
+// timescale) and how long it plays (in seconds), from moov/trak/edts/elst.
+function readAudioEdit(mp4: Buffer) {
+  const moov = findBox(mp4, 0, mp4.length, "moov");
+  if (!moov) throw new Error("MP4 has no moov box");
+  const mvhd = findBox(mp4, moov.start, moov.end, "mvhd");
+  if (!mvhd) throw new Error("MP4 has no mvhd box");
+  // mvhd: version and flags, then times and the timescale.
+  const movieTimescale = mp4.readUInt32BE(
+    mvhd.start + (mp4[mvhd.start] === 1 ? 20 : 12),
+  );
+  let offset = moov.start;
+  for (;;) {
+    const trak = findBox(mp4, offset, moov.end, "trak");
+    if (!trak) throw new Error("MP4 has no audio track");
+    offset = trak.end;
+    const mdia = findBox(mp4, trak.start, trak.end, "mdia");
+    const hdlr = mdia && findBox(mp4, mdia.start, mdia.end, "hdlr");
+    if (!hdlr || mp4.toString("latin1", hdlr.start + 8, hdlr.start + 12) !== "soun")
+      continue;
+    const edts = findBox(mp4, trak.start, trak.end, "edts");
+    const elst = edts && findBox(mp4, edts.start, edts.end, "elst");
+    if (!elst) throw new Error("MP4 audio track has no edit list");
+    // elst: version and flags, entry count, then the first entry.
+    const wide = mp4[elst.start] === 1;
+    const entry = elst.start + 8;
+    return wide
+      ? {
+          mediaTime: Number(mp4.readBigInt64BE(entry + 8)),
+          seconds: Number(mp4.readBigUInt64BE(entry)) / movieTimescale,
+        }
+      : {
+          mediaTime: mp4.readInt32BE(entry + 4),
+          seconds: mp4.readUInt32BE(entry) / movieTimescale,
+        };
+  }
+}
+
+// Exports the smoke page's click, which is at exactly 1 s of its source,
+// and returns the export and where the click starts in its decoded audio.
+async function exportClick(page: Page, query: string, filename: string) {
+  await page.goto(`/export-smoke.html?click=1&${query}`);
+  const download = page.waitForEvent("download", { timeout: 120_000 });
+  await page.click("#audio");
+  await expect(page.locator("#status")).toContainText(`Saved ${filename}`, {
+    timeout: 120_000,
+  });
+  const file = await readFile(await (await download).path());
+  const decoded = await page.evaluate(
+    async (bytes) => {
+      const context = new OfflineAudioContext(1, 1, 48_000);
+      const audio = await context.decodeAudioData(new Uint8Array(bytes).buffer);
+      const samples = audio.getChannelData(0);
+      const onset = samples.findIndex((sample) => Math.abs(sample) > 0.05);
+      return {
+        onsetSeconds: onset / audio.sampleRate,
+        seconds: audio.length / audio.sampleRate,
+      };
+    },
+    [...file],
+  );
+  return { file, ...decoded };
+}
+
+async function hasAacEncoder(page: Page) {
+  await page.goto("/export-smoke.html");
+  return page.evaluate(
+    async () =>
+      (
+        await AudioEncoder.isConfigSupported({
+          codec: "mp4a.40.2",
+          sampleRate: 48_000,
+          numberOfChannels: 2,
+          bitrate: 128_000,
+        })
+      ).supported,
+  );
+}
+
+// The export's audio lines up with its picture: the AAC encoder's delay is
+// trimmed through the MP4's edit list, and the audio lasts as long as the
+// video (#1864).
+for (const { name, query, filename, container } of [
+  {
+    name: "an MP4",
+    query: "codec=h264",
+    filename: "smoke-audible.mp4",
+    container: "mp4",
+  },
+  {
+    name: "a WebM",
+    query: "codec=vp9",
+    filename: "smoke-audible.webm",
+    container: "webm",
+  },
+]) {
+  for (const start of [0, 0.5]) {
+    test(`${name} export's audio starts on time from ${start} s`, async ({
+      page,
+    }) => {
+      if (container === "mp4")
+        test.skip(
+          !(await hasAacEncoder(page)),
+          "This browser has no AAC encoder.",
+        );
+      const exported = await exportClick(
+        page,
+        `${query}&start=${start}`,
+        filename,
+      );
+      expect(
+        Math.abs(exported.onsetSeconds - (1 - start)),
+      ).toBeLessThanOrEqual(0.001);
+      if (container === "mp4") {
+        const edit = readAudioEdit(exported.file);
+        // The edit skips the encoder's priming and plays the 2 s range.
+        expect(edit.mediaTime).toBeGreaterThan(0);
+        expect(Math.abs(edit.seconds - 2)).toBeLessThan(0.001);
+      }
+      expect(Math.abs(exported.seconds - 2)).toBeLessThan(0.025);
+    });
+  }
+}

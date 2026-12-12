@@ -64,9 +64,10 @@ async function reportAutomationError(error: unknown) {
   });
 }
 
-function tone() {
+// A 48 kHz mono WAV of `seconds`, from `sample(index, sampleRate)`.
+function wavUrl(seconds: number, sample: (index: number, rate: number) => number) {
   const sampleRate = 48_000;
-  const frames = sampleRate * 2;
+  const frames = sampleRate * seconds;
   const wav = new ArrayBuffer(44 + frames * 2);
   const view = new DataView(wav);
   const ascii = (offset: number, value: string) => {
@@ -88,10 +89,29 @@ function tone() {
   for (let index = 0; index < frames; index++)
     view.setInt16(
       44 + index * 2,
-      Math.round(Math.sin((2 * Math.PI * 440 * index) / sampleRate) * 12_000),
+      Math.round(sample(index, sampleRate)),
       true,
     );
   return URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+}
+
+// Two seconds of a 440 Hz tone.
+function tone() {
+  return wavUrl(2, (index, rate) =>
+    Math.sin((2 * Math.PI * 440 * index) / rate) * 12_000,
+  );
+}
+
+// Three seconds of silence but for a 20 ms 1 kHz click at exactly 1 s, to
+// check the export's audio timing against its picture.
+const CLICK_SECONDS = 1;
+function click() {
+  return wavUrl(3, (index, rate) => {
+    const seconds = index / rate;
+    return seconds >= CLICK_SECONDS && seconds < CLICK_SECONDS + 0.02
+      ? Math.sin(2 * Math.PI * 1000 * (seconds - CLICK_SECONDS)) * 24_000
+      : 0;
+  });
 }
 
 async function destination(filename: string): Promise<SaveTarget | null> {
@@ -127,24 +147,26 @@ async function write(blob: Blob, target: SaveTarget) {
 }
 
 // The tone on two clips of a mix, each at −6 dB, so the export's audio is
-// their sum: about the tone's own level.
-function toneMix(previewUrl: string) {
-  const clip = (id: string) => ({
+// their sum: about the tone's own level. The click is on one clip at 0 dB.
+function toneMix(previewUrl: string, clicks: boolean) {
+  const clip = (id: string, decibels: number) => ({
     id,
     mediaId: "tone",
     startSeconds: 0,
-    durationSeconds: 2,
+    durationSeconds: clicks ? 3 : 2,
     sourceOffsetSeconds: 0,
     sourceWindowStartSeconds: 0,
-    sourceWindowEndSeconds: 2,
+    sourceWindowEndSeconds: clicks ? 3 : 2,
     effects: [],
-    amplitude: gainToAmplitude(-6),
+    amplitude: gainToAmplitude(decibels),
     hasGain: true,
     busId: "tone",
-    stages: [gainStageAt(gainToAmplitude(-6))],
+    stages: [gainStageAt(gainToAmplitude(decibels))],
   });
   const mix: AudioMix = {
-    clips: [clip("tone-a"), clip("tone-b")],
+    clips: clicks
+      ? [clip("click", 0)]
+      : [clip("tone-a", -6), clip("tone-b", -6)],
     buses: [{ id: "tone", stages: [] }],
     master: [],
     masterAmplitude: 1,
@@ -166,7 +188,12 @@ async function run(audible: boolean) {
   const filename = `smoke-${audible ? "audible" : "video-only"}${extension}`;
   const saveTarget = await destination(filename);
   if (!saveTarget) return;
-  const toneUrl = audible ? tone() : null;
+  const query = new URLSearchParams(location.search);
+  // click=1 exports the click instead of the tone; start is the export
+  // range's start in seconds.
+  const clicks = query.get("click") === "1";
+  const startSeconds = Number(query.get("start")) || 0;
+  const toneUrl = audible ? (clicks ? click() : tone()) : null;
   status.textContent = `Exporting ${filename}...`;
   try {
     const result = await exportVideo(
@@ -175,10 +202,11 @@ async function run(audible: boolean) {
         saveTarget,
         canvas,
         settings,
+        startSeconds,
         durationSeconds: 2,
         frameCount: 48,
         bpm: 120,
-        audio: toneUrl ? toneMix(toneUrl) : undefined,
+        audio: toneUrl ? toneMix(toneUrl, clicks) : undefined,
         renderFrameAt: async (_quarters, seconds) => {
           const context = canvas.getContext("2d");
           if (!context) throw new Error("Canvas 2D context is unavailable.");
