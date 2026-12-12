@@ -36,7 +36,7 @@ export const exportGuide: Guide = {
             "Drag the **In** and **Out** markers on the range strip. They snap to beats; hold [[Shift]] to snap to frames instead.",
             "Or type them: `mm:ss:ff`, `hh:mm:ss:ff`, `ss:ff` or plain seconds. **Reset range** goes back to the default.",
             "The last field of a timecode is frames, and must be below the frame rate: `0:30` is rejected at 15 fps but valid at 30. A typed value snaps to the nearest frame, and anything that doesn't parse quietly reverts to the previous value.",
-            "In and Out always stay at least one frame apart. Typing In past Out, or Out before In, puts it one frame from the other marker. Out can go past the end of the content.",
+            "In and Out always stay at least one frame apart. Typing In past Out, or Out before In, puts it one frame from the other marker. Out can go past the end of the content; the frames after it are black and silent.",
             "Press [[I]] and [[O]] to set them at the playhead, [[Space]] to play, and [[Enter]] to export.",
             "The transport steps by frames, jumps to In and Out, and can loop the range.",
             "By default the range runs from the first clip to the session length, or the end of the last clip.",
@@ -93,6 +93,10 @@ export const exportGuide: Guide = {
           type: "p",
           text: "Under the settings, zvid estimates the file size and shows the duration and frame count. The estimate comes from the target bitrate and is an upper bound: simple content can come out far smaller, sometimes kilobytes where the estimate says hundreds of megabytes.",
         },
+        {
+          type: "note",
+          text: "At 23.976, 29.97 and 59.94 fps a frame is a little longer than at 24, 30 or 60, so the file runs slightly longer than the range does on the timeline. 8 beats at 120 bpm is 4 seconds, and exports as 120 frames at 29.97 fps: 4.004 seconds.",
+        },
       ],
     },
     {
@@ -122,13 +126,34 @@ export const exportGuide: Guide = {
           type: "list",
           items: [
             "**Picture**: the layers with all their effects. If there are no layer clips yet, the source tracks render as layers.",
+            "A layer or source track hidden with its eye is left out of the picture, though a hidden layer still works as another layer's Mask. Hiding doesn't mute, so its sound is still in the mix.",
             "**Sound**: the full audio mix over the range, in stereo, through the same processing as the preview. See [Audio and mixing](../audio/#signal-flow).",
             "Preview volume and mute never affect the export.",
+            "A session with no clips, on its layers or its source tracks, has nothing to render and can't be exported. **Export** says `Open a session or import media before exporting.` in the status bar instead of opening the dialog.",
           ],
         },
         {
           type: "note",
           text: "MP4 export needs an H.264, HEVC or AV1 encoder and an AAC encoder in your browser. If one's missing, choose VP8 or VP9 for WebM, or try a current version of Chrome or Edge.",
+        },
+      ],
+    },
+    {
+      id: "scripted",
+      title: "Exporting from a script",
+      blocks: [
+        {
+          type: "p",
+          text: 'Agents and scripts drive zvid through `window.zvid`. `window.zvid.call("export_video")` exports the session with its Session Settings and resolves once the file is written.',
+        },
+        {
+          type: "list",
+          items: [
+            "Pass both `startBeats` and `endBeats` to export part of the session. The range is in beats, not timecode; leave both out for the default range.",
+            "`destination` picks where the file goes: `memory` (the default) returns a `blob:` URL to fetch from the page, `download` saves it through the browser's downloads, and `path`, in the desktop app only, writes it to the absolute `path` you pass.",
+            "To change the codec or other output settings, change the session's with `update_session` first.",
+            "A session with nothing to render fails with `The session has nothing to export.`",
+          ],
         },
       ],
     },
