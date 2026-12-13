@@ -4,7 +4,7 @@ import {
   useState,
 } from "react";
 import { BPM_MAX, BPM_MIN } from "../app/constants.ts";
-import { patchProjectState } from "../app/session-project.ts";
+import { changeProjectTempo } from "../app/project-tempo.ts";
 import type { ProjectState } from "../app/types.ts";
 import { clamp } from "../app/util.ts";
 import { useHoldToType } from "../use-hold-to-type.ts";
@@ -62,16 +62,17 @@ export function TempoPill({
 
   const adjust = (delta: number) =>
     commitProjectChange("Adjust BPM", (current) =>
-      patchProjectState(current, {
-        bpm: clamp(current.bpm + delta, BPM_MIN, BPM_MAX),
-      }),
+      changeProjectTempo(
+        current,
+        clamp(current.bpm + delta, BPM_MIN, BPM_MAX),
+      ),
     );
 
   const setBpm = (next: number) => {
     const bounded = clamp(Math.round(next), BPM_MIN, BPM_MAX);
     if (bounded !== bpm) {
       commitProjectChange("Adjust BPM", (current) =>
-        patchProjectState(current, { bpm: bounded }),
+        changeProjectTempo(current, bounded),
       );
     }
   };

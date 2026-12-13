@@ -1,5 +1,6 @@
 // Reading the session, starting a new one, its settings, and undo/redo.
 import { BPM_MAX, BPM_MIN } from "../../app/constants.ts";
+import { changeProjectTempo } from "../../app/project-tempo.ts";
 import { patchProjectState } from "../../app/session-project.ts";
 import type { ProjectState } from "../../app/types.ts";
 import {
@@ -123,7 +124,7 @@ export const sessionCommands: ControlCommand[] = [
   },
   {
     name: "update_session",
-    description: `Changes the session's name, tempo, frame rate, canvas size or export video codec. Clips keep their start positions in beats when the tempo changes. Frame rates: ${FRAME_RATES.map((rate) => rate.label).join(", ")}.`,
+    description: `Changes the session's name, tempo, frame rate, canvas size or export video codec. Clips keep their start positions and lengths in beats when the tempo changes. Frame rates: ${FRAME_RATES.map((rate) => rate.label).join(", ")}.`,
     inputSchema: objectSchema({
       name: { type: "string", description: "The session name.", minLength: 1 },
       bpm: {
@@ -181,10 +182,12 @@ export const sessionCommands: ControlCommand[] = [
       const name = optionalString(input, "name")?.trim();
       const bpm = optionalNumber(input, "bpm");
       host.commit("Update session settings", (latest: ProjectState) =>
-        patchProjectState(applySessionSettings(latest, settings), {
-          ...(name ? { sessionName: name } : {}),
-          ...(bpm !== undefined ? { bpm } : {}),
-        }),
+        patchProjectState(
+          bpm !== undefined
+            ? changeProjectTempo(applySessionSettings(latest, settings), bpm)
+            : applySessionSettings(latest, settings),
+          name ? { sessionName: name } : {},
+        ),
       );
       return describeSession(host);
     },
