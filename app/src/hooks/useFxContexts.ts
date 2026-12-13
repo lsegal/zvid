@@ -1,5 +1,8 @@
 import { useMemo } from "react";
 import type { ArrangementClip } from "../app/types.ts";
+import { indexEffects } from "../composition-effect-index.ts";
+import { clipContinuityEdges } from "../composition-split-edges.ts";
+import type { SessionEffect } from "../fx-stack.ts";
 import type { PlayheadSignal } from "../playhead-signal";
 import type { MeterSignature } from "../timeline-format.ts";
 
@@ -10,6 +13,7 @@ export type FxContextsInputs = {
   signature: MeterSignature;
   isPlaying: boolean;
   timelineClips: ArrangementClip[];
+  effects: readonly SessionEffect[];
   lanePriority: ReadonlyMap<string, number>;
   fxLaneId: string | undefined;
   fxClipId: string | undefined;
@@ -26,6 +30,7 @@ export function useFxContexts({
   signature,
   isPlaying,
   timelineClips,
+  effects,
   lanePriority,
   fxLaneId,
   fxClipId,
@@ -34,6 +39,10 @@ export function useFxContexts({
   const modulationClock = useMemo(
     () => ({ signal: playheadSignal, bpm, signature, isPlaying }),
     [playheadSignal, bpm, signature, isPlaying],
+  );
+  const continuityOf = useMemo(
+    () => clipContinuityEdges(timelineClips, indexEffects(effects), bpm, fps),
+    [timelineClips, effects, bpm, fps],
   );
   const animationTimeline = useMemo(
     () => ({
@@ -46,10 +55,12 @@ export function useFxContexts({
         projectDurationFrames && fps > 0
           ? projectDurationFrames / fps
           : undefined,
+      continuityOf,
     }),
     [
       fps,
       timelineClips,
+      continuityOf,
       lanePriority,
       fxLaneId,
       fxClipId,

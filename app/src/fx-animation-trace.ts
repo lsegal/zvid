@@ -6,6 +6,7 @@
 import type { ArrangementClip } from "./app/types.ts";
 import { quartersToSeconds } from "./composition-clip-timing.ts";
 import { getCompositionEndQ } from "./composition-progress.ts";
+import { withContinuedEdges } from "./composition-split-edges.ts";
 import {
   clipAnimationWeight,
   clipSessionEdges,
@@ -129,7 +130,8 @@ type SpanClip = Pick<
 // the playhead on its layer, and a Global device's topmost clip at the
 // playhead (by `lanePriority`). Away from those clips it follows the
 // selected clip. The session ends at `sessionEndSeconds`, or else with its
-// last clip.
+// last clip. `continuityOf` gives the ends where the next clip on the layer
+// continues a clip (see clipContinuityEdges), which don't animate either.
 export function findAnimationClipSpan(
   clips: readonly SpanClip[],
   target: AnimationTraceTarget,
@@ -138,6 +140,7 @@ export function findAnimationClipSpan(
   fps: number,
   lanePriority?: ReadonlyMap<string, number>,
   sessionEndSeconds?: number,
+  continuityOf?: (clip: Pick<SpanClip, "id">) => SessionEdges,
 ): AnimationClipSpan | undefined {
   const timing = (clip: SpanClip) => ({
     startSeconds: quartersToSeconds(clip.layerClipStartQ ?? clip.startQ, bpm),
@@ -181,13 +184,16 @@ export function findAnimationClipSpan(
   const endSeconds =
     sessionEndSeconds ??
     quartersToSeconds(getCompositionEndQ(clips as SpanClip[], bpm), bpm);
+  const sessionEdges = clipSessionEdges(
+    span.startSeconds,
+    span.durationSeconds,
+    endSeconds,
+    fps,
+  );
   return {
     ...span,
-    sessionEdges: clipSessionEdges(
-      span.startSeconds,
-      span.durationSeconds,
-      endSeconds,
-      fps,
-    ),
+    sessionEdges: continuityOf
+      ? withContinuedEdges(sessionEdges, continuityOf(found))
+      : sessionEdges,
   };
 }

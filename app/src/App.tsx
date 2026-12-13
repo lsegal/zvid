@@ -392,6 +392,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
     signature: timeline.signature,
     isPlaying,
     timelineClips,
+    effects,
     lanePriority,
     fxLaneId: fxPanel.fxLaneId,
     fxClipId: fxPanel.fxClipId,
