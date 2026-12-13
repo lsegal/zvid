@@ -402,7 +402,7 @@ export const audio: Guide = {
             ],
             [
               "LFO",
-              "Runs on session time. Sync On or Off · Shape Sine, Triangle, Saw Up, Saw Down, Square or Random · Rate 4 bars to 1/32 with dotted and triplet values, or 0.05–20 Hz · Depth −10× to 10× (negative inverts) · Phase 0–360°",
+              "Runs on session time, the same clock as video Animation, so synced LFOs line up with picture. Sync On or Off · Shape Sine, Triangle, Saw Up, Saw Down, Square or Random · Rate 4 bars to 1/32 with dotted and triplet values, or 0.05–20 Hz · Depth −10× to 10× (negative inverts) · Phase 0–360°",
             ],
           ],
         },

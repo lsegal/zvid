@@ -239,12 +239,20 @@ export function useProjectHistoryCommands({
   setTimelineDragState,
   setStatus,
 }: ProjectHistoryCommandsInputs) {
+  // A knob or fader drag (or any `transient` gesture) is still open, so undo
+  // and redo wait until its commit records it as one step.
+  const isGestureOpen = projectHistory.transientBase !== undefined;
+
   const handleUndo = useCallback(() => {
     if (!undoLabel) {
       return;
     }
     if (isRecordingPassOpen) {
       setStatus("Stop recording before you undo.");
+      return;
+    }
+    if (isGestureOpen) {
+      setStatus("Finish the change before you undo.");
       return;
     }
     if (refuseReadOnlyEdit()) {
@@ -265,6 +273,7 @@ export function useProjectHistoryCommands({
   }, [
     dispatchProjectHistory,
     finishTextEdit,
+    isGestureOpen,
     isRecordingPassOpen,
     refuseReadOnlyEdit,
     setDragPreviewClips,
@@ -286,6 +295,10 @@ export function useProjectHistoryCommands({
       setStatus("Stop recording before you redo.");
       return;
     }
+    if (isGestureOpen) {
+      setStatus("Finish the change before you redo.");
+      return;
+    }
     if (refuseReadOnlyEdit()) {
       return;
     }
@@ -304,6 +317,7 @@ export function useProjectHistoryCommands({
   }, [
     dispatchProjectHistory,
     finishTextEdit,
+    isGestureOpen,
     isRecordingPassOpen,
     redoLabel,
     refuseReadOnlyEdit,
