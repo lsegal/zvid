@@ -45,7 +45,15 @@ export const motion: Guide = {
       blocks: [
         {
           type: "p",
-          text: "The effect animates in as each clip starts and back out as it ends, running its knobs from \"no visible effect\" up to where you set them. On a layer or Global stack, it follows each clip the effect is drawn on. Clip edges on the session's first or last frame don't animate.",
+          text: 'The effect animates in as each clip starts and back out as it ends, running its knobs from "no visible effect" up to where you set them. On a layer or Global stack, it follows each clip the effect is drawn on.',
+        },
+        {
+          type: "p",
+          text: "It runs at every clip edge, including a cut between back-to-back clips on the same layer, so the effect dips out and back in at the cut. For now that also happens between the two pieces of a split clip. Only an **Order** on the Global stack carries straight across a cut between clips on the same layer.",
+        },
+        {
+          type: "p",
+          text: "Clip edges on the session's first or last frame don't animate, so the video doesn't open or close on a tween. The last frame is the end of the whole session's content, not of the clip's layer: add a clip anywhere later in the session, on any layer, and a clip that used to end the session starts animating out. Exporting a shorter range doesn't change this.",
         },
         {
           type: "table",
@@ -85,7 +93,11 @@ export const motion: Guide = {
       blocks: [
         {
           type: "p",
-          text: "Reactive mode listens to the session's audio. On each hit it kicks the chosen knobs by a random amount, then lets them settle back along the Motion curve. The detector listens to the low band of the mix, under 250 Hz, so kicks and bass notes drive it. Preview and export react identically.",
+          text: "Reactive mode listens to the session's audio. On each hit it kicks the chosen knobs by a random amount, then lets them settle back along the Motion curve. The detector listens to the low band of the mix, under 250 Hz, so kicks and bass notes drive it.",
+        },
+        {
+          type: "note",
+          text: "The preview measures the mix live as it plays, so Reactive moves in the preview only during playback. A paused or scrubbed frame shows the effect at rest, even on a kick. Export measures the whole mix ahead of time, so it renders every hit.",
         },
         {
           type: "figure",
@@ -170,6 +182,10 @@ export const motion: Guide = {
             ],
           ],
         },
+        {
+          type: "p",
+          text: "The LFO runs on session time, so preview and export land on the same point of the wave at the same frame, and a synced LFO starts a cycle on the session's first downbeat. **Random** steps to a new value each cycle, and each knob gets its own steps. The steps are fixed per effect, so preview, export and a reload all give the same ones. A duplicated effect gets steps of its own.",
+        },
       ],
     },
     {
@@ -179,6 +195,10 @@ export const motion: Guide = {
         {
           type: "p",
           text: "Audio devices have the same idea under the name **Modulation**, with two modes. **Transient** works like Reactive but listens to the effect's own input, so a Low Cut on the drums can open on each snare. **LFO** works just as it does for video. Every audio effect supports it except Reverse and Re-Pitch.",
+        },
+        {
+          type: "p",
+          text: "Audio Modulation and video Animation share the same clock. A synced audio LFO and a synced video LFO at the same Rate and Phase flip together in an export, so a Square LFO can pump the sound and the picture in time.",
         },
         {
           type: "figure",
