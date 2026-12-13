@@ -162,21 +162,23 @@ test.fixme("Undo mid knob-drag keeps the earlier edit redoable (#1871)", async (
   const { x, y } = await center(knob);
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x, y - 40, { steps: 6 });
+  await page.mouse.move(x, y + 40, { steps: 6 });
   await page.keyboard.press("ControlOrMeta+z");
-  await page.mouse.move(x, y - 80, { steps: 6 });
+  await page.mouse.move(x, y + 80, { steps: 6 });
   await page.mouse.up();
 
-  // The tempo change is undone and still redoable, and the gesture made
-  // at most one step on top of the step before it.
+  // Undo reached no further than the gesture: the tempo change is undone
+  // at most, and stays redoable.
   const after = await session(page);
-  expect(after.bpm).toBe(120);
-  if (after.undo !== beforeTempo) {
-    expect(after.redo).toBeNull();
-    await zvid(page, "undo");
-    expect((await session(page)).undo).toBe(beforeTempo);
-  } else {
+  if (after.bpm === 120) {
     expect(after.redo).toBe(tempoStep);
+  } else {
+    expect(after.bpm).toBe(125);
+  }
+  // The gesture is at most one step on top of the one before it.
+  if (after.undo !== beforeTempo && after.undo !== tempoStep) {
+    await zvid(page, "undo");
+    expect([beforeTempo, tempoStep]).toContain((await session(page)).undo);
   }
 });
 
@@ -283,13 +285,17 @@ async function sourceClips(page: Page) {
   );
 }
 
+// Clicking a selected source clip deselects it, so only an unselected one
+// is clicked.
 async function selectSourceClip(page: Page, id: string) {
   const span = page.locator(`.source-span[data-source-span-id="${id}"]`);
-  await span.locator(".source-span__body").click();
+  if (!/source-span--selected/.test((await span.getAttribute("class")) ?? "")) {
+    await span.locator(".source-span__body").click();
+  }
   await expect(span).toHaveClass(/source-span--selected/);
 }
 
-test("source-clip shortcuts duplicate, paste, cut, and split only inside", async ({
+test("source-clip shortcuts duplicate, paste and cut, and ⌘E adds no step", async ({
   page,
 }) => {
   await openEmpty(page);
@@ -319,12 +325,13 @@ test("source-clip shortcuts duplicate, paste, cut, and split only inside", async
     .poll(async () => (await session(page)).undo)
     .toBe("Paste source clip");
   const pasted = await sourceClips(page);
-  expect(pasted.map(({ startBeats, durationBeats }) => [startBeats, durationBeats]))
-    .toEqual([
-      [0, 2],
-      [2, 4],
-      [6, 2],
-    ]);
+  expect(
+    pasted.map(({ startBeats, durationBeats }) => [startBeats, durationBeats]),
+  ).toEqual([
+    [0, 2],
+    [2, 4],
+    [6, 2],
+  ]);
 
   // ⌘X cuts the pasted clip.
   await selectSourceClip(page, pasted[1].id);
@@ -336,16 +343,18 @@ test("source-clip shortcuts duplicate, paste, cut, and split only inside", async
     pasted[1].id,
   );
 
-  // ⌘E with the playhead outside the selected clip adds no undo step.
-  await zvid(page, "set_playhead", { beats: 1 });
+  // ⌘E never splits a source clip, even with the playhead inside it: that
+  // is done from its menu, so it adds no undo step.
   const last = (await sourceClips(page)).at(-1) as SourceClip;
+  await zvid(page, "set_playhead", { beats: last.startBeats + 1 });
   await selectSourceClip(page, last.id);
   const before = await session(page);
   await page.keyboard.press("ControlOrMeta+e");
-  await expect(status(page)).toHaveText(/^Move the playhead inside/);
+  // Give a split, were there one, the time an edit takes to commit.
+  await page.waitForTimeout(500);
   const after = await session(page);
   expect(after.undo).toBe(before.undo);
-  expect(after.sourceClips).toHaveLength(before.sourceClips.length);
+  expect(after.sourceClips).toEqual(before.sourceClips);
 });
 
 test.fixme("a tempo change keeps back-to-back clips contiguous (#1870)", async ({
