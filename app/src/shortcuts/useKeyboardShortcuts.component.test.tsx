@@ -32,8 +32,7 @@ const textField = () =>
     .getByRole("region", { name: "Text" })
     .getByRole("textbox", { name: "Text" });
 const zoomSlider = () => page.getByRole("slider", { name: "Timeline zoom" });
-const volumeSlider = () =>
-  page.getByRole("slider", { name: "Preview volume" });
+const volumeSlider = () => page.getByRole("slider", { name: "Preview volume" });
 
 // The playhead's left edge within the lanes, independent of scroll.
 function playheadX() {
