@@ -32,6 +32,8 @@ const textField = () =>
     .getByRole("region", { name: "Text" })
     .getByRole("textbox", { name: "Text" });
 const zoomSlider = () => page.getByRole("slider", { name: "Timeline zoom" });
+const volumeSlider = () =>
+  page.getByRole("slider", { name: "Preview volume" });
 
 // The playhead's left edge within the lanes, independent of scroll.
 function playheadX() {
@@ -205,5 +207,40 @@ describe(useKeyboardShortcuts, { timeout: EDITOR_TEST_TIMEOUT }, () => {
     await expect
       .poll(() => lane("2").querySelectorAll(".clip-card").length)
       .toBe(1);
+  });
+
+  // A focused slider keeps only its own keys: the arrows, Home and End move
+  // it, while undo, redo and delete still reach the timeline (#1872).
+  test("undo, redo and delete work while a slider has focus", async () => {
+    await renderWithLayers();
+    await insertTextClip(40, 260);
+    const clips = () => lane("1").querySelectorAll(".clip-card--text").length;
+    const clip = lane("1").querySelector(".clip-card--text") as HTMLElement;
+    await click(center(clip).x, center(clip).y);
+    await expect.poll(() => clip.className).toMatch(/clip-card--selected/);
+
+    const zoom = zoomSlider();
+    (zoom.element() as HTMLElement).focus();
+    await expect.element(zoom).toHaveFocus();
+    const zoomValue = (zoom.element() as HTMLInputElement).value;
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(zoom).not.toHaveValue(zoomValue);
+    const zoomedValue = (zoom.element() as HTMLInputElement).value;
+
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.element(zoom).toHaveValue(zoomValue);
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await expect.element(zoom).toHaveValue(zoomedValue);
+    await expect.element(zoom).toHaveFocus();
+
+    await userEvent.keyboard("{Delete}");
+    await expect.poll(clips).toBe(0);
+
+    const volume = volumeSlider();
+    (volume.element() as HTMLElement).focus();
+    await expect.element(volume).toHaveFocus();
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect.poll(clips).toBe(1);
+    await expect.element(volume).toHaveFocus();
   });
 });
