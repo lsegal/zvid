@@ -186,7 +186,7 @@ export const editing: Guide = {
             ],
             [
               "Duplicate",
-              "[[⌘/Ctrl]] + [[D]], or [[⌘/Ctrl]]-drag to drag out a copy.",
+              "[[⌘/Ctrl]] + [[D]], or [[⌘/Ctrl]]-drag to drag out a copy. A duplicated source clip lands right after the original on its track.",
             ],
             [
               "Split",
@@ -198,7 +198,7 @@ export const editing: Guide = {
             ],
             [
               "Cut, copy, paste",
-              "[[⌘/Ctrl]] + [[X]], [[C]], [[V]]. Cut and copy take the range selection when there is one. Paste lands at the playhead on the selected layer and overwrites what it covers. Effects travel with the clips.",
+              "[[⌘/Ctrl]] + [[X]], [[C]], [[V]]. Cut and copy take the range selection when there is one. Paste lands at the playhead on the selected layer and overwrites what it covers. They work on a selected source clip too: its copy pastes at the playhead into the selected source track. Effects travel with the clips.",
             ],
           ],
         },
@@ -400,7 +400,7 @@ export const editing: Guide = {
       blocks: [
         {
           type: "p",
-          text: "Every edit is one undo step, named after what it did: **Undo Move clip**, **Undo Split clip**, **Undo Create window**, **Undo Adjust BPM** and so on, as the Edit menu shows. A whole drag counts as one step. History is saved with your session, up to 100 steps, so it survives a reload.",
+          text: "Every edit is one undo step, named after what it did: **Undo Move clip**, **Undo Split clip**, **Undo Create window**, **Undo Adjust BPM** and so on, as the Edit menu shows. A whole drag counts as one step. Undo and Redo stop playback and cancel a clip drag or trim in progress. A tab keeps every step until you reload it. History is also saved with your session, so it survives a reload, but only the newest 100 steps are saved.",
         },
         {
           type: "p",
@@ -433,8 +433,16 @@ export const editing: Guide = {
               action: "Redo (also ⌘/Ctrl + Y)",
             },
             { keys: ["⌘/Ctrl", "X / C / V"], action: "Cut, copy, paste" },
-            { keys: ["⌘/Ctrl", "D"], action: "Duplicate" },
-            { keys: ["⌘/Ctrl", "E"], action: "Split at the playhead" },
+            {
+              keys: ["⌘/Ctrl", "D"],
+              action:
+                "Duplicate (a source clip's copy goes right after it)",
+            },
+            {
+              keys: ["⌘/Ctrl", "E"],
+              action:
+                "Split a layer clip at the playhead (source clips split from their menu)",
+            },
             { keys: ["Delete"], action: "Delete (or Backspace)" },
             { keys: ["Esc"], action: "Clear the selection" },
             { keys: ["1–9"], action: "Commit the range to source track N" },
