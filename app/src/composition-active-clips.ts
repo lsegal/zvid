@@ -62,6 +62,10 @@ import { getCompositionEndQ } from "./composition-progress.ts";
 import { findClipRetimes } from "./composition-retime.ts";
 import { withInheritedSourceEffects } from "./composition-source-effects.ts";
 import {
+  clipContinuityEdges,
+  withContinuedEdges,
+} from "./composition-split-edges.ts";
+import {
   isMoveEffectName,
   isTransformEffectName,
   type LayerMove,
@@ -225,7 +229,9 @@ export type ActiveClip = {
   isInBounds: boolean;
   laneRank: number;
   clipProgress: number;
-  // The clip's ends on the session's, which Clip-mode animations skip.
+  // The clip's ends on the session's, and those where the next clip on its
+  // layer continues it (see clipContinuityEdges), which Clip-mode
+  // animations skip.
   sessionEdges: SessionEdges;
   // Those and the ends an animated Order doesn't slide the clip's layer at:
   // cuts on its layer and Transitions (see orderSlideEdges).
@@ -578,6 +584,7 @@ export function computeActiveClips(
     transitions,
     fps,
   );
+  const continuityOf = clipContinuityEdges(clips, effectIndex, bpm, fps);
   return computeActiveClipTimings(
     clips,
     mediaById,
@@ -589,11 +596,15 @@ export function computeActiveClips(
   ).map<ActiveClip>((timing) => {
     const { clip } = timing;
     const animationTiming = getAnimationTiming(clip);
-    const sessionEdges = clipSessionEdges(
-      quartersToSeconds(animationTiming.startQ, bpm),
-      animationTiming.durationSeconds,
-      sessionEndSeconds,
-      fps,
+    // A split clip's pieces don't animate where one continues the other.
+    const sessionEdges = withContinuedEdges(
+      clipSessionEdges(
+        quartersToSeconds(animationTiming.startQ, bpm),
+        animationTiming.durationSeconds,
+        sessionEndSeconds,
+        fps,
+      ),
+      continuityOf(clip),
     );
     const clipContext = animationClipContext(
       clip,

@@ -267,7 +267,7 @@ export const editing: Guide = {
         },
         {
           type: "p",
-          text: "Clips are placed in beats. When you change the tempo, every clip keeps its bar and beat position, so it starts earlier or later in time. When you change the time signature, clips stay at the same moment and the bar lines move around them, so a clip can start in a different bar.",
+          text: "Clips are placed in beats. When you change the tempo, every clip keeps its bar and beat position and its length in beats, so it starts earlier or later in time and gets shorter or longer, and clips that were back to back stay back to back. When you change the time signature, clips stay at the same moment and the bar lines move around them, so a clip can start in a different bar.",
         },
         { type: "h3", text: "Zoom and pan" },
         {

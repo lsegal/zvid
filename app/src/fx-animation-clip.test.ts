@@ -392,7 +392,11 @@ describe("Clip mode rendering", () => {
   });
 
   it("animates each clip on a layer on its own", () => {
-    const clips = [fillClip("a", "top", 30, 90), fillClip("b", "top", 90, 150)];
+    // A cut to a text clip, which doesn't continue the fill.
+    const clips = [
+      fillClip("a", "top", 30, 90),
+      { ...fillClip("b", "top", 90, 150), kind: "text" as const },
+    ];
     const effects = [colorize("fx", "top", 0.5)];
     assert.equal(hueOffsetOf(clips, effects, 90, "b"), 0);
     assertClose(
@@ -435,7 +439,11 @@ describe("Clip mode rendering", () => {
   });
 
   it("ends the session with its last clip without a project length", () => {
-    const clips = [fillClip("a", "top", 30, 90), fillClip("b", "top", 0, 30)];
+    // `b` cuts to a text clip, `a`, which doesn't continue it.
+    const clips = [
+      { ...fillClip("a", "top", 30, 90), kind: "text" as const },
+      fillClip("b", "top", 0, 30),
+    ];
     const effects = [colorize("fx", "top", 0.5)];
     assertClose(
       hueOffsetOf(clips, effects, 29, "b", null),

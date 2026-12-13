@@ -431,6 +431,47 @@ describe("driving a session end to end", () => {
   });
 });
 
+describe("changing the tempo", () => {
+  it("keeps back-to-back clips back to back (#1870)", async () => {
+    const { host } = createTestHost();
+    const zvid = createControlSurface(host);
+    ok(await zvid.call("new_session"));
+    const layerId = ok(await zvid.call("get_session")).layers[0].id;
+    for (const [kind, startBeats, durationBeats] of [
+      ["fill", 0, 16],
+      ["text", 16, 16],
+      ["fx", 32, 8],
+    ] as const) {
+      ok(
+        await zvid.call("add_clip", {
+          kind,
+          layerId,
+          startBeats,
+          durationBeats,
+        }),
+      );
+    }
+
+    for (const bpm of [125, 115, 60]) {
+      const session = ok(await zvid.call("update_session", { bpm }));
+      assert.deepEqual(
+        session.clips.map(
+          (clip: { startBeats: number; durationBeats: number }) => [
+            clip.startBeats,
+            clip.durationBeats,
+          ],
+        ),
+        [
+          [0, 16],
+          [16, 16],
+          [32, 8],
+        ],
+        `${bpm} BPM`,
+      );
+    }
+  });
+});
+
 describe("control surface errors", () => {
   it("returns structured errors instead of throwing", async () => {
     const { host } = createTestHost();

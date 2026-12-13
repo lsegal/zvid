@@ -193,6 +193,7 @@ export function TextWorkspace({
     signature: signatureById(present.signatureId),
     isPlaying,
     timelineClips: selection.timelineClips,
+    effects: present.effects,
     lanePriority,
     fxLaneId: fxPanel.fxLaneId,
     fxClipId: selection.selectedClip?.id,

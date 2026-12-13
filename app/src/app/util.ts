@@ -24,6 +24,47 @@ export function isEditableEventTarget(target: EventTarget | null) {
   );
 }
 
+const SLIDER_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+const ACTIVATE_KEYS = new Set([" ", "Enter"]);
+
+// The keys each input type that does not take text uses itself. Any other
+// input type is treated as text entry and keeps every key.
+const NON_TEXT_INPUT_KEYS: Record<string, ReadonlySet<string>> = {
+  range: SLIDER_KEYS,
+  checkbox: new Set([" "]),
+  radio: new Set([...SLIDER_KEYS, " "]),
+  color: ACTIVATE_KEYS,
+  button: ACTIVATE_KEYS,
+  submit: ACTIVATE_KEYS,
+  reset: ACTIVATE_KEYS,
+  file: ACTIVATE_KEYS,
+  image: ACTIVATE_KEYS,
+};
+
+/**
+ * Whether the focused control keeps this key press for itself: text entry
+ * keeps every key, while a slider, checkbox or other input that takes no text
+ * keeps only its own keys, so undo, delete and the like still reach the
+ * timeline shortcuts (#1872).
+ */
+export function isKeyForEditableTarget(event: KeyboardEvent) {
+  const { target } = event;
+  if (target instanceof HTMLInputElement) {
+    const ownKeys = NON_TEXT_INPUT_KEYS[target.type];
+    return ownKeys ? ownKeys.has(event.key) : true;
+  }
+  return isEditableEventTarget(target);
+}
+
 export function getSwatch(colorIndex: number) {
   return PALETTE[Math.abs(colorIndex) % PALETTE.length] ?? PALETTE[0];
 }
