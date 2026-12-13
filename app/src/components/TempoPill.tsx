@@ -62,10 +62,7 @@ export function TempoPill({
 
   const adjust = (delta: number) =>
     commitProjectChange("Adjust BPM", (current) =>
-      changeProjectTempo(
-        current,
-        clamp(current.bpm + delta, BPM_MIN, BPM_MAX),
-      ),
+      changeProjectTempo(current, clamp(current.bpm + delta, BPM_MIN, BPM_MAX)),
     );
 
   const setBpm = (next: number) => {
