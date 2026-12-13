@@ -81,6 +81,7 @@ export function useLiveKnob(device: FxDevice, key: string) {
           fps,
           timeline.lanePriority,
           timeline.sessionEndSeconds,
+          timeline.continuityOf,
         );
       } else if (listen === "reactive") {
         at.onsets = reactiveOnsets();

@@ -58,13 +58,13 @@ import {
   Z_ORDER_COMPOSITION,
 } from "./composition-order.ts";
 import { orderSlideEdges } from "./composition-order-edges.ts";
+import { getCompositionEndQ } from "./composition-progress.ts";
+import { findClipRetimes } from "./composition-retime.ts";
+import { withInheritedSourceEffects } from "./composition-source-effects.ts";
 import {
   clipContinuityEdges,
   withContinuedEdges,
 } from "./composition-split-edges.ts";
-import { getCompositionEndQ } from "./composition-progress.ts";
-import { findClipRetimes } from "./composition-retime.ts";
-import { withInheritedSourceEffects } from "./composition-source-effects.ts";
 import {
   isMoveEffectName,
   isTransformEffectName,

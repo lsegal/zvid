@@ -110,6 +110,7 @@ export function FxAnimationGraph({ device, animation }: FxAnimationGraphProps) {
         timeline.fps,
         timeline.lanePriority,
         timeline.sessionEndSeconds,
+        timeline.continuityOf,
       );
       sampleClipTrace(
         { motionIn, motionOut },

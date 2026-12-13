@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import type { ArrangementClip } from "../../app/types";
+import type { SessionEdges } from "../../fx-animation-clip";
 import type { ReactiveOnset } from "../../fx-animation-impulse";
 import type { PlayheadSignal } from "../../playhead-signal";
 import type { MeterSignature } from "../../timeline-format";
@@ -25,8 +26,8 @@ export const FxMidiOnsetsContext = createContext<
 
 // The timeline the Animation section's graph samples Clip and Reactive mode
 // on: the session's frame rate, which animation timings are counted in, and
-// for Clip mode the clips, the FX panel's layer and clip, and the session's
-// end.
+// for Clip mode the clips, the FX panel's layer and clip, the session's end,
+// and the clip ends a split leaves, which don't animate.
 export type FxAnimationTimeline = {
   fps: number;
   clips: readonly ArrangementClip[];
@@ -34,6 +35,7 @@ export type FxAnimationTimeline = {
   laneId?: string;
   clipId?: string;
   sessionEndSeconds?: number;
+  continuityOf?: (clip: { id: string }) => SessionEdges;
 };
 
 export const FxAnimationTimelineContext =

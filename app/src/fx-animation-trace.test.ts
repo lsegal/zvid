@@ -237,4 +237,18 @@ describe("findAnimationClipSpan", () => {
       atEnd: false,
     });
   });
+
+  it("marks the ends a continuing clip carries on from", () => {
+    const span = findAnimationClipSpan(
+      clips,
+      { group: "clip", clipId: "c" },
+      0,
+      120,
+      30,
+      priority,
+      10,
+      (clip) => ({ atStart: clip.id === "c", atEnd: false }),
+    );
+    assert.deepEqual(span?.sessionEdges, { atStart: true, atEnd: false });
+  });
 });

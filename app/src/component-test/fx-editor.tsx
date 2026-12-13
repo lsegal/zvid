@@ -142,6 +142,7 @@ export function FxEditor({
     signature: signatureById(present.signatureId),
     isPlaying: false,
     timelineClips: present.clips,
+    effects: present.effects,
     lanePriority,
     fxLaneId: fxPanel.fxLaneId,
     fxClipId: selectedClip?.id,

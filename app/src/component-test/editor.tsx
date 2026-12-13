@@ -349,6 +349,7 @@ export function Editor({
     signature: timeline.signature,
     isPlaying,
     timelineClips,
+    effects,
     lanePriority,
     fxLaneId: fxPanel.fxLaneId,
     fxClipId: fxPanel.fxClipId,
