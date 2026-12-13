@@ -435,8 +435,7 @@ export const editing: Guide = {
             { keys: ["⌘/Ctrl", "X / C / V"], action: "Cut, copy, paste" },
             {
               keys: ["⌘/Ctrl", "D"],
-              action:
-                "Duplicate (a source clip's copy goes right after it)",
+              action: "Duplicate (a source clip's copy goes right after it)",
             },
             {
               keys: ["⌘/Ctrl", "E"],
