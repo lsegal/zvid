@@ -2,6 +2,7 @@ import { useState } from "react";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { INITIAL_PROJECT_STATE } from "../app/constants.ts";
 import type { ProjectState } from "../app/types.ts";
 import { DesktopShell } from "../component-test/shells.tsx";
 import { TempoPill } from "./TempoPill";
@@ -11,7 +12,7 @@ import { TempoPill } from "./TempoPill";
 
 async function renderPill(initialBpm: number) {
   const commits: string[] = [];
-  let current = { bpm: initialBpm } as ProjectState;
+  let current: ProjectState = { ...INITIAL_PROJECT_STATE, bpm: initialBpm };
   function Harness() {
     const [project, setProject] = useState(current);
     return (
