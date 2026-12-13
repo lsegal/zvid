@@ -149,7 +149,7 @@ export const collaboration: Guide = {
           items: [
             'Your work autosaves about half a second after each change, and again when a drag ends. Reload and you\'re right where you were, with "Restored …" in the status bar.',
             "**File › Save** ([[⌘/Ctrl]] + [[S]]) adds the session to the Sessions list.",
-            "Undo history is saved too, up to 100 steps, so you can undo after a reload.",
+            "Undo history is saved too, so you can undo after a reload. Only the newest 100 steps are kept across a reload.",
           ],
         },
         { type: "h3", text: "One tab at a time" },
