@@ -52,7 +52,7 @@ async function openSession(page: Page, settings: Record<string, unknown> = {}) {
 }
 
 async function addLayer(page: Page) {
-  const { layer } = await zvid<{ layer: { id: string } }>(page, "add_layer");
+  const layer = await zvid<{ id: string }>(page, "add_layer");
   return layer.id;
 }
 
@@ -102,6 +102,11 @@ async function addDimmedFill(
   const clipId = await addFill(page, layerId, startBeats, durationBeats);
   await addClipEffect(page, "Opacity", clipId, { Opacity: 0.5 });
   await selectClip(page, clipId);
+  // The fill's own Color fades it in and out in Clip mode; only the Opacity
+  // is to move it here.
+  const color = device(page, "Color").locator(".fx-device-panel__animate");
+  await color.click();
+  await expect(color).toHaveAttribute("aria-pressed", "false");
   return clipId;
 }
 
@@ -163,9 +168,12 @@ async function setModifier(
   kind: Modifier,
   settings: ModifierSettings,
 ) {
-  await device(page, name)
-    .getByRole("button", { name: `Turn ${kind} On for ${name}` })
-    .click();
+  // Opacity starts with its Animation on; Gain with its Modulation off.
+  const toggle = device(page, name).locator(".fx-device-panel__animate");
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAccessibleName(`Turn ${kind} Off for ${name}`);
   const section = modifierSection(page, name, kind);
   await expect(section).toBeVisible();
   await segment(section, "Mode", settings.mode).click();
@@ -195,21 +203,30 @@ async function setModifier(
 
 // ---- The preview's pixels ----
 
-// The page position of the picture's center.
-async function pictureCenter(page: Page) {
+// The page position of a point left of the picture's center, clear of a
+// selected clip's transform handles.
+async function samplePoint(page: Page) {
+  const { canvasWidth, canvasHeight } = await session(page);
   const bounds = await page
     .locator(".composition-player__canvas")
     .boundingBox();
   if (!bounds) {
     throw new Error("The preview is not visible");
   }
-  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  const scale = Math.min(
+    bounds.width / canvasWidth,
+    bounds.height / canvasHeight,
+  );
+  return {
+    x: bounds.x + bounds.width / 2 - 0.25 * canvasWidth * scale,
+    y: bounds.y + bounds.height / 2,
+  };
 }
 
-// The brightness, 0..255, of the preview's center. Read from a screenshot
+// The brightness, 0..255, of the preview at the sample point. Read from a screenshot
 // so the WebGL canvas needn't keep its drawing buffer.
 async function previewLevel(page: Page) {
-  const { x, y } = await pictureCenter(page);
+  const { x, y } = await samplePoint(page);
   const png = await page.screenshot({
     clip: { x: Math.round(x), y: Math.round(y), width: 2, height: 2 },
     animations: "disabled",
