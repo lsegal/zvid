@@ -414,7 +414,7 @@ export const editing: Guide = {
       blocks: [
         {
           type: "p",
-          text: "Shortcuts don't fire while you're typing in a field.",
+          text: "Shortcuts don't fire while you're typing in a field. A focused slider, such as **Timeline zoom** or **Preview volume**, keeps only its own keys (the arrows, [[Home]], [[End]], [[Page Up]] and [[Page Down]]); every other shortcut still works, so you can zoom and then press [[⌘/Ctrl]] + [[Z]] to undo it.",
         },
         {
           type: "keys",
