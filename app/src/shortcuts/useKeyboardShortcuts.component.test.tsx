@@ -216,7 +216,6 @@ describe(useKeyboardShortcuts, { timeout: EDITOR_TEST_TIMEOUT }, () => {
     await insertTextClip(40, 260);
     const clips = () => lane("1").querySelectorAll(".clip-card--text").length;
     const clip = lane("1").querySelector(".clip-card--text") as HTMLElement;
-    await click(center(clip).x, center(clip).y);
     await expect.poll(() => clip.className).toMatch(/clip-card--selected/);
 
     const zoom = zoomSlider();
