@@ -1,4 +1,4 @@
-import { isEditableEventTarget } from "../app/util.ts";
+import { isKeyForEditableTarget } from "../app/util.ts";
 import type { ShortcutContext } from "./types.ts";
 
 /**
@@ -12,7 +12,7 @@ export function canEditTimeline(
 ) {
   return (
     !event.defaultPrevented &&
-    !isEditableEventTarget(event.target) &&
+    !isKeyForEditableTarget(event) &&
     !dragState &&
     !timelineDragState
   );
@@ -20,5 +20,5 @@ export function canEditTimeline(
 
 /** Whether the key press comes from outside text entry. */
 export function isOutsideTextEntry(_: ShortcutContext, event: KeyboardEvent) {
-  return !isEditableEventTarget(event.target);
+  return !isKeyForEditableTarget(event);
 }

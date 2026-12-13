@@ -1,5 +1,5 @@
 // The uncommitted selection and the selected clip.
-import { isEditableEventTarget } from "../app/util.ts";
+import { isKeyForEditableTarget } from "../app/util.ts";
 import { canEditTimeline } from "./guards.ts";
 import type { Shortcut, ShortcutContext } from "./types.ts";
 
@@ -7,7 +7,7 @@ function hasPendingSelection(
   { pendingSelection }: ShortcutContext,
   event: KeyboardEvent,
 ) {
-  return Boolean(pendingSelection) && !isEditableEventTarget(event.target);
+  return Boolean(pendingSelection) && !isKeyForEditableTarget(event);
 }
 
 // Escape drops the uncommitted selection, whatever modifiers are down.
