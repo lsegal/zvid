@@ -124,6 +124,11 @@ export function projectHistoryReducer<State>(
     }
 
     case "undo": {
+      // A gesture in progress waits for its commit, so undo never reaches
+      // past it to an older edit (and that edit's redo isn't thrown away).
+      if (state.transientBase !== undefined) {
+        return state;
+      }
       const previousEntry = state.past[state.past.length - 1];
       if (!previousEntry) {
         return state;
@@ -140,6 +145,9 @@ export function projectHistoryReducer<State>(
     }
 
     case "redo": {
+      if (state.transientBase !== undefined) {
+        return state;
+      }
       const nextEntry = state.future[0];
       if (!nextEntry) {
         return state;

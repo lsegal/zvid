@@ -87,3 +87,41 @@ describe("amending", () => {
     assert.equal(next, current);
   });
 });
+
+describe("undo and redo during a gesture", () => {
+  type State = { bpm: number; opacity: number };
+  const history: ProjectHistoryState<State> = {
+    past: [{ snapshot: { bpm: 120, opacity: 1 }, label: "Adjust BPM" }],
+    present: { bpm: 130, opacity: 1 },
+    future: [{ snapshot: { bpm: 130, opacity: 0.5 }, label: "Later" }],
+  };
+  const drag = (state: ProjectHistoryState<State>, opacity: number) =>
+    projectHistoryReducer(state, {
+      type: "transient",
+      updater: (current) => ({ ...current, opacity }),
+    });
+
+  it("waits for the gesture's commit instead of reaching an older edit", () => {
+    const mid = drag(history, 0.81);
+    assert.equal(projectHistoryReducer(mid, { type: "undo" }), mid);
+    assert.equal(projectHistoryReducer(mid, { type: "redo" }), mid);
+
+    const released = projectHistoryReducer(drag(mid, 0.51), {
+      type: "commit",
+      label: "Change Opacity",
+      updater: (current) => current,
+    });
+    assert.deepEqual(released.present, { bpm: 130, opacity: 0.51 });
+    assert.deepEqual(
+      released.past.map((entry) => entry.label),
+      ["Adjust BPM", "Change Opacity"],
+    );
+
+    const undone = projectHistoryReducer(released, { type: "undo" });
+    assert.deepEqual(undone.present, { bpm: 130, opacity: 1 });
+    const undoneTwice = projectHistoryReducer(undone, { type: "undo" });
+    assert.deepEqual(undoneTwice.present, { bpm: 120, opacity: 1 });
+    const redone = projectHistoryReducer(undoneTwice, { type: "redo" });
+    assert.deepEqual(redone.present, { bpm: 130, opacity: 1 });
+  });
+});
