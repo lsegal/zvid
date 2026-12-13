@@ -49,7 +49,7 @@ export const motion: Guide = {
         },
         {
           type: "p",
-          text: "It runs at every clip edge, including a cut between back-to-back clips on the same layer, so the effect dips out and back in at the cut. For now that also happens between the two pieces of a split clip. Only an **Order** on the Global stack carries straight across a cut between clips on the same layer.",
+          text: "It runs at every clip edge, including a cut between back-to-back clips on the same layer, so the effect dips out and back in at the cut. A split doesn't add one: where the two pieces of a split clip meet, or clips laid end to end show the same thing, the effect carries straight on. Only an **Order** on the Global stack carries straight across a cut between clips on the same layer.",
         },
         {
           type: "p",
