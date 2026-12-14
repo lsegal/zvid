@@ -223,9 +223,7 @@ test("a read-only tab refuses edits until it takes the session over", async ({
   await expect(prompt).toBeVisible();
   await expect(status).toHaveText(statusBefore ?? "");
   await prompt.getByRole("button", { name: "Stay read-only" }).click();
-  await second
-    .locator(".source-span")
-    .click({ modifiers: ["ControlOrMeta"] });
+  await second.locator(".source-span").click({ modifiers: ["ControlOrMeta"] });
   await expect(prompt).toBeVisible();
   await expect(status).toHaveText(statusBefore ?? "");
   await prompt.getByRole("button", { name: "Stay read-only" }).click();
