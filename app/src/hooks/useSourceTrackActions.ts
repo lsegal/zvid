@@ -35,7 +35,7 @@ export type SourceTrackActionsInputs = {
   commitProjectChange: (
     label: string,
     updater: (current: ProjectState) => ProjectState,
-  ) => void;
+  ) => boolean;
   selectedClip: ArrangementClip | undefined;
   setSelectedClipId: Dispatch<SetStateAction<string | undefined>>;
   selectSource: (selection: SourceSelection | undefined) => void;
@@ -111,9 +111,12 @@ export function useSourceTrackActions({
   function createEmptySourceTrack() {
     const trackId = `source-track-${crypto.randomUUID()}`;
     const name = getNextSourceTrackName(sourceTracks);
-    commitProjectChange("Create source track", (current) =>
+    const committed = commitProjectChange("Create source track", (current) =>
       patchProjectState(current, addEmptySourceTrack(current, trackId, name)),
     );
+    if (!committed) {
+      return;
+    }
     selectSource(selectSourceTrack(trackId));
     focusSourceTrackLabel(trackId);
     setStatus(`Created ${name}.`);
@@ -121,17 +124,22 @@ export function useSourceTrackActions({
 
   function duplicateSourceTrackAction(track: SourceTrack) {
     const newTrackId = `source-track-${crypto.randomUUID()}`;
-    commitProjectChange(layerHistoryLabels.duplicate(track.name), (current) =>
-      patchProjectState(
-        current,
-        duplicateSourceTrack(
+    const committed = commitProjectChange(
+      layerHistoryLabels.duplicate(track.name),
+      (current) =>
+        patchProjectState(
           current,
-          track.id,
-          newTrackId,
-          () => `source-span-${crypto.randomUUID()}`,
+          duplicateSourceTrack(
+            current,
+            track.id,
+            newTrackId,
+            () => `source-span-${crypto.randomUUID()}`,
+          ),
         ),
-      ),
     );
+    if (!committed) {
+      return;
+    }
     if (isSourceTrackSelected(sourceSelection, track.id)) {
       selectSource(selectSourceTrack(newTrackId));
     }
@@ -145,9 +153,14 @@ export function useSourceTrackActions({
       return;
     }
 
-    commitProjectChange(layerHistoryLabels.remove(track.name), (current) =>
-      patchProjectState(current, deleteSourceTrack(current, track.id)),
+    const committed = commitProjectChange(
+      layerHistoryLabels.remove(track.name),
+      (current) =>
+        patchProjectState(current, deleteSourceTrack(current, track.id)),
     );
+    if (!committed) {
+      return;
+    }
     if (selectedClip?.sourceTrackId === track.id) {
       setSelectedClipId(undefined);
     }

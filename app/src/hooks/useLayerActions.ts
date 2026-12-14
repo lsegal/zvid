@@ -27,7 +27,7 @@ export type LayerActionsInputs = {
   commitProjectChange: (
     label: string,
     updater: (current: ProjectState) => ProjectState,
-  ) => void;
+  ) => boolean;
   focusLaneLabel: (laneId: string) => void;
   isInspectorCollapsed: boolean;
   lanes: Lane[];
@@ -69,12 +69,15 @@ export function useLayerActions({
       colorIndex: -1,
     };
 
-    commitProjectChange("Create layer", (current) =>
+    const committed = commitProjectChange("Create layer", (current) =>
       patchProjectState(current, {
         lanes: [...current.lanes, nextLane],
         effects: ensureLayerLayouts(current.effects, [nextLane.id]),
       }),
     );
+    if (!committed) {
+      return;
+    }
     focusLaneLabel(nextLane.id);
     setStatus(`Created ${nextLane.name}.`);
   }
@@ -89,7 +92,7 @@ export function useLayerActions({
       name: getNextLaneName(lanes),
       colorIndex: -1,
     };
-    commitProjectChange(
+    const committed = commitProjectChange(
       layerHistoryLabels.insert(lanes[index].name, where),
       (current) =>
         patchProjectState(
@@ -97,22 +100,30 @@ export function useLayerActions({
           insertLane(current, where === "above" ? index : index + 1, nextLane),
         ),
     );
+    if (!committed) {
+      return;
+    }
     focusLaneLabel(nextLane.id);
     setStatus(`Created ${nextLane.name}.`);
   }
 
   function duplicateLayer(lane: Lane) {
     const newLaneId = createLaneId(lanes);
-    commitProjectChange(layerHistoryLabels.duplicate(lane.name), (current) =>
-      patchProjectState(
-        current,
-        duplicateLane(current, lane.id, newLaneId, (kind) =>
-          kind === "clip"
-            ? `window-${crypto.randomUUID()}`
-            : crypto.randomUUID(),
+    const committed = commitProjectChange(
+      layerHistoryLabels.duplicate(lane.name),
+      (current) =>
+        patchProjectState(
+          current,
+          duplicateLane(current, lane.id, newLaneId, (kind) =>
+            kind === "clip"
+              ? `window-${crypto.randomUUID()}`
+              : crypto.randomUUID(),
+          ),
         ),
-      ),
     );
+    if (!committed) {
+      return;
+    }
     focusLaneLabel(newLaneId);
     setStatus(`Duplicated ${lane.name}.`);
   }
@@ -122,9 +133,13 @@ export function useLayerActions({
       return;
     }
 
-    commitProjectChange(layerHistoryLabels.remove(lane.name), (current) =>
-      patchProjectState(current, deleteLane(current, lane.id)),
+    const committed = commitProjectChange(
+      layerHistoryLabels.remove(lane.name),
+      (current) => patchProjectState(current, deleteLane(current, lane.id)),
     );
+    if (!committed) {
+      return;
+    }
     if (selectedClip?.laneId === lane.id) {
       setSelectedClipId(undefined);
     }

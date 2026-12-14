@@ -165,8 +165,7 @@ test("a read-only tab's wand and Ctrl/Cmd-click change nothing", async ({
   page,
   context,
 }) => {
-  // #1889: both report success and the wand rewinds, though nothing changed.
-  test.fail(true, "https://github.com/lsegal/zvid/issues/1889");
+  // Neither reports success, nor does the wand rewind (#1889).
   await openWithMedia(page);
   await waitForSave(page, "tone.wav");
 

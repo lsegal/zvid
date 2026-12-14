@@ -55,15 +55,16 @@ export type ClipActionsInputs = {
   bpm: number;
   clipClipboardRef: RefObject<ClipClipboard | null>;
   clips: ArrangementClip[];
+  // Both return false when a read-only tab refused the edit.
   commitProjectChange: (
     label: string,
     updater: (current: ProjectState) => ProjectState,
-  ) => void;
+  ) => boolean;
   createSourceSpanClip: (
     span: SourceSpan,
     laneId: string,
   ) => ArrangementClip | null;
-  dispatchProject: (action: ProjectHistoryAction<ProjectState>) => void;
+  dispatchProject: (action: ProjectHistoryAction<ProjectState>) => boolean;
   effects: SessionEffect[];
   lanes: Lane[];
   multi: MultiSelectionActions;
@@ -113,13 +114,14 @@ export function useClipActions({
     setStatus(`Copied ${clip.label}.`);
   }
 
+  // Returns false when a read-only tab refused the edit.
   function removeArrangementClip(clip: ArrangementClip, label: string) {
     const nextSelectedClipId =
       timelineClips.find(
         (item) => item.id !== clip.id && item.laneId === clip.laneId,
       )?.id ?? timelineClips.find((item) => item.id !== clip.id)?.id;
 
-    dispatchProject({
+    const committed = dispatchProject({
       type: "commit",
       label,
       updater: (current) =>
@@ -127,8 +129,12 @@ export function useClipActions({
           clips: current.clips.filter((item) => item.id !== clip.id),
         }),
     });
+    if (!committed) {
+      return false;
+    }
     setSelectedClipId(nextSelectedClipId);
     setPendingSelection(null);
+    return true;
   }
 
   function cutArrangementClip(clip: ArrangementClip) {
@@ -136,8 +142,11 @@ export function useClipActions({
       multi.cut();
       return;
     }
-    clipClipboardRef.current = withClipStacks(copyClip(clip, bpm), effects);
-    removeArrangementClip(clip, "Cut clip");
+    const copied = withClipStacks(copyClip(clip, bpm), effects);
+    if (!removeArrangementClip(clip, "Cut clip")) {
+      return;
+    }
+    clipClipboardRef.current = copied;
     setStatus(`Cut ${clip.label}.`);
   }
 
@@ -146,7 +155,9 @@ export function useClipActions({
       multi.remove();
       return;
     }
-    removeArrangementClip(clip, "Delete clip");
+    if (!removeArrangementClip(clip, "Delete clip")) {
+      return;
+    }
     setStatus(`Deleted ${clip.label}.`);
   }
 
@@ -165,9 +176,10 @@ export function useClipActions({
     );
   }
 
+  // Returns false when a read-only tab refused the edit.
   function removeSelectionRange(selection: TimelineSelection, label: string) {
     const splitClipId = `window-${crypto.randomUUID()}`;
-    dispatchProject({
+    return dispatchProject({
       type: "commit",
       label,
       updater: (current) => {
@@ -213,8 +225,10 @@ export function useClipActions({
       return;
     }
 
+    if (!removeSelectionRange(selection, "Cut selection")) {
+      return;
+    }
     clipClipboardRef.current = content;
-    removeSelectionRange(selection, "Cut selection");
     setStatus("Cut the selection.");
   }
 
@@ -223,7 +237,9 @@ export function useClipActions({
       return;
     }
 
-    removeSelectionRange(selection, "Delete selection");
+    if (!removeSelectionRange(selection, "Delete selection")) {
+      return;
+    }
     setStatus("Deleted the selection.");
   }
 
@@ -259,7 +275,7 @@ export function useClipActions({
       () => `window-${crypto.randomUUID()}`,
     );
     const pasteQ = playheadQRef.current;
-    dispatchProject({
+    const committed = dispatchProject({
       type: "commit",
       label: "Paste clip",
       updater: (current) => {
@@ -286,6 +302,9 @@ export function useClipActions({
         });
       },
     });
+    if (!committed) {
+      return;
+    }
     setSelectedClipId(pastedClipIds[0]);
     setPendingSelection(null);
     setStatus(
@@ -304,7 +323,7 @@ export function useClipActions({
     }
 
     const splitClipId = `window-${crypto.randomUUID()}`;
-    dispatchProject({
+    const committed = dispatchProject({
       type: "commit",
       label: "Split clip",
       updater: (current) => {
@@ -347,6 +366,9 @@ export function useClipActions({
         });
       },
     });
+    if (!committed) {
+      return;
+    }
     setSelectedClipId(splitClipId);
     setPendingSelection(null);
     setStatus(`Split ${clip.label} at the playhead.`);
@@ -358,7 +380,7 @@ export function useClipActions({
       return;
     }
     const duplicatedClipId = `window-${crypto.randomUUID()}`;
-    dispatchProject({
+    const committed = dispatchProject({
       type: "commit",
       label: "Duplicate clip",
       updater: (current) => {
@@ -384,6 +406,9 @@ export function useClipActions({
         });
       },
     });
+    if (!committed) {
+      return;
+    }
     setSelectedClipId(duplicatedClipId);
     setPendingSelection(null);
     setStatus(`Duplicated ${clip.label}.`);
@@ -434,7 +459,7 @@ export function useClipActions({
       return;
     }
 
-    commitProjectChange("Copy clip to layer", (current) =>
+    const committed = commitProjectChange("Copy clip to layer", (current) =>
       patchProjectState(current, {
         lanes: result.lanes,
         clips: result.clips,
@@ -447,6 +472,9 @@ export function useClipActions({
         ),
       }),
     );
+    if (!committed) {
+      return;
+    }
     setPendingSelection(null);
     setSelectedClipId(result.clip.id);
     setStatus(`Copied ${clip.label} to ${result.lane.name}.`);

@@ -206,6 +206,20 @@ test("a read-only tab refuses edits until it takes the session over", async ({
   await expect(prompt).toBeHidden();
   await expect(second.locator(".clip-card")).toHaveCount(0);
 
+  // The wand and Ctrl/Cmd-click ask too, and report no edit they didn't make
+  // (#1889).
+  const status = second.locator(".status-bar__message");
+  const statusBefore = await status.textContent();
+  await second.getByRole("button", { name: "Randomize arrangement" }).click();
+  await expect(prompt).toBeVisible();
+  await expect(status).toHaveText(statusBefore ?? "");
+  await prompt.getByRole("button", { name: "Stay read-only" }).click();
+  await second.locator(".source-span").click({ modifiers: ["ControlOrMeta"] });
+  await expect(prompt).toBeVisible();
+  await expect(status).toHaveText(statusBefore ?? "");
+  await prompt.getByRole("button", { name: "Stay read-only" }).click();
+  await expect(second.locator(".clip-card")).toHaveCount(0);
+
   // So does Undo.
   await second.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await second.getByRole("menuitem", { name: /^Undo/ }).click();

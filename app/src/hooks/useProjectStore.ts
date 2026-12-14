@@ -83,16 +83,19 @@ export function useProjectStore({
     setIsTakeOverPromptOpen(true);
     return true;
   }, []);
+  // Returns false when a read-only tab refused the edit, so callers report
+  // success, and move the playhead or selection, only for an applied edit.
   const dispatchProject = useCallback(
-    (action: ProjectHistoryAction<ProjectState>) => {
+    (action: ProjectHistoryAction<ProjectState>): boolean => {
       if (isProjectEditAction(action)) {
         if (refuseReadOnlyEdit()) {
-          return;
+          return false;
         }
         setHasUnsavedChanges(true);
       }
 
       dispatchProjectHistory(action);
+      return true;
     },
     [refuseReadOnlyEdit],
   );
@@ -114,9 +117,8 @@ export function useProjectStore({
   const projectSnapshotRef = useRef(projectHistory.present);
 
   const commitProjectChange = useCallback(
-    (label: string, updater: (current: ProjectState) => ProjectState) => {
-      dispatchProject({ type: "commit", label, updater });
-    },
+    (label: string, updater: (current: ProjectState) => ProjectState) =>
+      dispatchProject({ type: "commit", label, updater }),
     [dispatchProject],
   );
 
@@ -155,11 +157,10 @@ export function useProjectStore({
   );
 
   const commitProjectPatch = useCallback(
-    (label: string, patch: Partial<ProjectState>) => {
+    (label: string, patch: Partial<ProjectState>) =>
       commitProjectChange(label, (current) =>
         patchProjectState(current, patch),
-      );
-    },
+      ),
     [commitProjectChange],
   );
 
