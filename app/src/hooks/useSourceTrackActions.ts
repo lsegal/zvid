@@ -127,15 +127,15 @@ export function useSourceTrackActions({
     const committed = commitProjectChange(
       layerHistoryLabels.duplicate(track.name),
       (current) =>
-      patchProjectState(
-        current,
-        duplicateSourceTrack(
+        patchProjectState(
           current,
-          track.id,
-          newTrackId,
-          () => `source-span-${crypto.randomUUID()}`,
+          duplicateSourceTrack(
+            current,
+            track.id,
+            newTrackId,
+            () => `source-span-${crypto.randomUUID()}`,
+          ),
         ),
-      ),
     );
     if (!committed) {
       return;

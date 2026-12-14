@@ -128,8 +128,7 @@ export function TextWorkspace({
     [present.mediaItems],
   );
   const commitProjectChange = useCallback(
-    (label: string, updater: (current: ProjectState) => ProjectState) =>
-    {
+    (label: string, updater: (current: ProjectState) => ProjectState) => {
       dispatchProject({ type: "commit", label, updater });
       return true;
     },

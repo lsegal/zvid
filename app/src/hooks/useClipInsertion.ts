@@ -498,19 +498,22 @@ export function useClipInsertion({
       return;
     }
 
-    const committed = commitProjectChange("Randomize arrangement", (current) => {
-      const next = applyWandArrangement(current, wandLanes, randomizedClips);
-      // The old clips' stacks go with them, and each window with sound gets
-      // its Gain.
-      return {
-        ...next,
-        effects: addDefaultGain(
-          pruneClipEffects(next.effects, randomizedClips),
-          { clips: randomizedClips },
-          current.mediaItems,
-        ),
-      };
-    });
+    const committed = commitProjectChange(
+      "Randomize arrangement",
+      (current) => {
+        const next = applyWandArrangement(current, wandLanes, randomizedClips);
+        // The old clips' stacks go with them, and each window with sound gets
+        // its Gain.
+        return {
+          ...next,
+          effects: addDefaultGain(
+            pruneClipEffects(next.effects, randomizedClips),
+            { clips: randomizedClips },
+            current.mediaItems,
+          ),
+        };
+      },
+    );
     // A read-only tab refused it: keep playback, the playhead and the
     // selection as they were.
     if (!committed) {

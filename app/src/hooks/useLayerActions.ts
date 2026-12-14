@@ -112,14 +112,14 @@ export function useLayerActions({
     const committed = commitProjectChange(
       layerHistoryLabels.duplicate(lane.name),
       (current) =>
-      patchProjectState(
-        current,
-        duplicateLane(current, lane.id, newLaneId, (kind) =>
-          kind === "clip"
-            ? `window-${crypto.randomUUID()}`
-            : crypto.randomUUID(),
+        patchProjectState(
+          current,
+          duplicateLane(current, lane.id, newLaneId, (kind) =>
+            kind === "clip"
+              ? `window-${crypto.randomUUID()}`
+              : crypto.randomUUID(),
+          ),
         ),
-      ),
     );
     if (!committed) {
       return;
