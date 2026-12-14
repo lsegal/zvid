@@ -114,6 +114,7 @@ export type TimelineEditingInputs = {
     | "jumpToClipStart"
     | "playableClipCount"
     | "playFromLoopStart"
+    | "revealTimelineAt"
     | "skipToEdge"
   >;
   historyCommands: ReturnType<typeof useProjectHistoryCommands>;
@@ -238,6 +239,7 @@ export function useTimelineEditing({
     jumpToClipStart,
     playableClipCount,
     playFromLoopStart,
+    revealTimelineAt,
     skipToEdge,
   } = playback;
   const { handleUndo, handleRedo } = historyCommands;
@@ -275,6 +277,7 @@ export function useTimelineEditing({
     pendingSelection,
     playbackOriginRef,
     projectDurationFrames,
+    revealTimelineAt,
     setDragPreviewClips,
     setIsPlaying,
     setPendingSelection,

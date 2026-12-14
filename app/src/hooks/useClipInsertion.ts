@@ -65,6 +65,8 @@ export type ClipInsertionInputs = {
   pendingSelection: TimelineSelection | null;
   playbackOriginRef: RefObject<number>;
   projectDurationFrames: number | undefined;
+  // Scrolls the timeline so a beat is in view.
+  revealTimelineAt: (targetQ: number) => void;
   setDragPreviewClips: Dispatch<SetStateAction<ArrangementClip[] | null>>;
   setIsPlaying: Dispatch<SetStateAction<boolean>>;
   setPendingSelection: Dispatch<SetStateAction<TimelineSelection | null>>;
@@ -89,6 +91,7 @@ export function useClipInsertion({
   pendingSelection,
   playbackOriginRef,
   projectDurationFrames,
+  revealTimelineAt,
   setDragPreviewClips,
   setIsPlaying,
   setPendingSelection,
@@ -499,8 +502,11 @@ export function useClipInsertion({
       };
     });
     setSelectedClipId(randomizedClips[0]?.id);
+    // Back to the start, scrolled into view like Jump to timeline start, so
+    // the playhead and the selected first window show (#1890).
     setPlayheadQ(0);
     playbackOriginRef.current = 0;
+    revealTimelineAt(0);
     setStatus(randomizedArrangementStatus(randomizedClips.length));
   }
 

@@ -193,6 +193,7 @@ export async function insertClip(
       pendingSelection,
       playbackOriginRef: { current: 0 },
       projectDurationFrames: project.projectDurationFrames,
+      revealTimelineAt: noop,
       setDragPreviewClips: noop,
       setIsPlaying: noop,
       setPendingSelection: (value) => {

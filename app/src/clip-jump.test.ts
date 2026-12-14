@@ -120,7 +120,12 @@ describe("arrangement clip Ctrl/Cmd-click", () => {
       moveTo,
       /startPlayback\(startQ\);\s*\} else \{[^}]*setIsPlaying\(true\);/,
     );
-    assert.match(moveTo, /revealScrollLeft\(/);
+    assert.match(moveTo, /revealTimelineAt\(startQ\);/);
+    const reveal = usePlaybackTs.slice(
+      usePlaybackTs.indexOf("const revealTimelineAt = useCallback("),
+      usePlaybackTs.indexOf("const jumpPlayheadTo = useCallback("),
+    );
+    assert.match(reveal, /revealScrollLeft\(/);
     const jump = usePlaybackTs.slice(
       usePlaybackTs.indexOf("const jumpToClipStart = useCallback("),
       usePlaybackTs.indexOf("const stopTimelineAudibleScrub = useCallback("),

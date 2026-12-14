@@ -198,6 +198,7 @@ export function TextWorkspace({
     fxLaneId: fxPanel.fxLaneId,
     fxClipId: selection.selectedClip?.id,
     projectDurationFrames: present.projectDurationFrames,
+    revealTimelineAt: noop,
   });
 
   const { insertTextClip } = useClipInsertion({
