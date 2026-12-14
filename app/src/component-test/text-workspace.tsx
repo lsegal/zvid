@@ -212,6 +212,7 @@ export function TextWorkspace({
     pendingSelection: selection.pendingSelection,
     playbackOriginRef,
     projectDurationFrames: present.projectDurationFrames,
+    revealTimelineAt: noop,
     setDragPreviewClips: selection.setDragPreviewClips,
     setIsPlaying,
     setPendingSelection,

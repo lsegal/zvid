@@ -215,8 +215,6 @@ test("a read-only tab's wand and Ctrl/Cmd-click change nothing", async ({
 test("the wand scrolls a scrolled timeline back to the playhead", async ({
   page,
 }) => {
-  // #1890: the timeline stays scrolled, with the playhead off-screen.
-  test.fail(true, "https://github.com/lsegal/zvid/issues/1890");
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await dropFiles(page, [VIDEO, AUDIO]);

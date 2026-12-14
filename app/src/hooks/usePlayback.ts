@@ -202,6 +202,27 @@ export function usePlayback({
     );
   }, [setTimelineDragState]);
 
+  // Scrolls the timeline so the beat at `targetQ` is in view.
+  const revealTimelineAt = useCallback(
+    (targetQ: number) => {
+      const timelineScroll = timelineScrollRef.current;
+      if (!timelineScroll) {
+        return;
+      }
+      const nextScrollLeft = revealScrollLeft({
+        targetPx: labelWidth + targetQ * quarterPx,
+        scrollLeft: timelineScroll.scrollLeft,
+        viewportWidth: timelineScroll.clientWidth,
+        labelWidth,
+        maxScrollLeft: timelineScroll.scrollWidth - timelineScroll.clientWidth,
+      });
+      if (nextScrollLeft !== timelineScroll.scrollLeft) {
+        timelineScroll.scrollTo({ left: nextScrollLeft, behavior: "smooth" });
+      }
+    },
+    [labelWidth, quarterPx, timelineScrollRef],
+  );
+
   // Moves the playhead to `startQ`, scrolled into view. Playback carries on
   // from there.
   const jumpPlayheadTo = useCallback(
@@ -222,31 +243,16 @@ export function usePlayback({
         }
       }
 
-      const timelineScroll = timelineScrollRef.current;
-      if (timelineScroll) {
-        const nextScrollLeft = revealScrollLeft({
-          targetPx: labelWidth + startQ * quarterPx,
-          scrollLeft: timelineScroll.scrollLeft,
-          viewportWidth: timelineScroll.clientWidth,
-          labelWidth,
-          maxScrollLeft:
-            timelineScroll.scrollWidth - timelineScroll.clientWidth,
-        });
-        if (nextScrollLeft !== timelineScroll.scrollLeft) {
-          timelineScroll.scrollTo({ left: nextScrollLeft, behavior: "smooth" });
-        }
-      }
+      revealTimelineAt(startQ);
     },
     [
       cancelScrubPlaybackResume,
       isPlaying,
-      labelWidth,
       playbackOriginRef,
-      quarterPx,
+      revealTimelineAt,
       setIsPlaying,
       setPlayheadQ,
       startPlayback,
-      timelineScrollRef,
     ],
   );
 
@@ -550,6 +556,7 @@ export function usePlayback({
     cancelScrubPlaybackResume,
     jumpPlayheadTo,
     jumpToClipStart,
+    revealTimelineAt,
     stopTimelineAudibleScrub,
     pulseTimelineAudibleScrub,
     handleTransportToggle,
