@@ -34,7 +34,7 @@ export type SourceClipActionsInputs = {
   commitProjectChange: (
     label: string,
     updater: (current: ProjectState) => ProjectState,
-  ) => void;
+  ) => boolean;
   copySourceSpan: (span: SourceSpan) => void;
   jumpPlayheadTo: (startQ: number) => void;
   multi: MultiSelectionActions;
@@ -64,7 +64,8 @@ export function useSourceClipActions({
   sourceSpans,
   sourceTracksLocked,
 }: SourceClipActionsInputs) {
-  // Commits `edit` unless the source tracks are locked; false when locked.
+  // Commits `edit` unless the source tracks are locked; false when locked or
+  // when a read-only tab refused it.
   // The store applies it later, against the project as it is then.
   function commitEdit(
     label: string,
@@ -75,11 +76,10 @@ export function useSourceClipActions({
       return false;
     }
 
-    commitProjectChange(label, (current) => {
+    return commitProjectChange(label, (current) => {
       const patch = edit(current);
       return patch ? patchProjectState(current, patch) : current;
     });
-    return true;
   }
 
   function jumpToStart(span: SourceSpan) {
@@ -112,8 +112,10 @@ export function useSourceClipActions({
       return;
     }
 
+    if (!removeSourceSpan(span, "Cut source clip")) {
+      return;
+    }
     copySourceSpan(span);
-    removeSourceSpan(span, "Cut source clip");
     setStatus(`Cut ${span.label}.`);
   }
 

@@ -183,9 +183,11 @@ export async function insertClip(
           label,
           updater,
         });
+        return true;
       },
       dispatchProject: (action) => {
         history = projectHistoryReducer(history, action);
+        return true;
       },
       fps: project.fps,
       lanes: project.lanes,

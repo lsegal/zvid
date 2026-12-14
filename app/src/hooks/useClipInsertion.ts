@@ -54,11 +54,12 @@ export type ClipInsertionInputs = {
   barLength: number;
   bpm: number;
   clips: ArrangementClip[];
+  // Both return false when a read-only tab refused the edit.
   commitProjectChange: (
     label: string,
     updater: (current: ProjectState) => ProjectState,
-  ) => void;
-  dispatchProject: (action: ProjectHistoryAction<ProjectState>) => void;
+  ) => boolean;
+  dispatchProject: (action: ProjectHistoryAction<ProjectState>) => boolean;
   fps: number;
   lanes: Lane[];
   mediaItemsById: Map<string, MediaItem>;
@@ -141,7 +142,7 @@ export function useClipInsertion({
       const newClips = [
         createWindowClip(pendingSelection, sourceTrack, sourceSpan),
       ];
-      dispatchProject({
+      const committed = dispatchProject({
         type: "commit",
         label: "Create window",
         updater: (current) =>
@@ -156,6 +157,9 @@ export function useClipInsertion({
             ),
           }),
       });
+      if (!committed) {
+        return;
+      }
       setPendingSelection(null);
       setSelectedClipId(newClips[0]?.id);
       setStatus(
@@ -188,7 +192,7 @@ export function useClipInsertion({
       const accent =
         lane.colorIndex >= 0 ? getSwatch(lane.colorIndex).accent : undefined;
       const id = `fill-${crypto.randomUUID()}`;
-      dispatchProject({
+      const committed = dispatchProject({
         type: "commit",
         label: "Insert fill clip",
         updater: (current) => {
@@ -209,6 +213,9 @@ export function useClipInsertion({
           });
         },
       });
+      if (!committed) {
+        return undefined;
+      }
       setPendingSelection(null);
       setSelectedClipId(id);
       setStatus(`Inserted a fill on ${lane.name}.`);
@@ -237,7 +244,7 @@ export function useClipInsertion({
       const accent =
         lane.colorIndex >= 0 ? getSwatch(lane.colorIndex).accent : undefined;
       const id = `text-${crypto.randomUUID()}`;
-      dispatchProject({
+      const committed = dispatchProject({
         type: "commit",
         label: "Insert text clip",
         updater: (current) => {
@@ -257,6 +264,9 @@ export function useClipInsertion({
           });
         },
       });
+      if (!committed) {
+        return undefined;
+      }
       setPendingSelection(null);
       setSelectedClipId(id);
       setStatus(`Inserted text on ${lane.name}.`);
@@ -286,7 +296,7 @@ export function useClipInsertion({
       const accent =
         lane.colorIndex >= 0 ? getSwatch(lane.colorIndex).accent : undefined;
       const id = `fx-${crypto.randomUUID()}`;
-      dispatchProject({
+      const committed = dispatchProject({
         type: "commit",
         label: "Insert FX clip",
         updater: (current) =>
@@ -302,6 +312,9 @@ export function useClipInsertion({
             }).clips,
           }),
       });
+      if (!committed) {
+        return undefined;
+      }
       setPendingSelection(null);
       setSelectedClipId(id);
       setStatus(`Inserted an FX clip on ${lane.name}.`);
@@ -351,7 +364,7 @@ export function useClipInsertion({
       name: `Layer ${getNextLaneNumber(lanes)}`,
       colorIndex: -1,
     }));
-    commitProjectChange("Add clip from source", (current) =>
+    const committed = commitProjectChange("Add clip from source", (current) =>
       patchProjectState(current, {
         lanes: drop.lanes,
         clips: drop.clips,
@@ -364,6 +377,9 @@ export function useClipInsertion({
         ),
       }),
     );
+    if (!committed) {
+      return;
+    }
     setPendingSelection(null);
     setSelectedClipId(drop.clip.id);
     setStatus(
@@ -482,10 +498,7 @@ export function useClipInsertion({
       return;
     }
 
-    setIsPlaying(false);
-    setPendingSelection(null);
-    setDragPreviewClips(null);
-    commitProjectChange("Randomize arrangement", (current) => {
+    const committed = commitProjectChange("Randomize arrangement", (current) => {
       const next = applyWandArrangement(current, wandLanes, randomizedClips);
       // The old clips' stacks go with them, and each window with sound gets
       // its Gain.
@@ -498,6 +511,14 @@ export function useClipInsertion({
         ),
       };
     });
+    // A read-only tab refused it: keep playback, the playhead and the
+    // selection as they were.
+    if (!committed) {
+      return;
+    }
+    setIsPlaying(false);
+    setPendingSelection(null);
+    setDragPreviewClips(null);
     setSelectedClipId(randomizedClips[0]?.id);
     setPlayheadQ(0);
     playbackOriginRef.current = 0;

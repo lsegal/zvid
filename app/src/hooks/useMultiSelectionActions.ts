@@ -24,7 +24,7 @@ export type MultiSelectionActionsInputs = {
   commitProjectChange: (
     label: string,
     updater: (current: ProjectState) => ProjectState,
-  ) => void;
+  ) => boolean;
   effects: SessionEffect[];
   playheadQRef: RefObject<number>;
   selectionItems: readonly SelectionItem[];
@@ -88,16 +88,19 @@ export function useMultiSelectionActions({
     setStatus(`Copied ${count(selected)}.`);
   }
 
-  function removeSelected(label: string) {
-    const selected = content();
+  // Returns false when a read-only tab refused the edit.
+  function removeSelected(selected: MultiSelectionContent, label: string) {
     const clipIds = new Set(selected.clips.map((clip) => clip.id));
     const spanIds = new Set(selected.spans.map((span) => span.id));
-    commitProjectChange(label, (current) =>
+    const committed = commitProjectChange(label, (current) =>
       removeMultiSelection(current, clipIds, spanIds),
     );
+    if (!committed) {
+      return false;
+    }
     applySelection([]);
     setPendingSelection(null);
-    return selected;
+    return true;
   }
 
   function cut() {
@@ -105,8 +108,11 @@ export function useMultiSelectionActions({
     if (refuseLocked(selected.spans.length > 0)) {
       return;
     }
-    clipClipboardRef.current = copyMultiSelection(selected, bpm, effects);
-    removeSelected("Cut clips");
+    const copied = copyMultiSelection(selected, bpm, effects);
+    if (!removeSelected(selected, "Cut clips")) {
+      return;
+    }
+    clipClipboardRef.current = copied;
     setStatus(`Cut ${count(selected)}.`);
   }
 
@@ -115,11 +121,14 @@ export function useMultiSelectionActions({
     if (refuseLocked(selected.spans.length > 0)) {
       return;
     }
-    removeSelected("Delete clips");
+    if (!removeSelected(selected, "Delete clips")) {
+      return;
+    }
     setStatus(`Deleted ${count(selected)}.`);
   }
 
-  // Places `clipboard` from `pasteQ` and selects what it placed.
+  // Places `clipboard` from `pasteQ` and selects what it placed. Returns
+  // false when locked source tracks or a read-only tab refused it.
   function place(
     clipboard: ClipClipboard,
     target: MultiPasteTarget,
@@ -136,7 +145,7 @@ export function useMultiSelectionActions({
     const clipIds = clipboard.fragments.map(
       () => `window-${crypto.randomUUID()}`,
     );
-    commitProjectChange(label, (current) => {
+    const committed = commitProjectChange(label, (current) => {
       const spanQueue = [...spanIds];
       const clipQueue = [...clipIds];
       return pasteMultiClipboard(
@@ -149,6 +158,9 @@ export function useMultiSelectionActions({
           `${kind === "span" ? "source-span" : "window"}-${crypto.randomUUID()}`,
       ).project;
     });
+    if (!committed) {
+      return false;
+    }
     // A pasted source clip's track is looked up again once it exists.
     applySelection([
       ...sourceFragments.map(
