@@ -11,7 +11,7 @@ import {
   VIDEO,
   wand,
 } from "./randomize-wand.ts";
-import { readSavedPayload } from "./saved-session.ts";
+import { waitForSave } from "./saved-session.ts";
 
 // The Randomize arrangement wand (#1891) beyond randomize-arrangement.spec.ts:
 // layer, clip and global effects and the global Order's exclusions across a
@@ -136,9 +136,7 @@ test("the wand prunes layer, clip and Order effects, rewinds inside a loop, and 
         effect.targetId,
       );
     } else if (effect.target === "clip") {
-      expect(clipIds, `${effect.effectName}'s clip`).toContain(
-        effect.targetId,
-      );
+      expect(clipIds, `${effect.effectName}'s clip`).toContain(effect.targetId);
     }
   }
   expect(after.effects.map((effect) => effect.effectName)).not.toContain(
@@ -162,15 +160,6 @@ test("the wand prunes layer, clip and Order effects, rewinds inside a loop, and 
   await zvid(page, "undo");
   expect(await arrangement(page)).toBe(before);
 });
-
-// Waits until the autosave has written a session that mentions `text`.
-async function waitForSave(page: Page, text: string) {
-  await expect
-    .poll(async () => (await readSavedPayload(page))?.includes(text) ?? false, {
-      timeout: 10_000,
-    })
-    .toBe(true);
-}
 
 test("a read-only tab's wand and Ctrl/Cmd-click change nothing", async ({
   page,

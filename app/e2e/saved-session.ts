@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 // The session the app autosaved to IndexedDB, as a reload restores it: its
 // serialized payload, or null when nothing is saved.
@@ -29,4 +29,13 @@ export function readSavedPayload(page: Page) {
         };
       }),
   );
+}
+
+// Waits until the autosave has written a session that mentions `text`.
+export async function waitForSave(page: Page, text: string) {
+  await expect
+    .poll(async () => (await readSavedPayload(page))?.includes(text) ?? false, {
+      timeout: 10_000,
+    })
+    .toBe(true);
 }
