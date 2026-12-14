@@ -330,3 +330,39 @@ test("the wand runs on to the end of offline media past the last video", {
 }, async () => {
   await expectWandToReachStillEnd(videoThenStill(1, false));
 });
+
+// The wand rewinds the playhead and selects the first Layer 1 window, so it
+// scrolls a timeline scrolled to the right back to the start, as Jump to
+// timeline start does (#1890).
+test("the wand scrolls the timeline back to the start", {
+  timeout: EDITOR_TEST_TIMEOUT,
+}, async () => {
+  await renderEditor({
+    project: withMedia([testPatternVideo(), song(20)]),
+    reducedMotion: true,
+  });
+  await expect
+    .poll(() => document.querySelectorAll(".source-span"))
+    .toHaveLength(2);
+  const scroller = document.querySelector<HTMLElement>(".timeline-scroll");
+  if (!scroller) {
+    throw new Error("The timeline is missing.");
+  }
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  for (
+    let step = 0;
+    step < 8 && scroller.scrollWidth - scroller.clientWidth < 200;
+    step++
+  ) {
+    await zoomIn.click();
+  }
+  scroller.scrollLeft = scroller.scrollWidth;
+  await expect.poll(() => scroller.scrollLeft).toBeGreaterThan(100);
+
+  await page.getByRole("button", { name: "Randomize arrangement" }).click();
+
+  await expect.poll(() => scroller.scrollLeft).toBe(0);
+  await expect
+    .poll(() => document.querySelector(".clip-card--selected"))
+    .not.toBeNull();
+});

@@ -198,7 +198,6 @@ export function TextWorkspace({
     fxLaneId: fxPanel.fxLaneId,
     fxClipId: selection.selectedClip?.id,
     projectDurationFrames: present.projectDurationFrames,
-    revealTimelineAt: noop,
   });
 
   const { insertTextClip } = useClipInsertion({
@@ -213,6 +212,7 @@ export function TextWorkspace({
     pendingSelection: selection.pendingSelection,
     playbackOriginRef,
     projectDurationFrames: present.projectDurationFrames,
+    revealTimelineAt: noop,
     setDragPreviewClips: selection.setDragPreviewClips,
     setIsPlaying,
     setPendingSelection,
