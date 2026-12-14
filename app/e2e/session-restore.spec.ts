@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { addLayers } from "./layers.ts";
-import { readSavedPayload } from "./saved-session.ts";
+import { readSavedPayload, waitForSave } from "./saved-session.ts";
 
 // Playwright, not a component test: it reloads the page and opens second tabs
 // against the session saved in IndexedDB.
@@ -51,15 +51,6 @@ async function startNewSession(page: Page) {
   if (await prompt.isVisible()) {
     await prompt.getByRole("button", { name: "Don't Save" }).click();
   }
-}
-
-// Waits until the autosave has written a session that mentions `text`.
-async function waitForSave(page: Page, text: string) {
-  await expect
-    .poll(async () => (await readSavedPayload(page))?.includes(text) ?? false, {
-      timeout: 10_000,
-    })
-    .toBe(true);
 }
 
 async function openFileMenu(page: Page) {
