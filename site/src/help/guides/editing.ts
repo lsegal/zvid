@@ -253,11 +253,11 @@ export const editing: Guide = {
             ],
             [
               "**BPM**",
-              "The session tempo, from 60 to 220. The − and + buttons step by 5. Drag the readout up or down to change it, holding [[Shift]] for finer steps. Hold the pointer still on it, or focus it and press [[Enter]], to type a tempo: [[Enter]] applies it and [[Esc]] cancels. Typed tempos are rounded to whole BPM and kept within 60–220.",
+              "The session tempo, from 60 to 220. The − and + buttons step by 5. Drag the readout up or down to change it, holding [[Shift]] for finer steps. Hold the pointer still on it, or focus it and press [[Enter]], to type a tempo: [[Enter]] applies it and [[Esc]] cancels. Typed tempos are rounded to whole BPM and kept within 60–220. BPM always counts quarter notes, whatever the time signature: at 120 BPM a quarter note lasts 0.5 s, so in 6/8 each eighth-note beat lasts 0.25 s. Changing the tempo while playing carries on from the current position at the new tempo.",
             ],
             [
               "**Time Sig**",
-              "The time signature. The − and + buttons, or [[↑]] and [[↓]] in the field, step from 1/1 to 12/8, including /3, /5 and /7 beats. Or type any signature as N/M, such as 7/5, and press [[Enter]]; [[Esc]] cancels. Both numbers must be from 1 to 99, and anything else puts back the current signature.",
+              "The time signature. The − and + buttons, or [[↑]] and [[↓]] in the field, step from 1/1 to 12/8, including /3, /5 and /7 beats. Or type any signature as N/M, such as 7/5, and press [[Enter]], press [[Tab]] or click elsewhere to apply it; [[Esc]] cancels. Both numbers must be from 1 to 99, and anything else puts back the current signature. From a typed signature between two of those steps, such as 3/6, the buttons go to the nearest step on that side (3/7 with +, 3/5 with −). Past 12/8, such as 13/16, + is off and − goes back to 12/8.",
             ],
             [
               "Grid",
@@ -268,6 +268,10 @@ export const editing: Guide = {
         {
           type: "p",
           text: "Clips are placed in beats. When you change the tempo, every clip keeps its bar and beat position and its length in beats, so it starts earlier or later in time and gets shorter or longer, and clips that were back to back stay back to back. When you change the time signature, clips stay at the same moment and the bar lines move around them, so a clip can start in a different bar.",
+        },
+        {
+          type: "p",
+          text: "In bars and beats, positions read `bar.beat.sixteenth`, counting from 1, so 3.2.1 is the start of the second beat of bar 3. A beat is the note the time signature's lower number names, and a sixteenth is a quarter of that beat, so in 6/8 it is a 32nd note.",
         },
         { type: "h3", text: "Zoom and pan" },
         {
