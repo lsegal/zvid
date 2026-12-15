@@ -47,7 +47,8 @@ async function typeSignature(page: Page, text: string) {
 }
 
 async function typeTempo(page: Page, text: string) {
-  await tempoReadout(page).click();
+  await tempoReadout(page).focus();
+  await page.keyboard.press("Enter");
   const input = page.getByRole("textbox", { name: "Tempo in BPM" });
   await expect(input).toBeFocused();
   await input.fill(text);
@@ -123,9 +124,7 @@ test("a tempo change inside a loop keeps it wrapping between in and out", async 
     expect(beats).toBeGreaterThanOrEqual(8);
     expect(beats).toBeLessThanOrEqual(12);
   }
-  expect(samples.some((beats, index) => beats < samples[index - 1])).toBe(
-    true,
-  );
+  expect(samples.some((beats, index) => beats < samples[index - 1])).toBe(true);
   expect((await session(page)).isPlaying).toBe(true);
 });
 
