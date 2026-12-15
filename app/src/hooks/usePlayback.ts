@@ -127,6 +127,10 @@ export function usePlayback({
   // the playhead at.
   const renderClipsRef = useRef(timelineClips);
   renderClipsRef.current = timelineClips;
+  // Read by the playback loop, so a tempo change during playback carries on
+  // from where the playhead is instead of restarting the loop (#1897).
+  const bpmRef = useRef(bpm);
+  bpmRef.current = bpm;
 
   // Playback stops after the last playable clip, or with `open`, as when
   // recording, only when stopped; `open` during playback lets it run on from
@@ -411,15 +415,17 @@ export function usePlayback({
     }
 
     let animationFrame = 0;
-    // A loop wrap restarts the clock from the in marker.
+    // A loop wrap or a tempo change restarts the clock from where the
+    // playhead is.
     let startedAt = performance.now();
     let originQ = playbackOriginRef.current;
     let previousQ = originQ;
+    let playbackBpm = bpmRef.current;
     const findNextEdgeQ = (fromQ: number) =>
       findNextClipEdgeQ(
         renderClipsRef.current.map((clip) => ({
           startQ: clip.startQ,
-          endQ: getClipEndQ(clip, bpm),
+          endQ: getClipEndQ(clip, playbackBpm),
         })),
         fromQ,
       );
@@ -428,8 +434,18 @@ export function usePlayback({
     const step = (timestamp: number) => {
       // A frame's timestamp can predate `startedAt`, which would step back
       // into a loop from playback started at its out marker.
-      const elapsed = Math.max(0, timestamp - startedAt) / 1000;
-      let nextQ = originQ + secondsToQuarters(elapsed, bpm);
+      let elapsed = Math.max(0, timestamp - startedAt) / 1000;
+      if (bpmRef.current !== playbackBpm) {
+        // The old tempo got the playhead this far; the new one carries on
+        // from there.
+        originQ += secondsToQuarters(elapsed, playbackBpm);
+        startedAt = Math.max(startedAt, timestamp);
+        elapsed = 0;
+        playbackOriginRef.current = originQ;
+        playbackBpm = bpmRef.current;
+        nextEdgeQ = findNextEdgeQ(previousQ);
+      }
+      let nextQ = originQ + secondsToQuarters(elapsed, playbackBpm);
       const stopQ = playbackStopRef.current || totalQuartersRef.current;
       const loop = playbackOpenRef.current ? null : loopRegionRef.current;
 
@@ -474,7 +490,6 @@ export function usePlayback({
       setPlayheadQState(playheadQRef.current);
     };
   }, [
-    bpm,
     isPlaying,
     playbackOriginRef,
     playheadQRef,
