@@ -81,9 +81,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe("tempo changes during playback", () => {
-  // Fails until #1897: each tempo change rewinds to where Play was pressed.
-  test.fail();
-
   test("keep the playhead's position and keep playing", async ({ page }) => {
     await addFill(page, 0, 64);
     await playFrom(page, 8);
