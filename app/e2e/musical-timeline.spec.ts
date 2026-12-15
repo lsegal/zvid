@@ -157,9 +157,6 @@ async function expectPositionLabels(page: Page, label: string) {
 }
 
 test.describe("positions on beats in /3, /5 and /7 signatures", () => {
-  // Fails until #1898: exact beats read one sixteenth early.
-  test.fail();
-
   test("4/5 reads 2.2.1 at beat 4, in the Export dialog too", async ({
     page,
   }) => {
