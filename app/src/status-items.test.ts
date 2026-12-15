@@ -52,6 +52,51 @@ describe("formatMusicalPosition", () => {
     );
   });
 
+  it("lands exact beats and bars on them in odd time signatures", () => {
+    const cases: [number, number, number, string][] = [
+      [4, 5, 4, "2.2.1"],
+      [4, 5, 8, "3.3.1"],
+      [3, 3, 16 / 3, "2.2.1"],
+      [7, 5, 8, "2.4.1"],
+      [4, 3, 20 / 3, "2.2.1"],
+      [9, 7, 40 / 7, "2.2.1"],
+      [1, 99, 8, "199.1.1"],
+    ];
+    for (const [numerator, denominator, quarters, expected] of cases) {
+      assert.equal(
+        formatMusicalPosition(quarters, { numerator, denominator }),
+        expected,
+        `${quarters} in ${numerator}/${denominator}`,
+      );
+    }
+  });
+
+  it("puts every beat and sixteenth step on its own position", () => {
+    for (const [numerator, denominator] of [
+      [3, 3],
+      [4, 3],
+      [7, 5],
+      [4, 5],
+      [5, 7],
+      [9, 7],
+      [1, 99],
+      [4, 4],
+      [6, 8],
+    ]) {
+      const step = 1 / denominator;
+      for (let i = 0; i <= 2000; i += 1) {
+        const bar = Math.floor(i / (numerator * 4));
+        const beat = Math.floor((i % (numerator * 4)) / 4);
+        const expected = `${bar + 1}.${beat + 1}.${(i % 4) + 1}`;
+        assert.equal(
+          formatMusicalPosition(i * step, { numerator, denominator }),
+          expected,
+          `sixteenth ${i} in ${numerator}/${denominator}`,
+        );
+      }
+    }
+  });
+
   it("clamps negative positions to the start", () => {
     assert.equal(formatMusicalPosition(-2, FOUR_FOUR), "1.1.1");
   });
