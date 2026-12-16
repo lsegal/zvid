@@ -47,8 +47,10 @@ class FakeElement {
   }
 }
 
-const fakeDocument: { body: FakeElement; activeElement: FakeElement | null } =
-  { body: new FakeElement(), activeElement: null };
+const fakeDocument: { body: FakeElement; activeElement: FakeElement | null } = {
+  body: new FakeElement(),
+  activeElement: null,
+};
 const escaped: string[] = [];
 
 Object.assign(globalThis, {
