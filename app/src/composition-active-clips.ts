@@ -36,6 +36,11 @@
 // Other visual parameters (opacity and the like) read Global, then Layer,
 // then Clip, so the most specific stack wins.
 import type { ClipWarp } from "./clip-warp.ts";
+import { clamp } from "./composition-active-clips-parameters.ts";
+import {
+  GROUP_TRACK_ID,
+  resolveVisualState,
+} from "./composition-active-clips-visual.ts";
 import {
   computeActiveClipTimings,
   quartersToSeconds,
@@ -52,7 +57,6 @@ import type { TransitionComps } from "./composition-layout.ts";
 import {
   type CompositionOrder,
   findOrderEffect,
-  isOrderEffectName,
   type OrderSlide,
   parseCompositionOrder,
   Z_ORDER_COMPOSITION,
@@ -65,36 +69,17 @@ import {
   clipContinuityEdges,
   withContinuedEdges,
 } from "./composition-split-edges.ts";
-import {
-  isMoveEffectName,
-  isTransformEffectName,
-  type LayerMove,
-  type LayerTransform,
-  type MoveSource,
-  parseLayerMove,
-  parseLayerTransform,
-  resolveMoveTransform,
-  type TransformMotion,
+import type {
+  LayerTransform,
+  MoveSource,
+  TransformMotion,
 } from "./composition-transform.ts";
 import {
   findTransitionClips,
   resolveClipTransition,
 } from "./composition-transition.ts";
-import {
-  type FillPaint,
-  isColorEffectName,
-  resolveFillPaint,
-} from "./fill-paint.ts";
-import { parseLayoutAnchor } from "./fx/effects/layout/layout.ts";
-import {
-  findLayerMask,
-  isMaskEffectName,
-  type LayerMask,
-} from "./fx/effects/mask/mask.ts";
-import {
-  isOpacityEffectName,
-  parseOpacity,
-} from "./fx/effects/opacity/opacity.ts";
+import { type FillPaint, resolveFillPaint } from "./fill-paint.ts";
+import { findLayerMask, type LayerMask } from "./fx/effects/mask/mask.ts";
 import type { TransitionSettings } from "./fx/effects/transition/transition.ts";
 import {
   type AnimationClipContext,
@@ -108,19 +93,13 @@ import {
   type SessionEdges,
 } from "./fx-animation-clip.ts";
 import type { EffectAnimation } from "./fx-animation-defaults.ts";
-import { isAudioEffectName, isMidiEffectName } from "./fx-registry.ts";
 import type { AudioBands } from "./fx-shaders/audio-bands.ts";
 import {
   type EffectChainStep,
-  isChainEffectName,
   resolveEffectChain,
 } from "./fx-shaders/registry.ts";
 import { clipEffectTrackId } from "./fx-stack.ts";
-import {
-  isTextEffectName,
-  resolveTextStyle,
-  type TextStyle,
-} from "./text-style.ts";
+import { resolveTextStyle, type TextStyle } from "./text-style.ts";
 import type { MeterSignature } from "./timeline-format.ts";
 
 export type MediaKind = "video" | "audio" | "image" | "lut";
@@ -266,264 +245,12 @@ export type ActiveClip = {
   mask?: LayerMask;
 };
 
-export const GROUP_TRACK_ID = "__group_main";
+export { GROUP_TRACK_ID, resolveVisualState };
 
 // The frame rate of a session that doesn't say.
 export const DEFAULT_FPS = 30;
 
-function clamp(value: number, minimum: number, maximum: number) {
-  return Math.max(minimum, Math.min(maximum, value));
-}
-
 export { quartersToSeconds };
-
-function parseNumericValue(value: string) {
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function normalizeUnitValue(value: number, fallback = 1) {
-  if (!Number.isFinite(value)) {
-    return fallback;
-  }
-
-  if (Math.abs(value) > 1.5 && Math.abs(value) <= 100) {
-    return value / 100;
-  }
-
-  return value;
-}
-
-// The effects with the clip's own stack moved last, so it overrides its
-// layer's and the Global stack's.
-function withClipStackLast(
-  effects: SessionEffect[],
-  clipTrackId: string | undefined,
-) {
-  return clipTrackId === undefined
-    ? effects
-    : [
-        ...effects.filter((effect) => effect.trackId !== clipTrackId),
-        ...effects.filter((effect) => effect.trackId === clipTrackId),
-      ];
-}
-
-type TransformMotionDraft = {
-  outer: LayerTransform[];
-  inner: LayerTransform[];
-};
-
-export function resolveVisualState(
-  effects: SessionEffect[],
-  laneId: string,
-  // The clip's own stack, when the state is for a clip.
-  clipId?: string,
-  // How far through the clip the playhead is (0..1), for its Moves.
-  clipProgress = 0,
-): VisualState {
-  const clipTrackId =
-    clipId === undefined ? undefined : clipEffectTrackId(clipId);
-  const state: VisualState = {
-    opacity: 1,
-    scale: 1,
-    translateX: 0,
-    translateY: 0,
-    rotationDeg: 0,
-    brightness: 0,
-    contrast: 1,
-    saturation: 1,
-    layoutAnchor: "center",
-  };
-  const layerMotion: TransformMotionDraft = { outer: [], inner: [] };
-  const clipMotion: TransformMotionDraft = { outer: [], inner: [] };
-  const moves: Array<{
-    effectId: string;
-    isLayer: boolean;
-    move: LayerMove;
-    transform: LayerTransform;
-  }> = [];
-  // What the layer's and the clip's Opacity effects multiply the opacity by.
-  let faded = 1;
-
-  for (const effect of withClipStackLast(effects, clipTrackId)) {
-    if (
-      effect.trackId !== laneId &&
-      effect.trackId !== GROUP_TRACK_ID &&
-      effect.trackId !== clipTrackId
-    ) {
-      continue;
-    }
-
-    // Shader-chain effects render their own passes, the Color and Text
-    // effects only style fill and text clips, audio and MIDI effects (a
-    // Reverb's Mix, say) process sound, and a bypassed effect contributes
-    // nothing.
-    if (
-      effect.enabled === false ||
-      isAudioEffectName(effect.effectName) ||
-      isMidiEffectName(effect.effectName) ||
-      isChainEffectName(effect.effectName) ||
-      isColorEffectName(effect.effectName) ||
-      isTextEffectName(effect.effectName)
-    ) {
-      continue;
-    }
-
-    // Order arranges every layer at once, and Mask reads another layer's
-    // pixels; the compositor reads them itself.
-    if (
-      isOrderEffectName(effect.effectName) ||
-      isMaskEffectName(effect.effectName)
-    ) {
-      continue;
-    }
-
-    // Each Opacity on the layer's or the clip's stack fades it further.
-    if (isOpacityEffectName(effect.effectName)) {
-      if (effect.trackId !== GROUP_TRACK_ID) {
-        faded *= parseOpacity(effect.parameters);
-      }
-      continue;
-    }
-
-    // Transform is per layer or clip and read by its exact keys, which the
-    // name heuristics below would misread ("PositionX" as an offset, and so
-    // on). The last enabled one in each stack wins.
-    if (isTransformEffectName(effect.effectName)) {
-      let motion: TransformMotionDraft | undefined;
-      if (effect.trackId === laneId) {
-        state.transform = parseLayerTransform(effect.parameters);
-        motion = layerMotion;
-      } else if (effect.trackId === clipTrackId) {
-        state.clipTransform = parseLayerTransform(effect.parameters);
-        motion = clipMotion;
-      }
-      // The Moves so far are outside the stack's Transform, which is this
-      // one unless a later one replaces it.
-      motion?.outer.push(...motion.inner.splice(0));
-      continue;
-    }
-
-    // A Move is a Transform at the clip's progress, nested in stack order
-    // with the stack's Transform: inside it when after it in the stack, and
-    // around it when before it. Each Move in a stack applies.
-    if (isMoveEffectName(effect.effectName)) {
-      if (effect.trackId === GROUP_TRACK_ID) {
-        continue;
-      }
-      const isLayer = effect.trackId === laneId;
-      const hasTransform = isLayer
-        ? state.transform !== undefined
-        : state.clipTransform !== undefined;
-      const motion = isLayer ? layerMotion : clipMotion;
-      const move = parseLayerMove(effect.parameters);
-      const transform = resolveMoveTransform(move, clipProgress);
-      (hasTransform ? motion.inner : motion.outer).push(transform);
-      moves.push({ effectId: effect.id, isLayer, move, transform });
-      continue;
-    }
-
-    const isLayoutEffect = effect.effectName
-      .trim()
-      .toLowerCase()
-      .includes("layout");
-    // Layout is per layer or clip: the anchor comes only from the layer's
-    // own stack, or the clip's, which comes last and so overrides it.
-    if (
-      isLayoutEffect &&
-      effect.trackId !== laneId &&
-      effect.trackId !== clipTrackId
-    ) {
-      continue;
-    }
-
-    for (const parameter of effect.parameters) {
-      const key = parameter.key.toLowerCase();
-      const rawValue = parameter.value?.trim();
-      const numeric =
-        parameter.numericValue ?? parseNumericValue(parameter.value);
-      if (
-        isLayoutEffect &&
-        (key.includes("anchor") || key.includes("align") || key === "position")
-      ) {
-        const anchor = parseLayoutAnchor(rawValue, numeric);
-        if (anchor) {
-          state.layoutAnchor = anchor;
-          continue;
-        }
-      }
-
-      if (isLayoutEffect) {
-        continue;
-      }
-
-      if (numeric === undefined) {
-        continue;
-      }
-
-      if (key.includes("opacity") || key.includes("alpha") || key === "mix") {
-        state.opacity = clamp(normalizeUnitValue(numeric), 0, 1);
-      } else if (key.includes("scale") || key.includes("zoom")) {
-        state.scale = clamp(numeric > 4 ? numeric / 100 : numeric, 0.1, 8);
-      } else if (
-        key === "x" ||
-        key.includes("positionx") ||
-        key.includes("translatex")
-      ) {
-        state.translateX = clamp(
-          numeric > 1 || numeric < -1 ? numeric / 100 : numeric,
-          -2,
-          2,
-        );
-      } else if (
-        key === "y" ||
-        key.includes("positiony") ||
-        key.includes("translatey")
-      ) {
-        state.translateY = clamp(
-          numeric > 1 || numeric < -1 ? numeric / 100 : numeric,
-          -2,
-          2,
-        );
-      } else if (key.includes("rotation") || key.includes("rotate")) {
-        state.rotationDeg = numeric;
-      } else if (key.includes("brightness") || key.includes("exposure")) {
-        state.brightness = clamp(normalizeUnitValue(numeric, 0), -1, 1);
-      } else if (key.includes("contrast")) {
-        state.contrast = clamp(numeric > 4 ? numeric / 100 : numeric, 0, 4);
-      } else if (key.includes("saturation") || key.includes("sat")) {
-        state.saturation = clamp(numeric > 4 ? numeric / 100 : numeric, 0, 4);
-      }
-    }
-  }
-
-  state.opacity *= faded;
-  if (layerMotion.outer.length || layerMotion.inner.length) {
-    state.motion = layerMotion;
-  }
-  if (clipMotion.outer.length || clipMotion.inner.length) {
-    state.clipMotion = clipMotion;
-  }
-  // A later Transform moves the Moves before it outside it, so each Move's
-  // place is found once the stacks are read.
-  const sources = moves.map<MoveSource>(
-    ({ effectId, isLayer, move, transform }) => {
-      const motion = isLayer ? layerMotion : clipMotion;
-      const inner = motion.inner.indexOf(transform);
-      return {
-        effectId,
-        stack: isLayer ? "layer" : "clip",
-        slot: inner >= 0 ? "inner" : "outer",
-        index: inner >= 0 ? inner : motion.outer.indexOf(transform),
-        move,
-      };
-    },
-  );
-  if (sources.length) {
-    state.moves = sources;
-  }
-  return state;
-}
 
 // Whether `effect` needs the audio mix's bands. Only Reactive animations
 // follow them; shader passes never read the mix (see EffectContext).

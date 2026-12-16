@@ -13,6 +13,7 @@ import {
   pruneMaskTargets,
   type SessionEffect,
 } from "./fx-stack.ts";
+import { moveByIdTo } from "./move-by-id.ts";
 
 export type LaneLike = { id: string; name: string };
 export type LaneClip = { id: string; laneId: string };
@@ -213,19 +214,8 @@ export function moveLaneTo<Lane extends LaneLike, Clip extends LaneClip>(
   laneId: string,
   targetIndex: number,
 ): LaneProject<Lane, Clip> {
-  const index = project.lanes.findIndex((lane) => lane.id === laneId);
-  const target = Math.max(
-    0,
-    Math.min(project.lanes.length - 1, Math.trunc(targetIndex)),
-  );
-  if (index < 0 || Number.isNaN(target) || target === index) {
-    return project;
-  }
-
-  const lanes = [...project.lanes];
-  const [lane] = lanes.splice(index, 1);
-  lanes.splice(target, 0, lane);
-  return { ...project, lanes };
+  const lanes = moveByIdTo(project.lanes, laneId, targetIndex);
+  return lanes ? { ...project, lanes } : project;
 }
 
 /**

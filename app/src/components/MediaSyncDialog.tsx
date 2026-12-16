@@ -11,12 +11,11 @@ import {
   type MediaSyncSummary,
   mediaSyncFraction,
 } from "../media-sync";
+import { forcedRelinkWarning, type RelinkReport } from "../relink";
 import {
-  forcedRelinkWarning,
-  mediaDisplayName,
-  type RelinkReport,
-  relinkCandidateFile,
-} from "../relink";
+  ForcedLinkConfirm,
+  type PendingForcedLink,
+} from "./OfflineMediaConfirm";
 import {
   Dialog,
   DialogClose,
@@ -28,11 +27,6 @@ import {
 } from "./ui/dialog";
 
 export type MediaSyncPeer = { name: string; color: string };
-
-type PendingForcedLink = {
-  itemId: string;
-  candidate: MediaRelinkCandidate;
-};
 
 type MediaSyncDialogProps = {
   open: boolean;
@@ -65,10 +59,6 @@ const ROLE_LABELS: Record<MediaSyncRole, string> = {
 
 function pluralize(count: number, singular: string, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function fileBasename(path: string) {
-  return path.split(/[/\\]/).filter(Boolean).pop() ?? path;
 }
 
 function kindIcon(entry: MediaSyncEntry) {
@@ -206,30 +196,13 @@ function MediaSyncDialogBody({
             </div>
           ) : null}
           {confirm && entry.item ? (
-            <div className="offline-media__confirm">
-              <span>
-                Link{" "}
-                <code>
-                  {fileBasename(relinkCandidateFile(confirm.candidate))}
-                </code>{" "}
-                in place of <code>{mediaDisplayName(entry.item)}</code>?
-              </span>
-              <button
-                className="ghost-button ghost-button--accent"
-                disabled={isBusy}
-                onClick={() => void linkItem(confirm.itemId, confirm.candidate)}
-                type="button"
-              >
-                Link
-              </button>
-              <button
-                className="ghost-button"
-                onClick={() => setPendingForcedLink(null)}
-                type="button"
-              >
-                Cancel
-              </button>
-            </div>
+            <ForcedLinkConfirm
+              isBusy={isBusy}
+              item={entry.item}
+              onCancel={() => setPendingForcedLink(null)}
+              onLink={(link) => void linkItem(link.itemId, link.candidate)}
+              pending={confirm}
+            />
           ) : null}
         </div>
         <span

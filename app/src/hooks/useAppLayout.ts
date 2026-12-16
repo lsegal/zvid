@@ -51,6 +51,10 @@ import {
 import { useFxPanelResize } from "./useFxPanelResize.ts";
 import { useLabelResize } from "./useLabelResize.ts";
 import { useShellKind } from "./useShellKind.ts";
+import {
+  handleWidthResizeKeyDown,
+  releaseHeldPointerCapture,
+} from "./width-resize-handle.ts";
 
 export type AppLayoutInputs = {
   sourceTrackCount: number;
@@ -250,35 +254,24 @@ export function useAppLayout({ sourceTrackCount }: AppLayoutInputs) {
     }
 
     previewResizeRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
+    releaseHeldPointerCapture(event);
   }
 
   function handlePreviewResizeKeyDown(
     event: ReactKeyboardEvent<HTMLHRElement>,
   ) {
-    let nextWidth: number;
-    switch (event.key) {
-      case "ArrowLeft":
-        nextWidth = effectivePreviewWidth + PREVIEW_RESIZE_KEY_STEP;
-        break;
-      case "ArrowRight":
-        nextWidth = effectivePreviewWidth - PREVIEW_RESIZE_KEY_STEP;
-        break;
-      case "Home":
-        nextWidth = PREVIEW_MIN_WIDTH;
-        break;
-      case "End":
-        nextWidth = previewMaxWidth;
-        break;
-      default:
-        return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    commitPreviewWidth(nextWidth);
+    handleWidthResizeKeyDown(
+      event,
+      {
+        width: effectivePreviewWidth,
+        step: PREVIEW_RESIZE_KEY_STEP,
+        min: PREVIEW_MIN_WIDTH,
+        max: previewMaxWidth,
+        // The panel sits to the right of the handle.
+        growKey: "ArrowLeft",
+      },
+      commitPreviewWidth,
+    );
   }
 
   return {

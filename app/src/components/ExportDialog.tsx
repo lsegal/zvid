@@ -273,13 +273,8 @@ function ExportDialogBody({
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     // The editor's shortcuts stay out of the dialog.
     event.stopPropagation();
-    if (
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      isTextEntryTarget(event.target) ||
-      !editing
-    ) {
+    const modified = event.metaKey || event.ctrlKey || event.altKey;
+    if (modified || isTextEntryTarget(event.target) || !editing) {
       return;
     }
     const key = event.key.toLowerCase();

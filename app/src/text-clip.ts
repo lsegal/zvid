@@ -8,6 +8,12 @@ import {
   clipEffectTrackId,
   type SessionEffect,
 } from "./fx-stack.ts";
+import {
+  createSyntheticClip,
+  isClipOfKind,
+  type SyntheticClip,
+  type SyntheticClipOptions,
+} from "./synthetic-clip.ts";
 import { TEXT_EFFECT_NAME } from "./text-style.ts";
 
 export const TEXT_CLIP_KIND = "text";
@@ -16,65 +22,15 @@ export const TEXT_CLIP_LABEL = "Text";
 export type TextClipKind = typeof TEXT_CLIP_KIND;
 
 export function isTextClip(clip: object | undefined) {
-  return clip !== undefined && "kind" in clip && clip.kind === TEXT_CLIP_KIND;
+  return isClipOfKind(clip, TEXT_CLIP_KIND);
 }
 
-export type TextClip = {
-  id: string;
-  kind: TextClipKind;
-  sourceSpanId: string;
-  sourceTrackId: string;
-  laneId: string;
-  label: string;
-  mediaPath: string;
-  mediaId?: undefined;
-  startQ: number;
-  durationSeconds: number;
-  trimStartSeconds: number;
-  sourceOffsetSeconds: number;
-  sourceWindowStartSeconds: number;
-  sourceWindowEndSeconds: number;
-  tint: string;
-  accent: string;
-};
+export type TextClip = SyntheticClip<TextClipKind>;
 
-export type TextClipOptions = {
-  id: string;
-  laneId: string;
-  startQ: number;
-  durationQ: number;
-  bpm: number;
-  tint: string;
-  accent: string;
-};
+export type TextClipOptions = SyntheticClipOptions;
 
-export function createTextClip({
-  id,
-  laneId,
-  startQ,
-  durationQ,
-  bpm,
-  tint,
-  accent,
-}: TextClipOptions): TextClip {
-  const durationSeconds = (Math.max(0, durationQ) * 60) / bpm;
-  return {
-    id,
-    kind: TEXT_CLIP_KIND,
-    sourceSpanId: "",
-    sourceTrackId: "",
-    laneId,
-    label: TEXT_CLIP_LABEL,
-    mediaPath: "",
-    startQ,
-    durationSeconds,
-    trimStartSeconds: 0,
-    sourceOffsetSeconds: 0,
-    sourceWindowStartSeconds: 0,
-    sourceWindowEndSeconds: durationSeconds,
-    tint,
-    accent,
-  };
+export function createTextClip(options: TextClipOptions): TextClip {
+  return createSyntheticClip(TEXT_CLIP_KIND, TEXT_CLIP_LABEL, options);
 }
 
 export type TextProject<Clip> = {

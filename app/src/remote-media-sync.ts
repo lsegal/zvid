@@ -26,6 +26,16 @@ export type MediaSyncView = {
   fraction: number | null;
 };
 
+function sameRemoteMediaProgress(
+  a: RemoteMediaProgress,
+  b: RemoteMediaProgress,
+) {
+  if (a.source !== b.source || a.phase !== b.phase) {
+    return false;
+  }
+  return a.received === b.received && a.total === b.total;
+}
+
 // Each helper returns the same map when nothing changed so React can skip
 // the render.
 export function withRemoteMediaProgress(
@@ -34,13 +44,7 @@ export function withRemoteMediaProgress(
   progress: RemoteMediaProgress,
 ): RemoteMediaProgressMap {
   const current = map.get(mediaId);
-  if (
-    current &&
-    current.source === progress.source &&
-    current.phase === progress.phase &&
-    current.received === progress.received &&
-    current.total === progress.total
-  ) {
+  if (current && sameRemoteMediaProgress(current, progress)) {
     return map;
   }
   const next = new Map(map);

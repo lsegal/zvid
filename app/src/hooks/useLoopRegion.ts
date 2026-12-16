@@ -11,7 +11,13 @@ export type LoopRegionInputs = {
 };
 
 function sameLoopRegion(a: LoopRegion | null, b: LoopRegion | null) {
-  return a === b || (!!a && !!b && a.startQ === b.startQ && a.endQ === b.endQ);
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b) {
+    return false;
+  }
+  return a.startQ === b.startQ && a.endQ === b.endQ;
 }
 
 // The playback selection dragged out in the ruler's loop strip, and the loop

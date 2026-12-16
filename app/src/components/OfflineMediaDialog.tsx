@@ -10,8 +10,12 @@ import {
   type OfflineMediaEntry,
   type RelinkOutcome,
   type RelinkReport,
-  relinkCandidateFile,
 } from "../relink";
+import {
+  ForcedLinkConfirm,
+  fileBasename,
+  type PendingForcedLink,
+} from "./OfflineMediaConfirm";
 import {
   Dialog,
   DialogClose,
@@ -32,11 +36,6 @@ type RowTone =
   | "warning"
   | "failed";
 
-type PendingForcedLink = {
-  itemId: string;
-  candidate: MediaRelinkCandidate;
-};
-
 type OfflineMediaDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -53,10 +52,6 @@ type OfflineMediaDialogProps = {
 
 function pluralize(count: number, singular: string, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function fileBasename(path: string) {
-  return path.split(/[/\\]/).filter(Boolean).pop() ?? path;
 }
 
 function rowState(
@@ -276,32 +271,15 @@ function OfflineMediaDialogBody({
                   </small>
                 ) : null}
                 {pending ? (
-                  <div className="offline-media__confirm">
-                    <span>
-                      Link{" "}
-                      <code>
-                        {fileBasename(relinkCandidateFile(pending.candidate))}
-                      </code>{" "}
-                      in place of <code>{mediaDisplayName(entry.item)}</code>?
-                    </span>
-                    <button
-                      className="ghost-button ghost-button--accent"
-                      disabled={isBusy}
-                      onClick={() =>
-                        void linkItem(pending.itemId, pending.candidate)
-                      }
-                      type="button"
-                    >
-                      Link
-                    </button>
-                    <button
-                      className="ghost-button"
-                      onClick={() => setPendingForcedLink(null)}
-                      type="button"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                  <ForcedLinkConfirm
+                    isBusy={isBusy}
+                    item={entry.item}
+                    onCancel={() => setPendingForcedLink(null)}
+                    onLink={(link) =>
+                      void linkItem(link.itemId, link.candidate)
+                    }
+                    pending={pending}
+                  />
                 ) : null}
               </div>
               <span

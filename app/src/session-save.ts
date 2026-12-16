@@ -536,10 +536,11 @@ export function readSessionMediaRanges(
     if (
       !isNonEmptyString(range?.path) ||
       !isFiniteNumber(range.inSeconds) ||
-      !isFiniteNumber(range.outSeconds) ||
-      range.inSeconds < 0 ||
-      range.outSeconds <= range.inSeconds
+      !isFiniteNumber(range.outSeconds)
     ) {
+      continue;
+    }
+    if (range.inSeconds < 0 || range.outSeconds <= range.inSeconds) {
       continue;
     }
     ranges.push({

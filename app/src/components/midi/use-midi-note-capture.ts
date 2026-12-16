@@ -181,20 +181,21 @@ export function useMidiNoteCapture({
         const playheadQ = clock?.signal.get() ?? lastQ.current;
         const key = midiKeyEvent(message, input.mapping);
         if (!key) {
-          if (message.type !== "note-on" && message.type !== "note-off") {
-            const wasActive = mpe.isActive();
-            mpe.receive(message);
-            if (!wasActive && mpe.isActive()) {
-              holdPressedKeys(input.id);
-            }
-            for (const press of pressed.current.values()) {
-              const sample =
-                press.inputId === input.id && mpe.sampleOf(press.channel);
-              if (sample) {
-                press.recorder.add(playheadQ - press.pressedAtQ, sample);
-                if (mpe.isActive()) {
-                  press.voice?.update(sample);
-                }
+          if (message.type === "note-on" || message.type === "note-off") {
+            return;
+          }
+          const wasActive = mpe.isActive();
+          mpe.receive(message);
+          if (!wasActive && mpe.isActive()) {
+            holdPressedKeys(input.id);
+          }
+          for (const press of pressed.current.values()) {
+            const sample =
+              press.inputId === input.id && mpe.sampleOf(press.channel);
+            if (sample) {
+              press.recorder.add(playheadQ - press.pressedAtQ, sample);
+              if (mpe.isActive()) {
+                press.voice?.update(sample);
               }
             }
           }

@@ -3,6 +3,7 @@
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -144,20 +145,26 @@ fn downscale_rgba(
         let (y0, y1) = (oy * h / oh, ((oy + 1) * h / oh).max(oy * h / oh + 1));
         for ox in 0..ow {
             let (x0, x1) = (ox * w / ow, ((ox + 1) * w / ow).max(ox * w / ow + 1));
-            let mut sum = [0u32; 3];
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    let pixel = &rgba[y * stride + x * 4..];
-                    for (total, &value) in sum.iter_mut().zip(pixel) {
-                        *total += u32::from(value);
-                    }
-                }
-            }
+            let sum = box_sum(rgba, stride, y0..y1, x0..x1);
             let count = ((y1 - y0) * (x1 - x0)) as u32;
             rgb.extend(sum.map(|total| ((total + count / 2) / count) as u8));
         }
     }
     (out_w, out_h, rgb)
+}
+
+/// The summed RGB of the RGBA pixels in rows `ys` and columns `xs`.
+fn box_sum(rgba: &[u8], stride: usize, ys: Range<usize>, xs: Range<usize>) -> [u32; 3] {
+    let mut sum = [0u32; 3];
+    for y in ys {
+        for x in xs.clone() {
+            let pixel = &rgba[y * stride + x * 4..];
+            for (total, &value) in sum.iter_mut().zip(pixel) {
+                *total += u32::from(value);
+            }
+        }
+    }
+    sum
 }
 
 fn decode_error(error: zvidlib::Error) -> RecordError {

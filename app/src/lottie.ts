@@ -27,15 +27,17 @@ export function asLottieData(value: unknown): LottieData | undefined {
     return undefined;
   }
   const data = value as Partial<LottieData>;
-  return isPositive(data.fr) &&
-    typeof data.ip === "number" &&
-    typeof data.op === "number" &&
-    data.op > data.ip &&
-    isPositive(data.w) &&
-    isPositive(data.h) &&
-    Array.isArray(data.layers)
+  if (!isPositive(data.fr) || !hasFrameRange(data)) {
+    return undefined;
+  }
+  return isPositive(data.w) && isPositive(data.h) && Array.isArray(data.layers)
     ? (data as LottieData)
     : undefined;
+}
+
+// Whether the out frame comes after the in frame.
+function hasFrameRange({ ip, op }: Partial<LottieData>) {
+  return typeof ip === "number" && typeof op === "number" && op > ip;
 }
 
 /** The Lottie animation in the JSON `text`, or undefined. */

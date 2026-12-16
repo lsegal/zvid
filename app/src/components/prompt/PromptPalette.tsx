@@ -119,6 +119,11 @@ export function PromptPalette({
   // The web app can't sign in, so it points to the desktop app instead.
   const unavailable = status?.available === false;
   const running = run.kind === "running";
+  // The signed-in account, after the plan name.
+  const accountSuffix = status?.email ? ` · ${status.email}` : "";
+  const signInPrompt = status?.signedIn
+    ? "Allow zvid to use your ChatGPT plan to run prompts."
+    : "Prompts run on your ChatGPT plan. No API key needed.";
 
   async function signIn() {
     if (!status) return;
@@ -312,7 +317,7 @@ export function PromptPalette({
             <>
               <span>
                 Using ChatGPT plan
-                {connection.status.email ? ` · ${connection.status.email}` : ""}
+                {accountSuffix}
               </span>
               {manageUsage}
               <button
@@ -326,11 +331,7 @@ export function PromptPalette({
             </>
           ) : (
             <>
-              <span>
-                {connection.status.signedIn
-                  ? "Allow zvid to use your ChatGPT plan to run prompts."
-                  : "Prompts run on your ChatGPT plan. No API key needed."}
-              </span>
+              <span>{signInPrompt}</span>
               <button
                 className="prompt-palette__chatgpt"
                 onClick={() => void signIn()}

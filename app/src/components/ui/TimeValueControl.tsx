@@ -47,13 +47,10 @@ function cn(...classes: Array<string | false | null | undefined>) {
 
 // A single printable character starts a typed edit from the field.
 function isTypedCharacter(event: ReactKeyboardEvent) {
-  return (
-    event.key.length === 1 &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    event.key !== " "
-  );
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return false;
+  }
+  return event.key.length === 1 && event.key !== " ";
 }
 
 export function TimeValueControl({

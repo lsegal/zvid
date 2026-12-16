@@ -284,16 +284,7 @@ fn record(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         if click {
             // 10 ms blocks timed on the host clock, like a plugin's input bus.
             while next_block <= HostTime::now() {
-                let mut samples = Vec::with_capacity(960);
-                for frame in 0..480u64 {
-                    let at = next_block.as_nanos() + frame * 1_000_000_000 / 48_000;
-                    let value = if at % 1_000_000_000 < 10_000_000 {
-                        0.5
-                    } else {
-                        0.0
-                    };
-                    samples.extend([value, value]);
-                }
+                let samples = click_block(next_block);
                 if let Some(recorder) = recorder.lock().unwrap().as_ref() {
                     recorder.push_audio(AudioBlock {
                         host_time: Some(next_block),
@@ -315,6 +306,22 @@ fn record(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write(&poster, poster_jpeg(&path, 0.0, 480)?)?;
     println!("poster frame: {}", poster.display());
     Ok(())
+}
+
+/// A 10 ms stereo block at 48 kHz from `start`: a 10 ms click at the top of
+/// every second, silence otherwise.
+fn click_block(start: HostTime) -> Vec<f32> {
+    let mut samples = Vec::with_capacity(960);
+    for frame in 0..480u64 {
+        let at = start.as_nanos() + frame * 1_000_000_000 / 48_000;
+        let value = if at % 1_000_000_000 < 10_000_000 {
+            0.5
+        } else {
+            0.0
+        };
+        samples.extend([value, value]);
+    }
+    samples
 }
 
 /// The current UTC time for the file name. The plugin passes local time.

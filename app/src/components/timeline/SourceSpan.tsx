@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type Dispatch,
   memo,
   type PointerEvent as ReactPointerEvent,
@@ -77,6 +78,20 @@ export type SourceSpanContext = {
   // Locked source tracks' spans can't be moved or trimmed.
   locked: boolean;
 };
+
+// A CSS `url()` of `url`, if there is one.
+function cssUrl(url: string | null | undefined) {
+  return url ? `url(${url})` : undefined;
+}
+
+// The span's still thumbnail, covering it, if it has one.
+function thumbStyle(
+  url: string | null | undefined,
+): CSSProperties | undefined {
+  return url
+    ? { backgroundImage: `url(${url})`, backgroundSize: "cover", backgroundPosition: "center" }
+    : undefined;
+}
 
 type SourceSpanProps = {
   clip: SourceSpanClip;
@@ -313,7 +328,7 @@ export const SourceSpan = memo(function SourceSpan({
                 style={{
                   left: tile.leftPx,
                   width: tile.widthPx,
-                  backgroundImage: tileUrl ? `url(${tileUrl})` : undefined,
+                  backgroundImage: cssUrl(tileUrl),
                 }}
               />
             );
@@ -322,15 +337,7 @@ export const SourceSpan = memo(function SourceSpan({
       ) : collapsed ? null : (
         <div
           className="source-span__thumb"
-          style={
-            thumbnailUrl
-              ? {
-                  backgroundImage: `url(${thumbnailUrl})`,
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                }
-              : undefined
-          }
+          style={thumbStyle(thumbnailUrl)}
         />
       )}
       {waveformOverlay ? (

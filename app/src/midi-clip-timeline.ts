@@ -179,9 +179,10 @@ export function sameMidiTimeline(
   left: MidiClipTimeline,
   right: MidiClipTimeline,
 ) {
+  if (left.length !== right.length || left.start !== right.start) {
+    return false;
+  }
   return (
-    left.length === right.length &&
-    left.start === right.start &&
     left.loopStart === right.loopStart &&
     left.loopEnd === right.loopEnd &&
     left.loop === right.loop

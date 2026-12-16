@@ -481,111 +481,83 @@ export const topics: Topic[] = [
   },
 ];
 
+// A switcher's rows, each written as [what you know, what zvid calls it].
+function switcherRows(pairs: [string, string][]): Switcher["rows"] {
+  return pairs.map(([known, zvid]) => ({ known, zvid }));
+}
+
 export const switchers: Switcher[] = [
   {
     id: "live",
     app: "Ableton Live",
     intro:
       "zvid thinks in bars and beats, and it opens your Live Sets directly.",
-    rows: [
-      {
-        known: "Arrangement View",
-        zvid: "Layers on a bars and beats timeline",
-      },
-      {
-        known: "Warp markers and tempo automation",
-        zvid: "Kept when you open a .als set",
-      },
-      {
-        known: "Device chain",
-        zvid: "FX stack with Bypass and Move Left/Right",
-      },
-      {
-        known: "LFO with sync, dotted and triplet rates",
-        zvid: "LFO animation and modulation on supported effects",
-      },
-      {
-        known: "Loop brace",
-        zvid: "Loop region, set from a selection with L",
-      },
-      {
-        known: "Audio and video tracks",
-        zvid: "ZVID Capture records camera takes inside Live",
-      },
-    ],
+    rows: switcherRows([
+      ["Arrangement View", "Layers on a bars and beats timeline"],
+      ["Warp markers and tempo automation", "Kept when you open a .als set"],
+      ["Device chain", "FX stack with Bypass and Move Left/Right"],
+      [
+        "LFO with sync, dotted and triplet rates",
+        "LFO animation and modulation on supported effects",
+      ],
+      ["Loop brace", "Loop region, set from a selection with L"],
+      [
+        "Audio and video tracks",
+        "ZVID Capture records camera takes inside Live",
+      ],
+    ]),
   },
   {
     id: "logic",
     app: "Logic Pro",
     intro: "Recording and mixing work the way you expect.",
-    rows: [
-      { known: "Track record-enable", zvid: "Record arm on each source track" },
-      { known: "Takes", zvid: "Takes on Source Tracks, arranged on Layers" },
-      {
-        known: "Channel EQ and Compressor",
-        zvid: "EQ, High Cut, Low Cut and Compressor",
-      },
-      { known: "Stereo Out", zvid: "Global master chain with a soft limiter" },
-      { known: "Track effects", zvid: "Clip, layer, and master effect chains" },
-    ],
+    rows: switcherRows([
+      ["Track record-enable", "Record arm on each source track"],
+      ["Takes", "Takes on Source Tracks, arranged on Layers"],
+      ["Channel EQ and Compressor", "EQ, High Cut, Low Cut and Compressor"],
+      ["Stereo Out", "Global master chain with a soft limiter"],
+      ["Track effects", "Clip, layer, and master effect chains"],
+    ]),
   },
   {
     id: "premiere",
     app: "Premiere Pro",
     intro: "Effects, color and export will feel familiar.",
-    rows: [
-      { known: "Adjustment layers", zvid: "FX clips" },
-      { known: "Effect Controls", zvid: "FX stack on a clip or layer" },
-      {
-        known: "Color wheels and curves",
-        zvid: "Levels: Lift, Gamma, Gain, Offset and tone curve",
-      },
-      { known: "Creative LUTs", zvid: "LUT effect with .cube import" },
-      { known: "Add Edit", zvid: "Split at playhead (⌘/Ctrl+E)" },
-      {
-        known: "Export with In/Out",
-        zvid: "Export › Video… with an In/Out range",
-      },
-    ],
+    rows: switcherRows([
+      ["Adjustment layers", "FX clips"],
+      ["Effect Controls", "FX stack on a clip or layer"],
+      [
+        "Color wheels and curves",
+        "Levels: Lift, Gamma, Gain, Offset and tone curve",
+      ],
+      ["Creative LUTs", "LUT effect with .cube import"],
+      ["Add Edit", "Split at playhead (⌘/Ctrl+E)"],
+      ["Export with In/Out", "Export › Video… with an In/Out range"],
+    ]),
   },
   {
     id: "resolve",
     app: "DaVinci Resolve",
     intro: "Scopes, color tools and a clear signal chain are all here.",
-    rows: [
-      {
-        known: "Video scopes",
-        zvid: "Waveform, Parade, Vectorscope and Histogram",
-      },
-      {
-        known: "Primaries wheels",
-        zvid: "Levels: Lift, Gamma, Gain and Offset",
-      },
-      { known: "Fairlight FX", zvid: "Clip, layer and Global audio effects" },
-      { known: "Bus and master", zvid: "Clip → layer → master chain" },
-      {
-        known: "Beat markers",
-        zvid: "Reactive animation that follows the beat",
-      },
-    ],
+    rows: switcherRows([
+      ["Video scopes", "Waveform, Parade, Vectorscope and Histogram"],
+      ["Primaries wheels", "Levels: Lift, Gamma, Gain and Offset"],
+      ["Fairlight FX", "Clip, layer and Global audio effects"],
+      ["Bus and master", "Clip → layer → master chain"],
+      ["Beat markers", "Reactive animation that follows the beat"],
+    ]),
   },
   {
     id: "fcp",
     app: "Final Cut Pro",
     intro: "Get going fast with ready-made looks and on-canvas controls.",
-    rows: [
-      { known: "Transitions browser", zvid: "32 transition types" },
-      {
-        known: "Transform in the viewer",
-        zvid: "On-canvas move, resize and rotate",
-      },
-      { known: "Titles", zvid: "Text clips edited right on the canvas" },
-      {
-        known: "Vertical and square versions",
-        zvid: "9:16 and 1:1 export presets",
-      },
-      { known: "Color presets", zvid: "Eight built-in film-look LUTs" },
-    ],
+    rows: switcherRows([
+      ["Transitions browser", "32 transition types"],
+      ["Transform in the viewer", "On-canvas move, resize and rotate"],
+      ["Titles", "Text clips edited right on the canvas"],
+      ["Vertical and square versions", "9:16 and 1:1 export presets"],
+      ["Color presets", "Eight built-in film-look LUTs"],
+    ]),
   },
 ];
 

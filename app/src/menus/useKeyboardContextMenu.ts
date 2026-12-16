@@ -28,6 +28,11 @@ export type KeyboardContextMenuInputs = {
   timelineScrollRef: RefObject<HTMLDivElement | null>;
 };
 
+// Below the left edge of `bounds`.
+function belowLeft(bounds: DOMRect) {
+  return { x: bounds.left, y: bounds.bottom };
+}
+
 // Opens a menu from the context-menu key or Shift+F10 when no element with
 // its own menu has focus.
 export function useKeyboardContextMenu({
@@ -58,6 +63,22 @@ export function useKeyboardContextMenu({
     };
   }
 
+  // Opens the menu `toMenu` builds from the bounds of the element matching
+  // `selector`, when there is one.
+  function openOn(
+    timelineScroll: HTMLElement,
+    selector: string,
+    toMenu: (bounds: DOMRect) => ClipMenuState,
+  ) {
+    const element = timelineScroll.querySelector<HTMLElement>(selector);
+    if (!element) {
+      return false;
+    }
+
+    setClipMenu(toMenu(element.getBoundingClientRect()));
+    return true;
+  }
+
   function openSelectionMenu() {
     const timelineScroll = timelineScrollRef.current;
     if (!timelineScroll) {
@@ -65,69 +86,47 @@ export function useKeyboardContextMenu({
     }
 
     if (pendingSelection) {
-      const selection = timelineScroll.querySelector<HTMLElement>(
+      return openOn(
+        timelineScroll,
         `[data-timeline-lane-id="${CSS.escape(pendingSelection.laneId)}"] .timeline-selection`,
+        (bounds) => ({ kind: "selection", anchor: belowLeft(bounds) }),
       );
-      if (!selection) {
-        return false;
-      }
-
-      const bounds = selection.getBoundingClientRect();
-      setClipMenu({
-        kind: "selection",
-        anchor: { x: bounds.left, y: bounds.bottom },
-      });
-      return true;
     }
 
     if (selectedClip) {
-      const card = timelineScroll.querySelector<HTMLElement>(
+      return openOn(
+        timelineScroll,
         `[data-clip-id="${CSS.escape(selectedClip.id)}"]`,
+        (bounds) => ({
+          kind: "clip",
+          clipId: selectedClip.id,
+          anchor: belowLeft(bounds),
+        }),
       );
-      if (!card) {
-        return false;
-      }
-
-      const bounds = card.getBoundingClientRect();
-      setClipMenu({
-        kind: "clip",
-        clipId: selectedClip.id,
-        anchor: { x: bounds.left, y: bounds.bottom },
-      });
-      return true;
     }
 
     if (selectedSourceSpan) {
-      const row = timelineScroll.querySelector<HTMLElement>(
+      return openOn(
+        timelineScroll,
         `[data-source-track-id="${CSS.escape(selectedSourceSpan.sourceTrackId)}"] .track-row__content--source`,
+        (bounds) => ({
+          kind: "source-lane",
+          trackId: selectedSourceSpan.sourceTrackId,
+          anchor: atPlayhead(bounds),
+        }),
       );
-      if (!row) {
-        return false;
-      }
-
-      setClipMenu({
-        kind: "source-lane",
-        trackId: selectedSourceSpan.sourceTrackId,
-        anchor: atPlayhead(row.getBoundingClientRect()),
-      });
-      return true;
     }
 
     if (selectedSourceTrack) {
-      const label = timelineScroll.querySelector<HTMLElement>(
+      return openOn(
+        timelineScroll,
         `[data-source-track-id="${CSS.escape(selectedSourceTrack.id)}"] .track-label--source`,
+        (bounds) => ({
+          kind: "source-track",
+          trackId: selectedSourceTrack.id,
+          anchor: belowLeft(bounds),
+        }),
       );
-      if (!label) {
-        return false;
-      }
-
-      const bounds = label.getBoundingClientRect();
-      setClipMenu({
-        kind: "source-track",
-        trackId: selectedSourceTrack.id,
-        anchor: { x: bounds.left, y: bounds.bottom },
-      });
-      return true;
     }
 
     if (!fxLaneId) {

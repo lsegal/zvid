@@ -1,4 +1,28 @@
-import type { Guide } from "./types";
+import type { Block, Guide } from "./types";
+
+// The Synth's and Granular's control tables: one control per row, with its
+// range and default.
+function instrumentControls(rows: string[][]): Block {
+  return {
+    type: "table",
+    compact: true,
+    head: ["Control", "Range", "Default"],
+    rows,
+  };
+}
+
+// An envelope stage, timed from 1 ms to 10 s.
+function envelopeTime(control: string, defaultTime: string) {
+  return [control, "1 ms – 10 s", defaultTime];
+}
+
+// The resonant High Cut filter's rows.
+function filterControls(defaultCutoff: string) {
+  return [
+    ["Cutoff", "20 Hz – 20 kHz", defaultCutoff],
+    ["Resonance", "0.1 – 30", "1.0"],
+  ];
+}
 
 export const audio: Guide = {
   id: "audio",
@@ -166,43 +190,31 @@ export const audio: Guide = {
           alt: "The Synth device on the Bass clip, showing Wave, Octave, Detune, Cutoff and Resonance, then Attack, Decay, Sustain and Release.",
           width: 640,
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Control", "Range", "Default"],
-          rows: [
-            ["Wave", "Saw, Square, Tri, Sine", "Saw"],
-            ["Octave", "−3 to +3", "0"],
-            ["Detune", "−1200 to +1200 cents", "0"],
-            ["Cutoff", "20 Hz – 20 kHz", "2.4 kHz"],
-            ["Resonance", "0.1 – 30", "1.0"],
-            ["Attack", "1 ms – 10 s", "5 ms"],
-            ["Decay", "1 ms – 10 s", "150 ms"],
-            ["Sustain", "0 – 100%", "60%"],
-            ["Release", "1 ms – 10 s", "200 ms"],
-          ],
-        },
+        instrumentControls([
+          ["Wave", "Saw, Square, Tri, Sine", "Saw"],
+          ["Octave", "−3 to +3", "0"],
+          ["Detune", "−1200 to +1200 cents", "0"],
+          ...filterControls("2.4 kHz"),
+          envelopeTime("Attack", "5 ms"),
+          envelopeTime("Decay", "150 ms"),
+          ["Sustain", "0 – 100%", "60%"],
+          envelopeTime("Release", "200 ms"),
+        ]),
         { type: "h3", text: "Granular" },
         {
           type: "p",
           text: "Plays your notes as clouds of short grains of a built-in sound, which sits at middle C when unshifted. Grains are seeded, so a clip renders the same way every time.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Control", "Range", "Default"],
-          rows: [
-            ["Grain Size", "10 – 500 ms", "80 ms"],
-            ["Density", "1 – 100 grains/s", "30/s"],
-            ["Position", "0 – 100%", "30%"],
-            ["Spray", "0 – 100%", "20%"],
-            ["Transpose", "−24 to +24 semitones", "0"],
-            ["Attack", "1 ms – 10 s", "20 ms"],
-            ["Release", "1 ms – 10 s", "300 ms"],
-            ["Cutoff", "20 Hz – 20 kHz", "6.0 kHz"],
-            ["Resonance", "0.1 – 30", "1.0"],
-          ],
-        },
+        instrumentControls([
+          ["Grain Size", "10 – 500 ms", "80 ms"],
+          ["Density", "1 – 100 grains/s", "30/s"],
+          ["Position", "0 – 100%", "30%"],
+          ["Spray", "0 – 100%", "20%"],
+          ["Transpose", "−24 to +24 semitones", "0"],
+          envelopeTime("Attack", "20 ms"),
+          envelopeTime("Release", "300 ms"),
+          ...filterControls("6.0 kHz"),
+        ]),
         { type: "h3", text: "Arpeggiator" },
         {
           type: "p",

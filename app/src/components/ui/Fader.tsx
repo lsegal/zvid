@@ -11,6 +11,7 @@ import {
 import type { KeyMapButtonProps } from "../fx/key-map-context.ts";
 import { automationAccent } from "./automation-accent.ts";
 import "./fader.css";
+import { ValueEditorInput } from "./ValueEditorInput";
 
 export type FaderTick = { value: number; label: string };
 
@@ -399,26 +400,12 @@ export function Fader({
         </span>
       </div>
       {editing ? (
-        <input
+        <ValueEditorInput
           className="fader__input"
-          type="text"
-          inputMode="decimal"
-          aria-label={`${label} value`}
+          label={`${label} value`}
+          onChange={setDraft}
+          onClose={closeEditor}
           value={draft}
-          // biome-ignore lint/a11y/noAutofocus: the editor opens on an explicit request to type a value
-          autoFocus
-          onFocus={(event) => event.currentTarget.select()}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onBlur={() => closeEditor(true)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              closeEditor(true);
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              closeEditor(false);
-            }
-          }}
         />
       ) : (
         <button

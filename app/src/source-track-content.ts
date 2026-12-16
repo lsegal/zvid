@@ -264,14 +264,36 @@ const nearlyEqual = (left: number, right: number) =>
 // Whether `next` describes the same content as `clip`, so `clip` can stay.
 function showsSameSpan(clip: TrackContentClip, next: TrackContentClip) {
   return (
+    sameSpanMedia(clip, next) &&
+    sameSpanOffsets(clip, next) &&
+    sameSpanWindow(clip, next)
+  );
+}
+
+function sameSpanMedia(clip: TrackContentClip, next: TrackContentClip) {
+  return (
     clip.sourceSpanId === next.sourceSpanId &&
     clip.mediaPath === next.mediaPath &&
     clip.mediaId === next.mediaId &&
-    clip.warp === next.warp &&
-    clip.sourceSpanOffsetSeconds !== undefined &&
-    next.sourceSpanOffsetSeconds !== undefined &&
+    clip.warp === next.warp
+  );
+}
+
+function sameSpanOffsets(clip: TrackContentClip, next: TrackContentClip) {
+  if (
+    clip.sourceSpanOffsetSeconds === undefined ||
+    next.sourceSpanOffsetSeconds === undefined
+  ) {
+    return false;
+  }
+  return (
     nearlyEqual(clip.sourceSpanOffsetSeconds, next.sourceSpanOffsetSeconds) &&
-    nearlyEqual(clip.sourceOffsetSeconds, next.sourceOffsetSeconds) &&
+    nearlyEqual(clip.sourceOffsetSeconds, next.sourceOffsetSeconds)
+  );
+}
+
+function sameSpanWindow(clip: TrackContentClip, next: TrackContentClip) {
+  return (
     nearlyEqual(clip.trimStartSeconds, next.trimStartSeconds) &&
     nearlyEqual(clip.sourceWindowStartSeconds, next.sourceWindowStartSeconds) &&
     nearlyEqual(clip.sourceWindowEndSeconds, next.sourceWindowEndSeconds)

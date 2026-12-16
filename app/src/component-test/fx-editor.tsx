@@ -18,9 +18,7 @@ import {
   type ProjectHistoryState,
   projectHistoryReducer,
 } from "../project-history";
-import { redoShortcut, undoShortcut } from "../shortcuts/history.ts";
-import { matchesShortcutKey } from "../shortcuts/keys.ts";
-import type { Shortcut, ShortcutContext } from "../shortcuts/types.ts";
+import { useHistoryShortcuts } from "./history-shortcuts.ts";
 
 // The FX panel as App wires it: the project's undo history, the FX panel
 // model for a selection, the FX edits, and the clock and timeline contexts
@@ -53,8 +51,6 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-const HISTORY_SHORTCUTS: Shortcut[] = [undoShortcut, redoShortcut];
-
 export function FxEditor({
   project = INITIAL_PROJECT_STATE,
   history: initialHistory,
@@ -79,22 +75,7 @@ export function FxEditor({
     onChange?.(history);
   }, [history, onChange]);
 
-  useEffect(() => {
-    const context = {
-      handleUndo: () => dispatchProject({ type: "undo" }),
-      handleRedo: () => dispatchProject({ type: "redo" }),
-    } as unknown as ShortcutContext;
-    const onKeyDown = (event: KeyboardEvent) => {
-      const shortcut = HISTORY_SHORTCUTS.find(
-        (candidate) =>
-          candidate.keys.some((key) => matchesShortcutKey(key, event)) &&
-          (candidate.when?.(context, event) ?? true),
-      );
-      shortcut?.run(context, event);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  useHistoryShortcuts(dispatchProject);
 
   const lanePriority = useMemo(
     () => new Map(present.lanes.map((lane, index) => [lane.id, index])),

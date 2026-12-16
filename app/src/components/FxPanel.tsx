@@ -47,30 +47,8 @@ export type FxPanelProps = Pick<
   | "selectedFxDevice"
   | "selectFxDevice"
 > &
-  Pick<
-    FxEditing,
-    | "addFxDevice"
-    | "clearFxDevices"
-    | "copyFxDevice"
-    | "cutFxDevice"
-    | "duplicateFxDevice"
-    | "fxClipboard"
-    | "pasteFxDevice"
-    | "moveFxDevice"
-    | "moveFxDeviceToStack"
-    | "removeFxDevice"
-    | "resetFxDevice"
-    | "setFxDeviceAnimation"
-    | "setFxDeviceAnimationEnabled"
-    | "setFxDeviceModulation"
-    | "setFxDeviceModulationEnabled"
-    | "setFxDeviceEnabled"
-    | "setFxDeviceParameter"
-    | "setLayerFxEnabled"
-    | "setSourceTrackFxEnabled"
-    | "setMidiClipNotes"
-    | "setMidiClipTimeline"
-  > & {
+  // Everything but the timeline's own edits (effects, hiding layers).
+  Omit<FxEditing, "editEffects" | "setLayerHidden" | "setSourceTrackHidden"> & {
     isInspectorCollapsed: boolean;
     toggleInspectorCollapsed: () => void;
     // The handle on the panel's top edge; the phone's sheet has its own drag.

@@ -59,7 +59,11 @@ export function mediaRangeOf(
   const { rangeInSeconds, rangeOutSeconds } = item;
   if (
     typeof rangeInSeconds !== "number" ||
-    typeof rangeOutSeconds !== "number" ||
+    typeof rangeOutSeconds !== "number"
+  ) {
+    return undefined;
+  }
+  if (
     !Number.isFinite(rangeInSeconds) ||
     !Number.isFinite(rangeOutSeconds) ||
     rangeInSeconds < 0 ||

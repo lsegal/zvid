@@ -191,29 +191,36 @@ export function convertAls(
         ? matchTake(trackTakes, clip, content, tempoMap)
         : undefined;
       const importedVideo = !track.isVideoTrack && isVideoSample(clip);
-      if (clip.disabled) skip("disabled");
-      else if (track.isVideoTrack && !trackTakes.length) skip("no-recording");
-      else if (track.isVideoTrack && !recording) skip("no-take");
-      else {
-        for (const converted of convertClip(
-          track,
-          clip,
-          content,
-          recording,
-          importedVideo,
-          tempoMap,
-          fps,
-        )) {
-          if (converted.frameCount < 1) {
-            skip("shorter-than-frame", converted.id);
-          } else {
-            allClips.push(converted);
-            if (recording || importedVideo) videoClips.push(converted);
-            if (importedVideo) {
-              const files = importedVideos.get(track) ?? new Set();
-              importedVideos.set(track, files.add(converted.filePath));
-            }
-          }
+      if (clip.disabled) {
+        skip("disabled");
+        continue;
+      }
+      if (track.isVideoTrack && !trackTakes.length) {
+        skip("no-recording");
+        continue;
+      }
+      if (track.isVideoTrack && !recording) {
+        skip("no-take");
+        continue;
+      }
+      for (const converted of convertClip(
+        track,
+        clip,
+        content,
+        recording,
+        importedVideo,
+        tempoMap,
+        fps,
+      )) {
+        if (converted.frameCount < 1) {
+          skip("shorter-than-frame", converted.id);
+          continue;
+        }
+        allClips.push(converted);
+        if (recording || importedVideo) videoClips.push(converted);
+        if (importedVideo) {
+          const files = importedVideos.get(track) ?? new Set();
+          importedVideos.set(track, files.add(converted.filePath));
         }
       }
     }

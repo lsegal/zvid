@@ -27,9 +27,10 @@ export function useSelectionOutsidePress(
 
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
+      if (event.button !== 0 || !(target instanceof Element)) {
+        return;
+      }
       if (
-        event.button !== 0 ||
-        !(target instanceof Element) ||
         target === timelineScrollRef.current ||
         !target.closest(".timeline-panel") ||
         target.closest(".timeline-selection")

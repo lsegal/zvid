@@ -15,6 +15,12 @@ import {
   clipEffectTrackId,
   type SessionEffect,
 } from "./fx-stack.ts";
+import {
+  createSyntheticClip,
+  isClipOfKind,
+  type SyntheticClip,
+  type SyntheticClipOptions,
+} from "./synthetic-clip.ts";
 
 export const FILL_CLIP_KIND = "fill";
 export const FILL_CLIP_LABEL = "Fill";
@@ -22,65 +28,15 @@ export const FILL_CLIP_LABEL = "Fill";
 export type FillClipKind = typeof FILL_CLIP_KIND;
 
 export function isFillClip(clip: object | undefined) {
-  return clip !== undefined && "kind" in clip && clip.kind === FILL_CLIP_KIND;
+  return isClipOfKind(clip, FILL_CLIP_KIND);
 }
 
-export type FillClip = {
-  id: string;
-  kind: FillClipKind;
-  sourceSpanId: string;
-  sourceTrackId: string;
-  laneId: string;
-  label: string;
-  mediaPath: string;
-  mediaId?: undefined;
-  startQ: number;
-  durationSeconds: number;
-  trimStartSeconds: number;
-  sourceOffsetSeconds: number;
-  sourceWindowStartSeconds: number;
-  sourceWindowEndSeconds: number;
-  tint: string;
-  accent: string;
-};
+export type FillClip = SyntheticClip<FillClipKind>;
 
-export type FillClipOptions = {
-  id: string;
-  laneId: string;
-  startQ: number;
-  durationQ: number;
-  bpm: number;
-  tint: string;
-  accent: string;
-};
+export type FillClipOptions = SyntheticClipOptions;
 
-export function createFillClip({
-  id,
-  laneId,
-  startQ,
-  durationQ,
-  bpm,
-  tint,
-  accent,
-}: FillClipOptions): FillClip {
-  const durationSeconds = (Math.max(0, durationQ) * 60) / bpm;
-  return {
-    id,
-    kind: FILL_CLIP_KIND,
-    sourceSpanId: "",
-    sourceTrackId: "",
-    laneId,
-    label: FILL_CLIP_LABEL,
-    mediaPath: "",
-    startQ,
-    durationSeconds,
-    trimStartSeconds: 0,
-    sourceOffsetSeconds: 0,
-    sourceWindowStartSeconds: 0,
-    sourceWindowEndSeconds: durationSeconds,
-    tint,
-    accent,
-  };
+export function createFillClip(options: FillClipOptions): FillClip {
+  return createSyntheticClip(FILL_CLIP_KIND, FILL_CLIP_LABEL, options);
 }
 
 // The Color effect's starting color for a layer: its accent when it has

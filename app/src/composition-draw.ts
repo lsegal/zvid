@@ -50,6 +50,7 @@ import {
   type CompositionOrder,
   DEFAULT_COMPOSITION_ORDER,
 } from "./composition-order.ts";
+import { takesCompositeSlot } from "./composition-draw-slots.ts";
 import { retimeBlendedTexture } from "./composition-retime-blend.ts";
 import {
   COMPOSITE_FRAGMENT_SOURCE,
@@ -59,7 +60,6 @@ import {
   beginTextureDraw,
   createSourceTextures,
   fitTextureSize,
-  imageFrameOf,
   type MediaSource,
   releaseAllTextures,
   type SourceTextures,
@@ -564,17 +564,7 @@ export function drawComposition(
   // target them.
   drawnLayers.length = 0;
   for (const entry of activeClips) {
-    if (
-      entry.fx
-        ? fxSteps.has(entry) ||
-          (entry.isInBounds &&
-            (entry.order !== undefined || entry.transition !== undefined))
-        : entry.isInBounds &&
-          (entry.fill ||
-            entry.text ||
-            mediaRefs.get(entry.sourceKey) instanceof HTMLVideoElement ||
-            imageFrameOf(entry))
-    ) {
+    if (takesCompositeSlot(entry, fxSteps, mediaRefs)) {
       drawnLayers.push(entry);
     }
   }
