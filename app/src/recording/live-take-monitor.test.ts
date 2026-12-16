@@ -11,10 +11,12 @@ import { analysisAudioContext } from "./shared-audio-context.ts";
 
 class FakeBitmap {
   closed = false;
-  constructor(
-    readonly width: number,
-    readonly height: number,
-  ) {}
+  readonly width: number;
+  readonly height: number;
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
   close() {
     this.closed = true;
   }
@@ -23,16 +25,15 @@ class FakeBitmap {
 type Resize = { resizeWidth: number; resizeHeight: number };
 
 class FakeStream {
-  constructor(
-    readonly tracks: { kind: string }[] = [],
-    private readonly video = tracks.filter((track) => track.kind === "video"),
-    private readonly audio = tracks.filter((track) => track.kind === "audio"),
-  ) {}
+  readonly tracks: { kind: string }[];
+  constructor(tracks: { kind: string }[] = []) {
+    this.tracks = tracks;
+  }
   getVideoTracks() {
-    return this.video;
+    return this.tracks.filter((track) => track.kind === "video");
   }
   getAudioTracks() {
-    return this.audio;
+    return this.tracks.filter((track) => track.kind === "audio");
   }
 }
 
@@ -70,7 +71,10 @@ class FakeCanvas {
   width = 0;
   height = 0;
   drawn: unknown[][] = [];
-  constructor(private readonly hasContext: boolean) {}
+  private readonly hasContext: boolean;
+  constructor(hasContext: boolean) {
+    this.hasContext = hasContext;
+  }
   getContext() {
     if (!this.hasContext) return null;
     return { drawImage: (...args: unknown[]) => this.drawn.push(args) };
@@ -100,10 +104,11 @@ class FakeAnalyser {
 class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
   static failCreate = false;
+  static failSource = false;
   state = "suspended";
   analysers: FakeAnalyser[] = [];
   sources: FakeSource[] = [];
-  failSource = false;
+  failSource = FakeAudioContext.failSource;
   constructor() {
     if (FakeAudioContext.failCreate) throw new Error("no Web Audio");
     FakeAudioContext.instances.push(this);
@@ -175,8 +180,10 @@ function installImageCapture(
   setGlobal(
     "ImageCapture",
     class {
-      constructor(readonly track: unknown) {
+      readonly track: unknown;
+      constructor(track: unknown) {
         if (options.throwOnCreate) throw new Error("no ImageCapture");
+        this.track = track;
       }
       grabFrame() {
         return grab(this.track);
@@ -245,6 +252,7 @@ beforeEach(() => {
   setGlobal("AudioContext", FakeAudioContext);
   installVideoElement(false);
   FakeAudioContext.failCreate = false;
+  FakeAudioContext.failSource = false;
 });
 
 afterEach(() => {
@@ -517,17 +525,7 @@ describe("LiveTakeMonitor microphone peaks", () => {
 
   it("releases the context and shows no waveform when the source fails", () => {
     const users = analysisAudioContext.userCount;
-    const context = new FakeAudioContext();
-    context.failSource = true;
-    setGlobal(
-      "AudioContext",
-      class {
-        constructor() {
-          // biome-ignore lint/correctness/noConstructorReturn: hands back the prepared fake.
-          return context;
-        }
-      },
-    );
+    FakeAudioContext.failSource = true;
     const monitor = monitorFor([audioTrack]);
     assert.equal(analysisAudioContext.userCount, users);
     mock.timers.tick(1000);
