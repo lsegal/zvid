@@ -102,6 +102,30 @@ describe("mediaWindowAt", () => {
     assert.deepEqual(windowAt(clips, items, 1, mixerPlays), {});
   });
 
+  it("buffers video a Transition holds on a frame, even far from its clip", () => {
+    const mediaById = new Map(items.map((item) => [item.id, item]));
+    const timings = [
+      { held: true, media: media("idle") },
+      { held: false, media: media("b") },
+      { held: true, media: media("song", "audio") },
+      { held: true, media: { ...media("unready"), previewUrl: "" } },
+    ];
+    assert.deepEqual(
+      Object.fromEntries(
+        mediaWindowAt(clips, mediaById, 5, BPM, undefined, timings),
+      ),
+      { idle: "auto", a: "metadata" },
+    );
+    // A clip only near the playhead never lowers a held media's full load.
+    const heldA = [{ held: true, media: media("a") }];
+    assert.deepEqual(
+      Object.fromEntries(
+        mediaWindowAt(clips, mediaById, 5, BPM, undefined, heldA),
+      ),
+      { a: "auto" },
+    );
+  });
+
   it("places a drawn clip on the timeline in seconds, as the mixer does", () => {
     assert.equal(drawnClipOf(clip("b", 20, 4), 120).startSeconds, 10);
   });
@@ -235,7 +259,10 @@ describe("MediaElementPool", () => {
     assert.equal(fake(pool.elements.get("b")).preload, "auto");
 
     // Nothing new to make or release.
-    assert.equal(pool.sync(windowOf(["a", "auto"], ["b", "auto"]), items), false);
+    assert.equal(
+      pool.sync(windowOf(["a", "auto"], ["b", "auto"]), items),
+      false,
+    );
     assert.equal(created.length, 2);
     assert.equal(fake(pool.elements.get("a")).preload, "auto");
   });
@@ -248,7 +275,10 @@ describe("MediaElementPool", () => {
 
     assert.deepEqual([...pool.elements.keys()], ["a#held", "a"]);
     assert.equal(pool.mediaIdOf("a#held"), "a");
-    assert.equal(fake(pool.elements.get("a#held")).calls.includes("pause"), false);
+    assert.equal(
+      fake(pool.elements.get("a#held")).calls.includes("pause"),
+      false,
+    );
   });
 
   it("releases elements whose media left the window or the project", () => {
