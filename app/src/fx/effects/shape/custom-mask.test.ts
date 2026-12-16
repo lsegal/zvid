@@ -74,7 +74,13 @@ class FakeCanvas {
       clearRect(_x: number, _y: number, width: number, height: number) {
         assert.deepEqual([width, height], [canvas.width, canvas.height]);
       },
-      drawImage(image: unknown, _x: number, _y: number, width: number, height: number) {
+      drawImage(
+        image: unknown,
+        _x: number,
+        _y: number,
+        width: number,
+        height: number,
+      ) {
         draws.push({ width, height, image });
       },
       getImageData(_x: number, _y: number, width: number, height: number) {
@@ -230,7 +236,7 @@ describe("Shape ▸ Custom SVG loading", () => {
 
   it("loads nothing for offline, missing or unnamed media", async () => {
     setShapeImageMedia([
-      svgMedia("offline.svg", "mem://offline", "missing"),
+      svgMedia("offline.svg", "mem://offline", "offline"),
       svgMedia("no-url.svg", ""),
     ]);
     await loadShapeSvgs(["offline.svg", "no-url.svg", "unknown.svg"]);
