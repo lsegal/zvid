@@ -299,7 +299,7 @@ export function PreviewTransformOverlay({
   // so pressing or releasing one mid-drag switches behavior at once.
   const updateResize = (pointerClient: Point, modifiers: Modifiers) => {
     const drag = dragRef.current;
-    if (!drag || drag.kind !== "resize") {
+    if (drag?.kind !== "resize") {
       return;
     }
 
@@ -338,7 +338,7 @@ export function PreviewTransformOverlay({
   // resizes mid-drag doesn't make it jump.
   const updateRotate = (pointerClient: Point, modifiers: Modifiers) => {
     const drag = dragRef.current;
-    if (!drag || drag.kind !== "rotate") {
+    if (drag?.kind !== "rotate") {
       return;
     }
 

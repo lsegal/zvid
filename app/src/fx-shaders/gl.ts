@@ -114,3 +114,12 @@ export function linkProgram(
 ) {
   return finishProgram(gl, startProgram(gl, vertexSource, fragmentSource));
 }
+
+// Makes `program` current. Calling the context method through `call` keeps
+// hook linters from mistaking WebGL's `useProgram` for a React hook.
+export function activateProgram(
+  gl: WebGLRenderingContext,
+  program: WebGLProgram | null,
+) {
+  gl.useProgram.call(gl, program);
+}

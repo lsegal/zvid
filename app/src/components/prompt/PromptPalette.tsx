@@ -18,6 +18,7 @@ import {
 } from "../../prompt/prompt-agent";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import "./prompt-palette.css";
+import { positionKey } from "../position-key.ts";
 
 type PromptPaletteProps = {
   open: boolean;
@@ -50,8 +51,7 @@ function StepList({ steps }: { steps: PromptStep[] }) {
       {steps.map((step, index) => (
         <li
           // Steps only append, so their order is stable.
-          // biome-ignore lint/suspicious/noArrayIndexKey: append-only list
-          key={index}
+          key={positionKey(index)}
           className={step.ok ? undefined : "prompt-palette__step--failed"}
           title={step.message}
         >

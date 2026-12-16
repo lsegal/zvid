@@ -208,9 +208,10 @@ describe("LaneRow", { timeout: EDITOR_TEST_TIMEOUT }, () => {
     const laneBox = clipLane.getBoundingClientRect();
     const clip = clipLane.querySelector(".clip-card") as HTMLElement;
     const clipBox = clip.getBoundingClientRect();
-    const labelBox = (
-      clipLane.parentElement?.querySelector(".track-label") as HTMLElement
-    ).getBoundingClientRect();
+    const label =
+      clipLane.parentElement?.querySelector<HTMLElement>(".track-label");
+    expect(label).toBeInstanceOf(HTMLElement);
+    const labelBox = (label as HTMLElement).getBoundingClientRect();
     // The lane's bottom border sits inside its border box.
     expect(laneBox.height).toBe(LANE_HEIGHT);
     expect(clipBox.height).toBe(CLIP_HEIGHT);

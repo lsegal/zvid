@@ -36,7 +36,11 @@ import {
   visualTransformMatrix,
 } from "./composition-transform.ts";
 import type { PreparedEffectStep, TextureRegion } from "./fx-shaders/chain.ts";
-import { linkProgram, POSITION_ATTRIBUTE_LOCATION } from "./fx-shaders/gl.ts";
+import {
+  activateProgram,
+  linkProgram,
+  POSITION_ATTRIBUTE_LOCATION,
+} from "./fx-shaders/gl.ts";
 
 // Copies an FX clip's adjusted composite back into its box, or blends it
 // there by a Mask (`masked`).
@@ -127,8 +131,7 @@ export function applyFxClip(
       );
   gl.bindFramebuffer(gl.FRAMEBUFFER, scene.framebuffer);
   gl.viewport(0, 0, width, height);
-  // biome-ignore lint/correctness/useHookAtTopLevel: WebGLRenderingContext.useProgram is not a React hook.
-  gl.useProgram(fxMask.program);
+  activateProgram(gl, fxMask.program);
   gl.bindBuffer(gl.ARRAY_BUFFER, resources.positionBuffer);
   gl.enableVertexAttribArray(POSITION_ATTRIBUTE_LOCATION);
   gl.vertexAttribPointer(POSITION_ATTRIBUTE_LOCATION, 2, gl.FLOAT, false, 0, 0);

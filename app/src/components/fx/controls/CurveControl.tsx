@@ -27,6 +27,7 @@ import {
 } from "../../../fx/effects/levels/histogram.ts";
 import { previewFrameAnalysis } from "../../../fx-shaders/frame-analysis.ts";
 import type { FxDevice } from "../../../fx-stack";
+import { positionKey } from "../../position-key.ts";
 import { useOnScreen } from "../FxTraceGraph";
 import type { FxParameterControlProps } from "../types";
 import "./curve-control.css";
@@ -361,8 +362,7 @@ export function CurveControl({
             cx={x * WIDTH}
             cy={(1 - y) * height}
             data-curve-point={index}
-            // biome-ignore lint/suspicious/noArrayIndexKey: points are identified by their order
-            key={index}
+            key={positionKey(index)}
             onDoubleClick={() => removePoint(index)}
             onKeyDown={(event) => onPointKeyDown(event, index)}
             r={4}

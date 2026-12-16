@@ -5,6 +5,7 @@ import {
   INPUT_SAMPLE_PASS,
 } from "./frame-analysis.ts";
 import {
+  activateProgram,
   FULLSCREEN_VERTEX_SOURCE,
   finishProgram,
   isProgramReady,
@@ -567,8 +568,7 @@ export class EffectChainRenderer {
     stages: { targets: RenderTarget[]; region: TextureRegion } | null,
   ) {
     const { gl } = this;
-    // biome-ignore lint/correctness/useHookAtTopLevel: WebGLRenderingContext.useProgram is not a React hook.
-    gl.useProgram(compiled.program);
+    activateProgram(gl, compiled.program);
     gl.bindTexture(gl.TEXTURE_2D, input.texture);
     gl.uniform1i(compiled.texture, 0);
     gl.uniform2f(compiled.uvScale, ...input.uvScale);

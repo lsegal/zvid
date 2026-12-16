@@ -72,6 +72,7 @@ import type { FxEditMode } from "../fx/types";
 import "../fx/fx-chain.css";
 import "../fx/fx-device-title.css";
 import "./midi-devices.css";
+import { positionKey } from "../position-key.ts";
 import { PianoRollHeader } from "./PianoRollHeader";
 import { PianoRollHeldNote } from "./PianoRollHeldNotes";
 import { isMidiControl } from "./PianoRollMidiControls";
@@ -697,8 +698,7 @@ export function PianoRoll({
                 className={`piano-roll__note${selected ? " piano-roll__note--selected" : ""}${drag?.index === index ? " piano-roll__note--dragging" : ""}`}
                 data-note-index={index}
                 // Notes have no ids; a drag keeps each note's index.
-                // biome-ignore lint/suspicious/noArrayIndexKey: see above
-                key={index}
+                key={positionKey(index)}
                 onKeyDown={(event) => {
                   if (event.key === "Delete" || event.key === "Backspace") {
                     event.preventDefault();

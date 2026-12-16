@@ -126,7 +126,7 @@ export function createMediaTransport(
 
   const send = (mediaPeer: MediaPeer, data: string | ArrayBuffer) => {
     const channel = mediaPeer.channel;
-    if (!channel || channel.readyState !== "open") {
+    if (channel?.readyState !== "open") {
       return false;
     }
     try {

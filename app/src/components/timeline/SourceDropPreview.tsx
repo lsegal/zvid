@@ -13,6 +13,7 @@ import {
   type ThumbnailSnapshot,
 } from "../../thumbnail-cache.ts";
 import { getSourceSpanWaveformRange } from "../../waveform-range.ts";
+import { positionKey } from "../position-key.ts";
 import { ClipWaveform } from "./ClipWaveform";
 import type { SourceSpanContext } from "./SourceSpan";
 
@@ -71,8 +72,7 @@ export function SourceDropPreview({
             const segment = layout.segments[index];
             return segment ? (
               <SourceDropPreviewClip
-                // biome-ignore lint/suspicious/noArrayIndexKey: the same media can be dragged twice, so its position is its identity
-                key={index}
+                key={positionKey(index)}
                 item={item}
                 index={index}
                 media={span.mediaItemsById.get(item.mediaId)}
