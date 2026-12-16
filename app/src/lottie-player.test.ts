@@ -1,3 +1,5 @@
+// openLottie draws with lottie-web into canvases, faked here.
+/// <reference lib="dom" />
 import assert from "node:assert/strict";
 import { resolveObjectURL } from "node:buffer";
 import { afterEach, beforeEach, describe, it } from "node:test";
