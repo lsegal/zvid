@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { MediaItem } from "./media";
+import type { MediaItem } from "./media.ts";
 import {
   forcedRelinkWarning,
   listOfflineMedia,
@@ -8,7 +8,7 @@ import {
   mediaDisplayName,
   type RelinkCandidate,
   relinkCandidateFile,
-} from "./relink";
+} from "./relink.ts";
 
 function media(overrides: Partial<MediaItem> & { id: string }): MediaItem {
   return {
@@ -35,7 +35,9 @@ function candidate(
 describe("mediaDisplayName", () => {
   it("prefers the media name", () => {
     assert.equal(
-      mediaDisplayName(media({ id: "a", name: "Kick.wav", sourcePath: "/x/y.wav" })),
+      mediaDisplayName(
+        media({ id: "a", name: "Kick.wav", sourcePath: "/x/y.wav" }),
+      ),
       "Kick.wav",
     );
   });
@@ -50,17 +52,26 @@ describe("mediaDisplayName", () => {
   });
 
   it("uses the whole path when it has no segments", () => {
-    assert.equal(mediaDisplayName(media({ id: "a", name: "", sourcePath: "/" })), "/");
+    assert.equal(
+      mediaDisplayName(media({ id: "a", name: "", sourcePath: "/" })),
+      "/",
+    );
   });
 
   it("falls back to the id without a name or source path", () => {
-    assert.equal(mediaDisplayName(media({ id: "media-7", name: "" })), "media-7");
+    assert.equal(
+      mediaDisplayName(media({ id: "media-7", name: "" })),
+      "media-7",
+    );
   });
 });
 
 describe("relinkCandidateFile", () => {
   it("reports the path when known and the name otherwise", () => {
-    assert.equal(relinkCandidateFile(candidate("a.wav", { path: "/x/a.wav" })), "/x/a.wav");
+    assert.equal(
+      relinkCandidateFile(candidate("a.wav", { path: "/x/a.wav" })),
+      "/x/a.wav",
+    );
     assert.equal(relinkCandidateFile(candidate("a.wav")), "a.wav");
   });
 });
@@ -103,7 +114,10 @@ describe("listOfflineMedia", () => {
 
   it("returns nothing when all media is ready", () => {
     assert.deepEqual(
-      listOfflineMedia([media({ id: "ok", availability: "ready" })], [{ mediaId: "ok" }]),
+      listOfflineMedia(
+        [media({ id: "ok", availability: "ready" })],
+        [{ mediaId: "ok" }],
+      ),
       [],
     );
   });
@@ -112,11 +126,18 @@ describe("listOfflineMedia", () => {
 describe("forcedRelinkWarning", () => {
   it("accepts a file with the same name, ignoring case and folders", () => {
     const item = media({ id: "a", name: "Kick.WAV" });
-    assert.equal(forcedRelinkWarning(item, candidate("/new/place/kick.wav")), undefined);
+    assert.equal(
+      forcedRelinkWarning(item, candidate("/new/place/kick.wav")),
+      undefined,
+    );
   });
 
   it("accepts a file matching the source path basename", () => {
-    const item = media({ id: "a", name: "Renamed clip", sourcePath: "D:\\old\\take1.wav" });
+    const item = media({
+      id: "a",
+      name: "Renamed clip",
+      sourcePath: "D:\\old\\take1.wav",
+    });
     assert.equal(forcedRelinkWarning(item, candidate("TAKE1.wav")), undefined);
   });
 
@@ -176,7 +197,11 @@ describe("matchOfflineMedia", () => {
   });
 
   it("matches by the source path basename and uses each item once", () => {
-    const item = media({ id: "a", name: "Display", sourcePath: "C:\\rec\\Take.wav" });
+    const item = media({
+      id: "a",
+      name: "Display",
+      sourcePath: "C:\\rec\\Take.wav",
+    });
     const first = candidate("/new/take.wav");
     const second = candidate("take.wav");
 
@@ -187,8 +212,16 @@ describe("matchOfflineMedia", () => {
   });
 
   it("breaks name collisions by the longest matching path suffix", () => {
-    const verseA = media({ id: "va", name: "vox.wav", sourcePath: "/song/verse/a/vox.wav" });
-    const verseB = media({ id: "vb", name: "vox.wav", sourcePath: "/song/verse/b/vox.wav" });
+    const verseA = media({
+      id: "va",
+      name: "vox.wav",
+      sourcePath: "/song/verse/a/vox.wav",
+    });
+    const verseB = media({
+      id: "vb",
+      name: "vox.wav",
+      sourcePath: "/song/verse/b/vox.wav",
+    });
     const noPath = media({ id: "np", name: "vox.wav" });
     const pick = candidate("vox.wav", { path: "/backup/Verse/B/vox.wav" });
 
@@ -211,7 +244,11 @@ describe("matchOfflineMedia", () => {
   it("reports ties instead of guessing", () => {
     const a = media({ id: "a", name: "vox.wav", sourcePath: "/one/vox.wav" });
     const b = media({ id: "b", name: "vox.wav", sourcePath: "/two/vox.wav" });
-    const c = media({ id: "c", name: "vox.wav", sourcePath: "/three/x/vox.wav" });
+    const c = media({
+      id: "c",
+      name: "vox.wav",
+      sourcePath: "/three/x/vox.wav",
+    });
     const pick = candidate("vox.wav", { path: "/elsewhere/vox.wav" });
 
     const result = matchOfflineMedia([a, b, c], [pick]);
@@ -246,8 +283,9 @@ describe("matchOfflineMedia", () => {
       unmatched: [pick],
       ambiguous: [],
     });
-    assert.deepEqual(matchOfflineMedia([ready], [pick, candidate("x.wav")]).unmatched, [
-      candidate("x.wav"),
-    ]);
+    assert.deepEqual(
+      matchOfflineMedia([ready], [pick, candidate("x.wav")]).unmatched,
+      [candidate("x.wav")],
+    );
   });
 });
