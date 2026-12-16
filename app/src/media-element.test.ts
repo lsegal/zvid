@@ -61,11 +61,7 @@ describe("releaseMediaElement", () => {
 
     releaseMediaElement(asMedia(element));
 
-    assert.deepEqual(element.calls, [
-      "pause",
-      "removeAttribute:src",
-      "load",
-    ]);
+    assert.deepEqual(element.calls, ["pause", "removeAttribute:src", "load"]);
     assert.equal(element.src, null);
   });
 });
