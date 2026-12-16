@@ -228,11 +228,6 @@ const isOpaqueRedGreen = (color: Rgb) =>
   color[2] <= 16 && Math.abs(color[0] + color[1] - 255) <= 24;
 
 test.describe("A Transition across a cut in a default session (#1823)", () => {
-  test.fail(
-    true,
-    "#1823: the default Order squishes the held comps, so it dips to black",
-  );
-
   test("blends red into green instead of dipping to black", async ({
     page,
   }) => {
@@ -274,8 +269,6 @@ test.describe("A Transition across a cut in a default session (#1823)", () => {
 });
 
 test.describe("Two Transitions over the same span (#1824)", () => {
-  test.fail(true, "#1824: stacked Transitions make the picture transparent");
-
   for (const [type, extra] of [
     ["Wipe", { Softness: 0 }],
     ["Dissolve", {}],
