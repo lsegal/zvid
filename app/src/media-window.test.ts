@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { ArrangementClip, MediaItem } from "./composition-active-clips.ts";
+import type { ActiveClipTiming } from "./composition-clip-timing.ts";
 import {
   drawnClipOf,
   MEDIA_RELEASE_SECONDS,
@@ -104,9 +105,9 @@ describe("mediaWindowAt", () => {
 
   it("buffers video a Transition holds on a frame, even far from its clip", () => {
     const mediaById = new Map(items.map((item) => [item.id, item]));
-    const timings = [
+    const timings: Pick<ActiveClipTiming, "held" | "media">[] = [
       { held: true, media: media("idle") },
-      { held: false, media: media("b") },
+      { media: media("b") },
       { held: true, media: media("song", "audio") },
       { held: true, media: { ...media("unready"), previewUrl: "" } },
     ];
@@ -117,7 +118,7 @@ describe("mediaWindowAt", () => {
       { idle: "auto", a: "metadata" },
     );
     // A clip only near the playhead never lowers a held media's full load.
-    const heldA = [{ held: true, media: media("a") }];
+    const heldA = [{ held: true as const, media: media("a") }];
     assert.deepEqual(
       Object.fromEntries(
         mediaWindowAt(clips, mediaById, 5, BPM, undefined, heldA),
