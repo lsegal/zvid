@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { resolveObjectURL } from "node:buffer";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { AnimationItem } from "lottie-web";
-import { writeZip } from "./zip-test-utils.ts";
 import {
   type LottiePlayer,
   type LottieWeb,
   lottieFrameUrl,
   openLottie,
 } from "./lottie-player.ts";
+import { writeZip } from "./zip-test-utils.ts";
 
 const LOTTIE = { v: "5.7.0", fr: 30, ip: 0, op: 12, w: 64, h: 32, layers: [] };
 
@@ -32,7 +32,9 @@ class FakeCanvas {
   }
   toDataURL(type: string) {
     assert.equal(type, "image/png");
-    return this.dataUrl ?? `data:image/png;base64,${btoa(`frame ${this.shows}`)}`;
+    return (
+      this.dataUrl ?? `data:image/png;base64,${btoa(`frame ${this.shows}`)}`
+    );
   }
 }
 
@@ -77,7 +79,9 @@ function fakeLottie(loaded: Loaded = "loaded") {
   const lottie: LottieWeb = {
     loadAnimation(params) {
       calls.params = params;
-      const work = (params.rendererSettings.context as unknown as FakeCanvas["context"]).canvas;
+      const work = (
+        params.rendererSettings.context as unknown as FakeCanvas["context"]
+      ).canvas;
       const listeners = new Map<string, () => void>();
       const animation = {
         isLoaded: loaded === "loaded",

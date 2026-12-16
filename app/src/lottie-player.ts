@@ -65,12 +65,10 @@ export type LottieWeb = {
   }): AnimationItem;
 };
 
-async function loadLottieWeb(): Promise<LottieWeb> {
-  const { default: lottie } = await import(
-    "lottie-web/build/player/lottie_light_canvas"
+const loadLottieWeb = () =>
+  import("lottie-web/build/player/lottie_light_canvas").then(
+    (module) => module.default as LottieWeb,
   );
-  return lottie as LottieWeb;
-}
 
 /**
  * A player for the Lottie animation in the file `name` at `url`. It throws
