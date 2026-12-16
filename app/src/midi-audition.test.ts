@@ -741,11 +741,7 @@ describe("auditionNote through a Granular", () => {
 
   it("mixes a fixed cloud with its Modulation ahead of time", () => {
     const context = freshContext();
-    auditionNote(
-      60,
-      granular({}, lfo("Grain Size")),
-      { bend: 0, timbre: 0.9 },
-    );
+    auditionNote(60, granular({}, lfo("Grain Size")), { bend: 0, timbre: 0.9 });
     const ctx = context();
     const [source] = ctx.sources();
     assert.ok(source.buffer?.data?.some((sample) => sample !== 0));
@@ -789,7 +785,10 @@ describe("auditioning a Drum Rack", () => {
   });
 
   it("plays nothing for a note off the pads", () => {
-    assert.equal(auditionNote(FIRST_PAD_NOTE - 1, drums([SAMPLE_URL])), undefined);
+    assert.equal(
+      auditionNote(FIRST_PAD_NOTE - 1, drums([SAMPLE_URL])),
+      undefined,
+    );
   });
 
   it("plays a pad's sample once it has loaded, following the player's expression", async () => {
@@ -829,7 +828,13 @@ describe("auditioning a Drum Rack", () => {
 
   it("plays a pad straight from its Drum Rack", async () => {
     const context = freshContext();
-    const quiet = auditionDrumPad(0, { samples: [SAMPLE_URL] }, undefined, undefined, 127 / 2);
+    const quiet = auditionDrumPad(
+      0,
+      { samples: [SAMPLE_URL] },
+      undefined,
+      undefined,
+      127 / 2,
+    );
     assert.equal(await quiet, true);
     const ctx = context();
     const [source] = ctx.sources();
@@ -858,7 +863,10 @@ describe("auditioning a Drum Rack", () => {
 
   it("resolves false for a silent pad or a sample that can't be read", async () => {
     const context = freshContext();
-    assert.equal(await auditionDrumPad(1, { samples: [SAMPLE_URL, null] }), false);
+    assert.equal(
+      await auditionDrumPad(1, { samples: [SAMPLE_URL, null] }),
+      false,
+    );
     const warn = mock.method(console, "warn", () => {});
     try {
       assert.equal(
