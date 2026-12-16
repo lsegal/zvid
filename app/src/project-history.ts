@@ -61,7 +61,6 @@ export function isProjectEditAction<State>(
   return PROJECT_EDIT_ACTION_TYPES.has(action.type);
 }
 
-
 export function createProjectHistoryState<State>(
   initial: State,
 ): ProjectHistoryState<State> {

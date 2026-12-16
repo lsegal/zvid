@@ -54,7 +54,11 @@ function clipboardShortcut(
   };
 }
 
-export const copyShortcut = clipboardShortcut("clipboard.copy", "Mod+C", "copy");
+export const copyShortcut = clipboardShortcut(
+  "clipboard.copy",
+  "Mod+C",
+  "copy",
+);
 
 export const cutShortcut = clipboardShortcut("clipboard.cut", "Mod+X", "cut");
 

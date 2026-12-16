@@ -104,16 +104,16 @@ function getFirstFrame(
   piece: ArrangementClip | undefined,
   mediaItemsById: ReadonlyMap<string, MediaItem>,
 ) {
-  if (!piece?.mediaId || piece.startQ !== clip.startQ) {
-    return undefined;
-  }
-  const media = mediaItemsById.get(piece.mediaId);
-  if (!media || !showsPicture(media)) {
-    return undefined;
-  }
-  return describeClipMediaState(piece, media.availability) === "online"
-    ? { piece, media }
-    : undefined;
+  const media =
+    piece?.mediaId && piece.startQ === clip.startQ
+      ? mediaItemsById.get(piece.mediaId)
+      : undefined;
+  const online =
+    piece !== undefined &&
+    media !== undefined &&
+    showsPicture(media) &&
+    describeClipMediaState(piece, media.availability) === "online";
+  return online ? { piece, media } : undefined;
 }
 
 // An arrangement clip: its body, which selects, moves or Ctrl/Cmd-drags a

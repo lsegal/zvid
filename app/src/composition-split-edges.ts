@@ -45,10 +45,7 @@ function sameContent(left: ContinuityClip, right: ContinuityClip) {
 // Whether two clips draw the same thing: the same kind, source and media,
 // both shown or both hidden.
 function sameSource(left: ContinuityClip, right: ContinuityClip) {
-  if (
-    left.kind !== right.kind ||
-    left.sourceTrackId !== right.sourceTrackId
-  ) {
+  if (left.kind !== right.kind || left.sourceTrackId !== right.sourceTrackId) {
     return false;
   }
   return (

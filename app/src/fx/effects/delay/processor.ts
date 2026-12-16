@@ -2,6 +2,7 @@
 // chain ramps, so the processor reads them per frame; Sync, Note and
 // Ping-pong are switches the chain crossfades.
 import type { AudioEffectDsp } from "../../../audio-mix/processor.ts";
+import { SyncedPeriodCache } from "../tremolo/tremolo-sync-cache.ts";
 import {
   DELAY_EFFECT_NAME,
   type DelayBlock,
@@ -41,29 +42,13 @@ export const processor: AudioEffectDsp = {
     };
     // What the switches and tempo last read, so their derived values are
     // worked out again only when one of them changes.
-    let sync = "";
-    let note = "";
+    const synced = new SyncedPeriodCache();
     let pingPong = "";
-    let bpm = Number.NaN;
-    let numerator = Number.NaN;
-    let denominator = Number.NaN;
     return {
       process(input, output, frames, params, time) {
-        const nextSync = params.switch(SYNC_KEY);
-        const nextNote = params.switch(NOTE_KEY);
-        const { signature } = time;
-        if (
-          nextSync !== sync ||
-          nextNote !== note ||
-          time.bpm !== bpm ||
-          signature.numerator !== numerator ||
-          signature.denominator !== denominator
-        ) {
-          sync = nextSync;
-          note = nextNote;
-          bpm = time.bpm;
-          numerator = signature.numerator;
-          denominator = signature.denominator;
+        const sync = params.switch(SYNC_KEY);
+        const note = params.switch(NOTE_KEY);
+        if (synced.update(sync, note, time)) {
           block.syncedSeconds = delaySyncedSeconds(sync, note, time);
         }
         const nextPingPong = params.switch(PING_PONG_KEY);

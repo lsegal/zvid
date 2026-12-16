@@ -86,6 +86,32 @@ function setTrackSwitch<T extends Lane | SourceTrack>(
     : setTrackHidden(tracks, trackId, on);
 }
 
+function trackDisplayName(
+  tracks: readonly { id: string; name: string }[],
+  list: TrackList,
+  trackId: string,
+) {
+  return (
+    tracks.find((track) => track.id === trackId)?.name ??
+    `${TRACK_FALLBACK_NAMES[list]} ${trackId}`
+  );
+}
+
+function patchTrackSwitch(
+  current: ProjectState,
+  list: TrackList,
+  { kind, trackId, on }: { kind: TrackSwitch; trackId: string; on: boolean },
+) {
+  return patchProjectState(
+    current,
+    list === "lanes"
+      ? { lanes: setTrackSwitch(current.lanes, kind, trackId, on) }
+      : {
+          sourceTracks: setTrackSwitch(current.sourceTracks, kind, trackId, on),
+        },
+  );
+}
+
 // The FX chain's edits to layer and clip effect stacks.
 export function useFxEditing({
   dispatchProject,
@@ -127,25 +153,10 @@ export function useFxEditing({
   // edit the lock refuses, so both work while the source tracks are locked.
   const commitTrackSwitch = useCallback(
     (list: TrackList, kind: TrackSwitch, trackId: string, on: boolean) => {
-      const tracks: readonly { id: string; name: string }[] =
-        list === "lanes" ? lanes : sourceTracks;
-      const name =
-        tracks.find((track) => track.id === trackId)?.name ??
-        `${TRACK_FALLBACK_NAMES[list]} ${trackId}`;
+      const tracks = list === "lanes" ? lanes : sourceTracks;
+      const name = trackDisplayName(tracks, list, trackId);
       commitProjectChange(trackSwitchLabel(kind, name, on), (current) =>
-        patchProjectState(
-          current,
-          list === "lanes"
-            ? { lanes: setTrackSwitch(current.lanes, kind, trackId, on) }
-            : {
-                sourceTracks: setTrackSwitch(
-                  current.sourceTracks,
-                  kind,
-                  trackId,
-                  on,
-                ),
-              },
-        ),
+        patchTrackSwitch(current, list, { kind, trackId, on }),
       );
     },
     [commitProjectChange, lanes, sourceTracks],

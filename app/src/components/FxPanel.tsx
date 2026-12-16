@@ -25,27 +25,11 @@ import "./fx-panel.css";
 type FxPanelModel = ReturnType<typeof useFxPanelModel>;
 type FxEditing = ReturnType<typeof useFxEditing>;
 
-export type FxPanelProps = Pick<
+// The selected layer or clip's FX, without what only the timeline and
+// preview use.
+export type FxPanelProps = Omit<
   FxPanelModel,
-  | "fxClipLayerOptions"
-  | "fxClipScope"
-  | "fxClipTrackId"
-  | "fxDevices"
-  | "fxInheritedSource"
-  | "fxKind"
-  | "fxLaneId"
-  | "fxLayerFxEnabled"
-  | "fxLayerLabel"
-  | "fxLayerName"
-  | "fxLayerTrackId"
-  | "fxPanelTitle"
-  | "fxRecordTrack"
-  | "fxSourceTrackId"
-  | "fxMidiClip"
-  | "fxMidiOnsets"
-  | "orderLayerOptions"
-  | "selectedFxDevice"
-  | "selectFxDevice"
+  "fxLane" | "fxClipId" | "fxClipName" | "missingFonts"
 > &
   // Everything but the timeline's own edits (effects, hiding layers).
   Omit<FxEditing, "editEffects" | "setLayerHidden" | "setSourceTrackHidden"> & {

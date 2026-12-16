@@ -12,8 +12,12 @@ const clipCardTsx = readFileSync(
   new URL("./components/timeline/ClipCard.tsx", import.meta.url),
   "utf8",
 );
-const useClipDragTs = readFileSync(
-  new URL("./hooks/useClipDrag.ts", import.meta.url),
+const useClipDragReleaseTs = readFileSync(
+  new URL("./hooks/useClipDrag-release.ts", import.meta.url),
+  "utf8",
+);
+const useClipDragContextTs = readFileSync(
+  new URL("./hooks/useClipDrag-context.ts", import.meta.url),
   "utf8",
 );
 const usePlaybackTs = readFileSync(
@@ -100,8 +104,16 @@ describe("arrangement clip Ctrl/Cmd-click", () => {
 
   it("jumps only when the press is released without dragging", () => {
     assert.match(
-      useClipDragTs,
-      /dragState\.duplicateOnDrag &&\s*!dragPreviewClips\s*\) \{\s*setSelectedClipId\(dragState\.sourceClipId\);[^}]*if \(\s*dragState\.jumpOnClick &&\s*Math\.abs\(event\.clientX - dragState\.pointerStartX\) <=\s*LANE_SELECTION_DRAG_THRESHOLD_PX\s*\) \{\s*jumpToClipStart\(dragState\.sourceClipId\);/,
+      useClipDragReleaseTs,
+      /if \(drag\.duplicateOnDrag && !previewClips\) \{\s*ctx\.setSelectedClipId\(drag\.sourceClipId\);\s*jumpOnClick\(ctx, drag, event\);/,
+    );
+    assert.match(
+      useClipDragReleaseTs,
+      /function jumpOnClick\([^)]*\) \{\s*if \(\s*drag\.duplicateOnDrag &&\s*drag\.jumpOnClick &&\s*!passedClickThreshold\(event, drag\.pointerStartX\)\s*\) \{\s*ctx\.jumpToClipStart\(drag\.sourceClipId\);/,
+    );
+    assert.match(
+      useClipDragContextTs,
+      /Math\.abs\(event\.clientX - pointerStartX\) > LANE_SELECTION_DRAG_THRESHOLD_PX/,
     );
   });
 

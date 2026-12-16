@@ -6,6 +6,7 @@
 import type { MediaItem } from "../../../media.ts";
 import type { DrumRackParams } from "../../../midi-clip.ts";
 import { findEffectMedia } from "../../effect-media.ts";
+import { sameMediaList } from "../../effect-media-list.ts";
 import { drumBankPadUrl } from "./banks.ts";
 import { type DrumRackSettings, drumRackBank } from "./drum-rack.ts";
 
@@ -13,6 +14,15 @@ export type DrumSampleMedia = Pick<
   MediaItem,
   "id" | "name" | "sourcePath" | "previewUrl" | "availability"
 >;
+
+// The fields a change to which counts as a new list.
+const DRUM_SAMPLE_MEDIA_KEYS: readonly (keyof DrumSampleMedia)[] = [
+  "id",
+  "name",
+  "sourcePath",
+  "previewUrl",
+  "availability",
+];
 
 let sampleMedia: readonly DrumSampleMedia[] = [];
 const listeners = new Set<() => void>();
@@ -46,19 +56,7 @@ export function setDrumSampleMedia(items: readonly MediaItem[]) {
       previewUrl: item.previewUrl,
       availability: item.availability,
     }));
-  const unchanged =
-    next.length === sampleMedia.length &&
-    next.every((item, index) => {
-      const previous = sampleMedia[index];
-      return (
-        item.id === previous.id &&
-        item.name === previous.name &&
-        item.sourcePath === previous.sourcePath &&
-        item.previewUrl === previous.previewUrl &&
-        item.availability === previous.availability
-      );
-    });
-  if (!unchanged) {
+  if (!sameMediaList(next, sampleMedia, DRUM_SAMPLE_MEDIA_KEYS)) {
     sampleMedia = next;
     version++;
     for (const listener of listeners) {

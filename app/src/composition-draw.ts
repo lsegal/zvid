@@ -8,6 +8,7 @@ import {
   type CompositeUniforms,
   drawQuad,
 } from "./composition-draw-gl.ts";
+import { takesCompositeSlot } from "./composition-draw-slots.ts";
 import {
   frameWholeSource,
   renderLayerFrame,
@@ -50,7 +51,6 @@ import {
   type CompositionOrder,
   DEFAULT_COMPOSITION_ORDER,
 } from "./composition-order.ts";
-import { takesCompositeSlot } from "./composition-draw-slots.ts";
 import { retimeBlendedTexture } from "./composition-retime-blend.ts";
 import {
   COMPOSITE_FRAGMENT_SOURCE,

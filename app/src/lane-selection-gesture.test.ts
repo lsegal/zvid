@@ -19,10 +19,15 @@ const laneRowTsx = readFileSync(
   new URL("./components/timeline/LaneRow.tsx", import.meta.url),
   "utf8",
 );
-const useClipDragTs = readFileSync(
-  new URL("./hooks/useClipDrag.ts", import.meta.url),
-  "utf8",
-);
+const useClipDragTs = [
+  "useClipDrag.ts",
+  "useClipDrag-selection.ts",
+  "useClipDrag-release.ts",
+]
+  .map((name) =>
+    readFileSync(new URL(`./hooks/${name}`, import.meta.url), "utf8"),
+  )
+  .join("\n");
 // The lane press starts in LaneRow and useClipDrag follows it.
 const lanePressSource = `${appTsx}
 ${laneRowTsx}
@@ -239,7 +244,7 @@ describe("lane press wiring", () => {
     assert.doesNotMatch(lanePressSource, /durationQ: minimumWindowQ/);
     assert.match(
       useClipDragTs,
-      /if \(release\.kind === "click"\) \{\s*setPendingSelection\(null\);\s*setPlayheadQ\(release\.playheadQ\);/,
+      /if \(release\.kind !== "click"\) \{\s*return;\s*\}\s*ctx\.setPendingSelection\(null\);\s*ctx\.setPlayheadQ\(release\.playheadQ\);/,
     );
   });
 });

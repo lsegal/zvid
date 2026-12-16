@@ -2,10 +2,7 @@
 // Rate and Depth are numbers the chain ramps, so the processor reads them per
 // frame; Sync, Note and Shape are switches the chain crossfades between two
 // processors when they change.
-import type {
-  AudioEffectDsp,
-  AudioTempo,
-} from "../../../audio-mix/processor.ts";
+import type { AudioEffectDsp } from "../../../audio-mix/processor.ts";
 import {
   DEPTH_KEY,
   type LfoBlock,
@@ -17,6 +14,7 @@ import {
   SHAPE_KEY,
   SYNC_KEY,
 } from "./tremolo-lfo.ts";
+import { SyncedPeriodCache } from "./tremolo-sync-cache.ts";
 
 const EMPTY = new Float32Array(0);
 
@@ -29,40 +27,6 @@ export type LfoDsp = {
   ): void;
   reset(): void;
 };
-
-// The tempo and switches the synced period was last worked out from, so it
-// is worked out again only when one of them changes.
-class SyncedPeriodCache {
-  private sync = "";
-  private note = "";
-  private bpm = Number.NaN;
-  private numerator = Number.NaN;
-  private denominator = Number.NaN;
-
-  // Whether `sync`, `note` or `tempo` differ from what was last stored, and
-  // stores them.
-  update(sync: string, note: string, tempo: AudioTempo) {
-    const { signature } = tempo;
-    const unchanged =
-      sync === this.sync &&
-      note === this.note &&
-      tempo.bpm === this.bpm &&
-      this.signatureMatches(signature.numerator, signature.denominator);
-    if (unchanged) {
-      return false;
-    }
-    this.sync = sync;
-    this.note = note;
-    this.bpm = tempo.bpm;
-    this.numerator = signature.numerator;
-    this.denominator = signature.denominator;
-    return true;
-  }
-
-  private signatureMatches(numerator: number, denominator: number) {
-    return numerator === this.numerator && denominator === this.denominator;
-  }
-}
 
 // The processor for effect `effectName`, running the DSP `createDsp` makes,
 // whose synced Note falls back to `noteDefault`.

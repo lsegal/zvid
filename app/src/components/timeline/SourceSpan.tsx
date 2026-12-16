@@ -85,11 +85,13 @@ function cssUrl(url: string | null | undefined) {
 }
 
 // The span's still thumbnail, covering it, if it has one.
-function thumbStyle(
-  url: string | null | undefined,
-): CSSProperties | undefined {
+function thumbStyle(url: string | null | undefined): CSSProperties | undefined {
   return url
-    ? { backgroundImage: `url(${url})`, backgroundSize: "cover", backgroundPosition: "center" }
+    ? {
+        backgroundImage: `url(${url})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
     : undefined;
 }
 
@@ -154,6 +156,10 @@ export const SourceSpan = memo(function SourceSpan({
   const mediaSync = media
     ? describeMediaSync(remoteMediaProgress.get(media.id), media.availability)
     : null;
+  // The span's still frame, shown when nothing else fills it.
+  const stillThumb = collapsed ? null : (
+    <div className="source-span__thumb" style={thumbStyle(thumbnailUrl)} />
+  );
   const widthPx = getClipDurationQ(clip, bpm) * quarterPx;
   const waveformRange = getSourceSpanWaveformRange(
     clip,
@@ -334,11 +340,8 @@ export const SourceSpan = memo(function SourceSpan({
             );
           })}
         </span>
-      ) : collapsed ? null : (
-        <div
-          className="source-span__thumb"
-          style={thumbStyle(thumbnailUrl)}
-        />
+      ) : (
+        stillThumb
       )}
       {waveformOverlay ? (
         <ClipWaveform

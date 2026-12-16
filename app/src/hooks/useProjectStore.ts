@@ -221,13 +221,10 @@ export type ProjectHistoryCommandsInputs = {
 
 type HistoryDirection = "undo" | "redo";
 
-const HISTORY_STEP_WORDS: Record<
-  HistoryDirection,
-  { verb: string; done: string }
-> = {
+const HISTORY_STEP_WORDS = {
   undo: { verb: "undo", done: "Undid" },
   redo: { verb: "redo", done: "Redid" },
-};
+} as const satisfies Record<HistoryDirection, { verb: string; done: string }>;
 
 // Undo and redo, which first end whatever gesture or text edit is open.
 // App calls this where it declared them, so the snapshot ref still syncs in

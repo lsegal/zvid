@@ -111,27 +111,27 @@ export function handleControlMessage(
         sendControl(mediaPeer, { t: "hello", ack: true });
       }
       markReady(ctx, mediaPeer);
-      return;
+      break;
     case "want":
       handleWant(ctx, mediaPeer, message);
-      return;
+      break;
     case "cancel":
       handleCancel(mediaPeer, message);
-      return;
+      break;
     case "meta":
       handleMeta(mediaPeer, message);
-      return;
+      break;
     case "miss":
       finishIncoming(mediaPeer, message.req)?.resolve(null);
-      return;
+      break;
     case "end":
       handleEnd(mediaPeer, message);
-      return;
+      break;
     case "err":
       finishIncoming(mediaPeer, message.req)?.reject(
         new Error(errorText(message)),
       );
-      return;
+      break;
   }
 }
 

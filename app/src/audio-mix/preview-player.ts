@@ -283,7 +283,6 @@ export function playsLike(audio: AudioMixClip, drawn: DrawnClip) {
   );
 }
 
-
 // A media item, in the fields that tell video media and its container.
 export type MixMediaItem = {
   id: string;

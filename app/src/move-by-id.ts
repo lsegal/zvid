@@ -7,7 +7,10 @@ export function moveByIdTo<Item extends { id: string }>(
   targetIndex: number,
 ): Item[] | undefined {
   const index = items.findIndex((item) => item.id === id);
-  const target = Math.max(0, Math.min(items.length - 1, Math.trunc(targetIndex)));
+  const target = Math.max(
+    0,
+    Math.min(items.length - 1, Math.trunc(targetIndex)),
+  );
   if (index < 0 || Number.isNaN(target) || target === index) {
     return undefined;
   }

@@ -1,4 +1,7 @@
-import { PIANO_ROLL_HIGH_PITCH, PIANO_ROLL_LOW_PITCH } from "../../midi-piano-roll.ts";
+import {
+  PIANO_ROLL_HIGH_PITCH,
+  PIANO_ROLL_LOW_PITCH,
+} from "../../midi-piano-roll.ts";
 
 // A key row's height and a quarter note's width on the roll's grid.
 export const PIANO_ROLL_ROW_PX = 10;

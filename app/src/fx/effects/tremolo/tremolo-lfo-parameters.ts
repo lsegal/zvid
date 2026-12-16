@@ -1,7 +1,7 @@
 // The parameters of an effect built on the shared LFO (see tremolo-lfo.ts):
 // Sync, then Rate when free-running or Note when synced, Depth and Shape.
 import { formatPercent } from "../../params.ts";
-import type { FxParameterDefinition } from "../../types.ts";
+import type { FxEffectDefinition, FxParameterDefinition } from "../../types.ts";
 import {
   DEPTH_KEY,
   formatRate,
@@ -77,4 +77,27 @@ export function lfoParameters(
       defaultValue: SHAPE_DEFAULT,
     },
   ];
+}
+
+// What differs between the LFO effects' definitions.
+export type LfoEffect = LfoParameterRanges &
+  Pick<
+    FxEffectDefinition,
+    "effectName" | "displayName" | "description" | "accent"
+  >;
+
+// An LFO effect's definition: an audio Volume effect for layers, clips and
+// Global, with lfoParameters.
+export function lfoEffectDefinition(effect: LfoEffect): FxEffectDefinition {
+  return {
+    effectName: effect.effectName,
+    displayName: effect.displayName,
+    description: effect.description,
+    accent: effect.accent,
+    category: "volume",
+    domain: "audio",
+    known: true,
+    scopes: ["layer", "clip", "global"],
+    parameters: lfoParameters(effect),
+  };
 }

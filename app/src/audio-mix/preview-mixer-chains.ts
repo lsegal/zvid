@@ -3,10 +3,13 @@
 // chains its voices play through, with the clip voices routed into them.
 import type { AudioChainSettings } from "./chain.ts";
 import {
+  type ChainMessage,
   type ChainReport,
   type ChainTransport,
   createChainNode,
+  nextTransport,
   postChainMessage,
+  timelineAt,
 } from "./chain-node.ts";
 import { type AudioMixTiming, audioMixTempo } from "./mix.ts";
 import type { DecodedClipVoice } from "./preview-buffer-voice.ts";
@@ -19,6 +22,7 @@ import {
   receiveTransientReport,
   watchedTransients,
 } from "./transient-monitor.ts";
+import type { PlaybackLoop } from "./voice-window.ts";
 
 // How long past its tail a clip chain no longer needed waits to be dropped,
 // so its last stage crossfade and Gain ramps finish first.
@@ -39,12 +43,12 @@ export type MixVoice = {
   retireAt: number | null;
 };
 
-// What the chains read of the mixer: its mix, the mix's timing and where
-// the chains were last told the timeline is.
+// What the chains read of the mixer: its mix, the mix's timing and its
+// voices' clip chains.
 export type MixChainsSource = {
   mix: () => AudioMix;
   timing: () => AudioMixTiming | null;
-  transport: () => ChainTransport | null;
+  voiceChains: () => readonly AudioWorkletNode[];
 };
 
 export class MixChains {
@@ -52,6 +56,8 @@ export class MixChains {
   private readonly buses = new Map<string, AudioWorkletNode>();
   // Each chain node's settings as last posted, to skip repeats.
   private readonly posted = new WeakMap<AudioWorkletNode, string>();
+  // Where the chains were last told the timeline is.
+  private transport: ChainTransport | null = null;
   private readonly context: AudioContext;
   private readonly registry: AudioProcessorRegistry;
   private readonly source: MixChainsSource;
@@ -70,9 +76,46 @@ export class MixChains {
     this.master.connect(output);
   }
 
-  // The master and bus chain nodes.
-  nodes() {
-    return [this.master, ...this.buses.values()];
+  // Posts `message` to every chain: the master's, the buses' and the
+  // voices'.
+  broadcast(message: ChainMessage) {
+    postChainMessage(this.master, message);
+    for (const node of this.buses.values()) {
+      postChainMessage(node, message);
+    }
+    for (const node of this.source.voiceChains()) {
+      postChainMessage(node, message);
+    }
+  }
+
+  // Tells the chains where the timeline is when that changes: on play,
+  // pause or drift. A seek also resets them.
+  syncTransport(now: number, playing: boolean, loop?: PlaybackLoop) {
+    const next = nextTransport(
+      this.transport,
+      this.context.currentTime,
+      now,
+      playing,
+      loop,
+    );
+    if (!next) {
+      return;
+    }
+    if (next.reset) {
+      this.broadcast({ type: "reset" });
+    }
+    this.transport = next.transport;
+    this.broadcast({ type: "transport", ...this.transport });
+  }
+
+  // Tells the chains the timeline has stopped where it is.
+  pause() {
+    if (this.transport) {
+      this.syncTransport(
+        timelineAt(this.transport, this.context.currentTime),
+        false,
+      );
+    }
   }
 
   disconnect() {
@@ -129,7 +172,9 @@ export class MixChains {
 
   // Whether `voice`'s chain, no longer needed, has drained.
   retireDue(voice: MixVoice) {
-    return voice.retireAt !== null && this.context.currentTime >= voice.retireAt;
+    return (
+      voice.retireAt !== null && this.context.currentTime >= voice.retireAt
+    );
   }
 
   // Routes `voice` straight to its bus once its chain, now steady Gain
@@ -184,7 +229,7 @@ export class MixChains {
 
   // A chain node starting with `settings` at the current transport.
   private node(settings: AudioChainSettings) {
-    const transport = this.source.transport();
+    const { transport } = this;
     const node = createChainNode(this.context, {
       settings,
       tempo: audioMixTempo(this.source.mix()),

@@ -1,6 +1,4 @@
 import {
-  type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useEffect,
@@ -11,43 +9,33 @@ import {
 import type { EffectAnimation } from "../../fx-animation-defaults";
 import {
   addableEffectsFor,
-  animationCollapseKey,
-  canMoveDevice as canMoveDeviceIn,
-  canSelectFxDevice,
   canStartFxChainPan,
-  describeDeviceMove,
   deviceLayerOptions,
   FX_CHAIN_SECTIONS,
+  type FxChainGroups,
   type FxLayerOption,
-  getStackMoveIndex,
   groupChainDevices,
   isFixedDevice,
-  modulationCollapseKey,
   readCollapsedDevices,
   toggleCollapsedDevice,
   writeCollapsedDevices,
 } from "../../fx-chain";
 import type { EffectModulation } from "../../fx-modulation-defaults";
 import type { FxEffectScope } from "../../fx-registry";
-import {
-  type FxDevice,
-  type FxDeviceGroup,
-  GLOBAL_EFFECT_TRACK_ID,
-  isContentEffectName,
-} from "../../fx-stack";
+import type { FxDevice, FxDeviceGroup } from "../../fx-stack";
 import { useDragScroll } from "../../use-drag-scroll";
 import { ContextMenu } from "../ContextMenu";
 import { usePrefersReducedMotion } from "../MediaSyncSkeleton";
 import { AddDeviceMenu } from "./AddDeviceMenu";
 import { getChainClipboard } from "./chain-clipboard";
+import { type FxChainMenuState, getDeviceMenuEntries } from "./device-menu";
 import {
-  type DeviceStackTarget,
-  type FxChainMenuState,
-  getDeviceMenuEntries,
-} from "./device-menu";
-import { FxAnimationPanel } from "./FxAnimationPanel";
-import { FxDevicePanel } from "./FxDevicePanel";
-import { FxModulationPanel } from "./FxModulationPanel";
+  addMenuLabel,
+  getChainActions,
+  movableSectionsFor,
+  sectionLabel,
+} from "./FxChain-actions.ts";
+import { FxChainDevice, type FxChainDeviceContext } from "./FxChain-device.tsx";
 import type { FxEditMode, FxSetParameter } from "./types";
 import { useDeviceDrag } from "./use-device-drag";
 import { useWheelScrollX } from "./use-wheel-scroll-x";
@@ -152,27 +140,28 @@ function canStartChainPan(event: ReactMouseEvent<HTMLElement>) {
   );
 }
 
-function getTrackId(
-  group: FxDeviceGroup,
-  layerTrackId: string | undefined,
-  clipTrackId: string | undefined,
-) {
-  if (group === "global") {
-    return GLOBAL_EFFECT_TRACK_ID;
-  }
-  return group === "clip" ? clipTrackId : layerTrackId;
-}
-
 const NO_LAYERS: readonly FxLayerOption[] = [];
 
-function sectionLabel(group: FxDeviceGroup, layerLabel: string) {
-  return group === "global" ? "Global" : group === "clip" ? "Clip" : layerLabel;
+function menuLabelOf(menu: FxChainMenuState | null, layerLabel: string) {
+  if (menu?.type === "device") {
+    return `${menu.device.name} actions`;
+  }
+  return menu?.type === "surface"
+    ? `${sectionLabel(menu.group, layerLabel)} stack actions`
+    : "Device actions";
 }
 
-function addMenuLabel(group: FxDeviceGroup, layerLabel: string) {
-  return group === "global"
-    ? "Add device to Global"
-    : `Add device to this ${sectionLabel(group, layerLabel).toLowerCase()}`;
+// Whether the "FX off" notice shows: the layer's FX are off and it or its
+// clip has devices they turn off.
+function showsLayerOff(
+  layerFxEnabled: boolean,
+  groups: FxChainGroups,
+  showClip: boolean,
+) {
+  if (layerFxEnabled) {
+    return false;
+  }
+  return groups.layer.length > 0 || (showClip && groups.clip.length > 0);
 }
 
 export function FxChain({
@@ -225,14 +214,26 @@ export function FxChain({
   const groups = groupChainDevices(devices, kind);
   const canEdit = layerTrackId !== undefined;
   const showClip = canEdit && clipTrackId !== undefined;
-  // The stacks shown with a track to move devices onto.
-  const movableSections = FX_CHAIN_SECTIONS.filter((group) =>
-    group === "global"
-      ? canEdit
-      : group === "layer"
-        ? canEdit && layerName !== undefined
-        : showClip,
-  );
+  const movableSections = movableSectionsFor(canEdit, layerName, showClip);
+  const actions = getChainActions({
+    groups,
+    kind,
+    layerTrackId,
+    layerName,
+    layerLabel,
+    clipTrackId,
+    clipScope,
+    movableSections,
+    requestFocus,
+    setAnnouncement,
+    onMove,
+    onMoveToStack,
+    onAdd,
+    onRemove,
+    onDuplicate,
+    onReset,
+  });
+  const { moveDevice, canMoveDevice, scopeOf } = actions;
   const { drag, beginDrag, suppressClickRef } = useDeviceDrag({
     scrollRef,
     moveDevice,
@@ -317,182 +318,6 @@ export function FxChain({
     });
   }
 
-  function canMoveDevice(
-    device: FxDevice,
-    toGroup: FxDeviceGroup,
-    toIndex: number,
-  ) {
-    return (
-      (toGroup === device.group || movableSections.includes(toGroup)) &&
-      canMoveDeviceIn(groups, device, toGroup, toIndex, clipScope)
-    );
-  }
-
-  // Moves a device to `toIndex` of the `toGroup` stack, counted without the
-  // device itself.
-  function moveDevice(
-    device: FxDevice,
-    toGroup: FxDeviceGroup,
-    toIndex: number,
-  ) {
-    const stack = groups[toGroup];
-    if (!canMoveDevice(device, toGroup, toIndex)) {
-      return;
-    }
-
-    if (toGroup === device.group) {
-      if (stack[toIndex]?.id === device.id) {
-        return;
-      }
-
-      requestFocus(device.id);
-      onMove(device, toIndex);
-      setAnnouncement(describeDeviceMove(device, toIndex, stack.length));
-      return;
-    }
-
-    const trackId = getTrackId(toGroup, layerTrackId, clipTrackId);
-    if (!trackId) {
-      return;
-    }
-
-    requestFocus(device.id);
-    onMoveToStack(device, trackId, scopeOf(toGroup), stack[toIndex]?.id);
-    setAnnouncement(
-      describeDeviceMove(
-        device,
-        toIndex,
-        stack.length + 1,
-        toGroup === "layer"
-          ? (layerName ?? layerLabel)
-          : sectionLabel(toGroup, layerLabel),
-      ),
-    );
-  }
-
-  // The other stacks shown that a device can be sent to, left to right.
-  function getStackTargets(device: FxDevice): DeviceStackTarget[] {
-    return movableSections
-      .filter((group) => group !== device.group)
-      .map((group) => ({
-        group,
-        label: sectionLabel(group, layerLabel),
-        index: getStackMoveIndex(groups, device, group),
-      }));
-  }
-
-  // Sends a device to the nearest stack on one side that takes it.
-  function moveDeviceToNextStack(device: FxDevice, direction: -1 | 1) {
-    const from = FX_CHAIN_SECTIONS.indexOf(device.group);
-    const targets = getStackTargets(device).filter(
-      (target) =>
-        Math.sign(FX_CHAIN_SECTIONS.indexOf(target.group) - from) ===
-          direction && canMoveDevice(device, target.group, target.index),
-    );
-    const target = direction < 0 ? targets.at(-1) : targets[0];
-    if (target) {
-      moveDevice(device, target.group, target.index);
-    }
-  }
-
-  function removeDevice(device: FxDevice) {
-    // A layer's own Layout can only be reset, not removed.
-    if (device.layerDefault) {
-      return;
-    }
-
-    const stack = groups[device.group];
-    const index = stack.findIndex((candidate) => candidate.id === device.id);
-    const neighbor = stack[index + 1] ?? stack[index - 1];
-    requestFocus(neighbor?.id ?? `add-${device.group}`);
-    onRemove(device);
-    setAnnouncement(`Removed ${device.name}`);
-  }
-
-  function resetDevice(device: FxDevice) {
-    onReset(device);
-    setAnnouncement(`Reset ${device.name}`);
-  }
-
-  function duplicateDevice(device: FxDevice) {
-    const id = crypto.randomUUID();
-    requestFocus(id);
-    onDuplicate(device, id);
-    setAnnouncement(`Duplicated ${device.name}`);
-  }
-
-  // The scope a section's add menu offers effects for.
-  function scopeOf(group: FxDeviceGroup): FxEffectScope {
-    return group === "clip" ? clipScope : group;
-  }
-
-  function addDevice(group: FxDeviceGroup, effectName: string) {
-    const trackId = getTrackId(group, layerTrackId, clipTrackId);
-    const definition = addableEffectsFor(
-      scopeOf(group),
-      kind,
-      groups[group],
-    ).find((candidate) => candidate.effectName === effectName);
-    if (!trackId || !definition) {
-      return;
-    }
-
-    const id = crypto.randomUUID();
-    requestFocus(id);
-    onAdd(trackId, effectName, id);
-    setAnnouncement(`Added ${definition.displayName}`);
-  }
-
-  function handleTitleKeyDown(
-    event: ReactKeyboardEvent<HTMLElement>,
-    device: FxDevice,
-    index: number,
-  ) {
-    if (
-      event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      (event.key === "ArrowLeft" || event.key === "ArrowRight")
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      const direction = event.key === "ArrowLeft" ? -1 : 1;
-      // Shift sends the device to the neighboring stack instead.
-      if (event.shiftKey) {
-        moveDeviceToNextStack(device, direction);
-      } else {
-        moveDevice(device, device.group, index + direction);
-      }
-      return;
-    }
-
-    if (
-      (event.key === "Delete" || event.key === "Backspace") &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey
-    ) {
-      // The app deletes the selected clip on Delete; this one is ours.
-      event.preventDefault();
-      event.stopPropagation();
-      removeDevice(device);
-    }
-  }
-
-  // Clicks in a portalled menu bubble through the device too; those, and its
-  // controls, leave the selection alone.
-  function handleDeviceClick(
-    event: ReactMouseEvent<HTMLElement>,
-    device: FxDevice,
-  ) {
-    if (
-      event.currentTarget.contains(event.target as Node) &&
-      canSelectFxDevice(event.target)
-    ) {
-      onSelectDevice?.(device);
-    }
-  }
-
   function openContextMenu(
     event: ReactMouseEvent<HTMLElement>,
     device: FxDevice,
@@ -516,7 +341,7 @@ export function FxChain({
     editableSections: movableSections,
     clipboardEffectName,
     scopeOf,
-    trackIdOf: (group) => getTrackId(group, layerTrackId, clipTrackId),
+    trackIdOf: actions.trackIdOf,
     sectionName: (group) => sectionLabel(group, layerLabel),
     requestFocus,
     setAnnouncement,
@@ -538,101 +363,43 @@ export function FxChain({
     setMenu(surfaceMenu);
   }
 
-  function renderStack(group: FxDeviceGroup) {
-    const stack = groups[group];
-    return stack.map((device, index) => {
-      const animation =
-        device.supportsAnimation && device.animation?.enabled
-          ? device.animation
-          : undefined;
-      const modulation =
-        device.supportsModulation && device.modulation?.enabled
-          ? device.modulation
-          : undefined;
-      // The layer's FX switch turns off its own stack and the clip's, apart
-      // from the content effects that define a clip; an FX clip applies
-      // nothing.
-      const layerBypassed =
-        !layerFxEnabled &&
-        device.group !== "global" &&
-        ((device.group === "clip" && clipScope === "fxClip") ||
-          !isContentEffectName(device.effectName));
-      const dragging = drag?.deviceId === device.id;
-      const selected = device.id === selectedDeviceId;
-      const attached = animation !== undefined || modulation !== undefined;
-      const panel = (
-        <FxDevicePanel
-          key={device.id}
-          attached={attached}
-          collapsed={collapsed.has(device.id)}
-          device={device}
-          dragging={dragging}
-          onClick={
-            attached ? undefined : (event) => handleDeviceClick(event, device)
-          }
-          onContextMenu={(event) => openContextMenu(event, device, index)}
-          onRemove={() => removeDevice(device)}
-          layerBypassed={layerBypassed}
-          selected={selected}
-          onSetEnabled={onSetEnabled}
-          onSetAnimationEnabled={onSetAnimationEnabled}
-          onSetModulationEnabled={onSetModulationEnabled}
-          layers={layerOptions[device.group]}
-          onSetParameter={onSetParameter}
-          onStripClick={() => {
-            if (suppressClickRef.current) {
-              suppressClickRef.current = false;
-              return;
-            }
-            toggleCollapsed(device.id);
-          }}
-          onTitleKeyDown={(event) => handleTitleKeyDown(event, device, index)}
-          onTitlePointerDown={(event) => beginDrag(event, device, index)}
-          onToggleCollapsed={() => toggleCollapsed(device.id)}
-        />
-      );
-      if (!attached) {
-        return panel;
+  const deviceContext: FxChainDeviceContext = {
+    collapsed,
+    draggingDeviceId: drag?.deviceId,
+    selectedDeviceId,
+    layerFxEnabled,
+    clipScope,
+    layerOptions,
+    onSetEnabled,
+    onSetAnimationEnabled,
+    onSetAnimation,
+    onSetModulationEnabled,
+    onSetModulation,
+    onSetParameter,
+    onSelectDevice,
+    toggleCollapsed,
+    onStripClick: (device) => {
+      if (suppressClickRef.current) {
+        suppressClickRef.current = false;
+        return;
       }
+      toggleCollapsed(device.id);
+    },
+    removeDevice: actions.removeDevice,
+    onTitleKeyDown: actions.handleTitleKeyDown,
+    onTitlePointerDown: beginDrag,
+    onContextMenu: openContextMenu,
+  };
 
-      // The Animation or Modulation section is attached to the device's
-      // right edge, and the pair is one panel of the stack.
-      const animationKey = animationCollapseKey(device.id);
-      const modulationKey = modulationCollapseKey(device.id);
-      return (
-        // biome-ignore lint/a11y/noStaticElementInteractions: selecting is a pointer shortcut here; the device's name button is the keyboard equivalent
-        // biome-ignore lint/a11y/useKeyWithClickEvents: as above
-        <div
-          className={`fx-device-unit${dragging ? " fx-device-unit--dragging" : ""}${selected ? " fx-device-unit--selected" : ""}`}
-          data-fx-group={device.group}
-          key={device.id}
-          onClick={(event) => handleDeviceClick(event, device)}
-          style={{ "--fx-accent": device.accent } as CSSProperties}
-        >
-          {panel}
-          {animation ? (
-            <FxAnimationPanel
-              animation={animation}
-              bypassed={!device.enabled || layerBypassed}
-              collapsed={collapsed.has(animationKey)}
-              device={device}
-              onSetAnimation={onSetAnimation}
-              onSetParameter={onSetParameter}
-              onToggleCollapsed={() => toggleCollapsed(animationKey)}
-            />
-          ) : modulation ? (
-            <FxModulationPanel
-              bypassed={!device.enabled || layerBypassed}
-              collapsed={collapsed.has(modulationKey)}
-              device={device}
-              modulation={modulation}
-              onSetModulation={onSetModulation}
-              onToggleCollapsed={() => toggleCollapsed(modulationKey)}
-            />
-          ) : null}
-        </div>
-      );
-    });
+  function renderStack(group: FxDeviceGroup) {
+    return groups[group].map((device, index) => (
+      <FxChainDevice
+        ctx={deviceContext}
+        device={device}
+        index={index}
+        key={device.id}
+      />
+    ));
   }
 
   function renderAddMenu(group: FxDeviceGroup) {
@@ -642,7 +409,7 @@ export function FxChain({
         effects={addableEffectsFor(scopeOf(group), kind, groups[group])}
         focusKey={`add-${group}`}
         label={label}
-        onAdd={(effectName) => addDevice(group, effectName)}
+        onAdd={(effectName) => actions.addDevice(group, effectName)}
         onCloseAutoFocus={(event) => {
           if (focusAfterMenu()) {
             event.preventDefault();
@@ -663,38 +430,34 @@ export function FxChain({
     );
   }
 
+  function menuEntries() {
+    if (menu?.type !== "device") {
+      return menu ? clipboard.getSurfaceEntries(menu) : [];
+    }
+    return getDeviceMenuEntries(menu, {
+      collapsed,
+      fixed: isFixedDevice(menu.device),
+      toggleCollapsed,
+      onSetEnabled,
+      moveDevice,
+      canMoveDevice,
+      // The menu's moves land at the end of the target stack.
+      stackTargets: FX_CHAIN_SECTIONS.map((group) => ({
+        group,
+        label: sectionLabel(group, layerLabel),
+        index: groups[group].length,
+      })),
+      resetDevice: actions.resetDevice,
+      cutDevice: clipboard.cutDevice,
+      copyDevice: clipboard.copyDevice,
+      duplicateDevice: actions.duplicateDevice,
+      removeDevice: actions.removeDevice,
+    });
+  }
+
   const layerEmpty = !groups.layer.length;
   const showGlobal = groups.global.length > 0 || canEdit;
-  const menuDevice = menu?.type === "device" ? menu.device : undefined;
-  const menuEntries =
-    menu?.type === "device"
-      ? getDeviceMenuEntries(menu, {
-          collapsed,
-          fixed: isFixedDevice(menu.device),
-          toggleCollapsed,
-          onSetEnabled,
-          moveDevice,
-          canMoveDevice,
-          // The menu's moves land at the end of the target stack.
-          stackTargets: FX_CHAIN_SECTIONS.map((group) => ({
-            group,
-            label: sectionLabel(group, layerLabel),
-            index: groups[group].length,
-          })),
-          resetDevice,
-          cutDevice: clipboard.cutDevice,
-          copyDevice: clipboard.copyDevice,
-          duplicateDevice,
-          removeDevice,
-        })
-      : menu
-        ? clipboard.getSurfaceEntries(menu)
-        : [];
-  const menuLabel = menuDevice
-    ? `${menuDevice.name} actions`
-    : menu?.type === "surface"
-      ? `${sectionLabel(menu.group, layerLabel)} stack actions`
-      : "Device actions";
+  const showLayerAdd = canEdit && (!!layerName || !layerEmpty);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: right-clicking a stack's empty space is a pointer shortcut; the context-menu key and Shift+F10 on a stack's add button open the same menu
@@ -720,8 +483,7 @@ export function FxChain({
           <p>Select a layer to see its effects</p>
         </div>
       )}
-      {!layerFxEnabled &&
-      (!layerEmpty || (showClip && groups.clip.length > 0)) ? (
+      {showsLayerOff(layerFxEnabled, groups, showClip) ? (
         <div className="fx-chain__layer-off">
           <span>{layerLabel} FX off</span>
           <button onClick={() => onSetLayerFxEnabled?.(true)} type="button">
@@ -730,7 +492,7 @@ export function FxChain({
         </div>
       ) : null}
       {renderStack("layer")}
-      {canEdit && (layerName || !layerEmpty) ? renderAddMenu("layer") : null}
+      {showLayerAdd ? renderAddMenu("layer") : null}
       {showClip ? (
         <>
           {renderDivider("clip")}
@@ -751,8 +513,8 @@ export function FxChain({
       </div>
       <ContextMenu
         anchor={menu}
-        entries={menuEntries}
-        label={menuLabel}
+        entries={menuEntries()}
+        label={menuLabelOf(menu, layerLabel)}
         onClose={() => setMenu(null)}
         onCloseFocus={() => {
           if (!focusAfterMenu() && menuDeviceIdRef.current) {
