@@ -51,7 +51,11 @@ function createResources() {
   const targetRequests: TargetRequest[] = [];
   const draws: TransitionDraw[] = [];
   const framebuffer = { name: "blend-framebuffer" };
-  const region = { texture: { name: "blend-texture" } } as TextureRegion;
+  const region: TextureRegion = {
+    texture: { name: "blend-texture" } as unknown as WebGLTexture,
+    uvScale: [0.5, 0.5],
+    uvMax: [0.5, 0.5],
+  };
   const resources = {
     ...createSourceTextures(createFakeGl()),
     effectChain: {
