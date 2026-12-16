@@ -74,7 +74,11 @@ type FakeOptions = {
 };
 
 // Installs a fake mediabunny and records what decodeWaveformPeaks did with it.
-function fakeMediabunny({ track = null, samples = [], failAfter }: FakeOptions) {
+function fakeMediabunny({
+  track = null,
+  samples = [],
+  failAfter,
+}: FakeOptions) {
   const record = {
     inputOptions: null as null | { formats: unknown; source: unknown },
     sinkTrack: null as unknown,
