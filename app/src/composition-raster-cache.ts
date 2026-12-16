@@ -56,6 +56,32 @@ export type RasterLookup<T> =
   // No raster will do: draw one into `textureId` and `store` it.
   | { raster?: undefined; textureId: string };
 
+// Whether a clip's previous frame asked for the same extent, scale and
+// content (`sameContent` is asked only when the rest match).
+function sameRequest<T>(
+  last: { extent: RasterExtent; scale: number; content: T },
+  extent: RasterExtent,
+  scale: number,
+  sameContent: (content: T) => boolean,
+): boolean {
+  if (
+    last.extent.width !== extent.width ||
+    last.extent.height !== extent.height
+  ) {
+    return false;
+  }
+  return last.scale === scale && sameContent(last.content);
+}
+
+// Whether a raster at the same scale can be stretched onto `size`.
+function canStretchTo(raster: RasterSize, size: RasterSize): boolean {
+  return (
+    raster.scale === size.scale &&
+    canStretch(raster.width, size.width) &&
+    canStretch(raster.height, size.height)
+  );
+}
+
 export class RasterCache {
   private clips = new Map<string, ClipRasters>();
   private uses = 0;
@@ -92,19 +118,14 @@ export class RasterCache {
     // animation moves.
     const animating =
       last !== undefined &&
-      !(
-        last.extent.width === extent.width &&
-        last.extent.height === extent.height &&
-        last.scale === size.scale &&
-        kind.same(last.content, content)
+      !sameRequest(last, extent, size.scale, (prior) =>
+        kind.same(prior, content),
       ) &&
       kind.animates(last.content, content);
     if (preview && animating) {
       const near = rasters.find(
         (raster) =>
-          raster.scale === size.scale &&
-          canStretch(raster.width, size.width) &&
-          canStretch(raster.height, size.height) &&
+          canStretchTo(raster, size) &&
           kind.animates(raster.content, content) &&
           kind.near(raster.content, content),
       );

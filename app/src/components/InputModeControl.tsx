@@ -109,6 +109,69 @@ function InputModeSegments({
   );
 }
 
+// An input that is either enabled or not: the typing keyboard or the MIDI hub.
+type ToggleableInput = {
+  subscribe: (listener: () => void) => () => void;
+  getState: () => { enabled: boolean };
+  setEnabled: (enabled: boolean) => void;
+};
+
+type InputControlCopy = Pick<
+  Parameters<typeof InputModeSegments>[0],
+  "name" | "glyph" | "onTitle" | "mapTitle"
+>;
+
+// An input's segments wired to the input and its mapping mode. Off also stops
+// mapping; the right segment turns the input on, then toggles mapping.
+function InputControl({
+  input,
+  map,
+  copy,
+}: {
+  input: ToggleableInput;
+  map: InputMap;
+  copy: InputControlCopy;
+}) {
+  const { enabled } = useSyncExternalStore(input.subscribe, input.getState);
+  return (
+    <InputModeSegments
+      {...copy}
+      mode={map.active ? "map" : enabled ? "on" : "off"}
+      onOff={() => {
+        if (map.active) {
+          map.toggle();
+        }
+        input.setEnabled(false);
+      }}
+      onToggle={() => {
+        if (enabled) {
+          map.toggle();
+        } else {
+          input.setEnabled(true);
+        }
+      }}
+    />
+  );
+}
+
+const KEY_COPY: InputControlCopy = {
+  name: "Key",
+  glyph: KEY_GLYPH,
+  onTitle:
+    "Key on: keys play piano rolls (Z and X shift the octave) and press mapped effect buttons. Click to map keys.",
+  mapTitle:
+    "Key map: click an effect button, then press a key. Click to stop mapping.",
+};
+
+const MIDI_COPY: InputControlCopy = {
+  name: "MIDI",
+  glyph: MIDI_GLYPH,
+  onTitle:
+    "MIDI on: MIDI keys play piano rolls and press mapped effect buttons. Click to map MIDI keys.",
+  mapTitle:
+    "MIDI map: click an effect button, knob or fader, then press a MIDI key or move a control. Click to stop mapping.",
+};
+
 // The typing keyboard's control. On, it plays a piano roll's notes and presses
 // mapped effect buttons; off, it does neither.
 export function KeyInputControl({
@@ -118,29 +181,7 @@ export function KeyInputControl({
   entry?: ComputerKeyboardEntry;
   map: InputMap;
 }) {
-  const { enabled } = useSyncExternalStore(entry.subscribe, entry.getState);
-  return (
-    <InputModeSegments
-      glyph={KEY_GLYPH}
-      mapTitle="Key map: click an effect button, then press a key. Click to stop mapping."
-      mode={map.active ? "map" : enabled ? "on" : "off"}
-      name="Key"
-      onOff={() => {
-        if (map.active) {
-          map.toggle();
-        }
-        entry.setEnabled(false);
-      }}
-      onTitle="Key on: keys play piano rolls (Z and X shift the octave) and press mapped effect buttons. Click to map keys."
-      onToggle={() => {
-        if (enabled) {
-          map.toggle();
-        } else {
-          entry.setEnabled(true);
-        }
-      }}
-    />
-  );
+  return <InputControl copy={KEY_COPY} input={entry} map={map} />;
 }
 
 // The MIDI control. On, the hub delivers keys to piano rolls and mapped effect
@@ -152,27 +193,5 @@ export function MidiInputControl({
   hub?: MidiInputHub;
   map: InputMap;
 }) {
-  const { enabled } = useSyncExternalStore(hub.subscribe, hub.getState);
-  return (
-    <InputModeSegments
-      glyph={MIDI_GLYPH}
-      mapTitle="MIDI map: click an effect button, knob or fader, then press a MIDI key or move a control. Click to stop mapping."
-      mode={map.active ? "map" : enabled ? "on" : "off"}
-      name="MIDI"
-      onOff={() => {
-        if (map.active) {
-          map.toggle();
-        }
-        hub.setEnabled(false);
-      }}
-      onTitle="MIDI on: MIDI keys play piano rolls and press mapped effect buttons. Click to map MIDI keys."
-      onToggle={() => {
-        if (enabled) {
-          map.toggle();
-        } else {
-          hub.setEnabled(true);
-        }
-      }}
-    />
-  );
+  return <InputControl copy={MIDI_COPY} input={hub} map={map} />;
 }

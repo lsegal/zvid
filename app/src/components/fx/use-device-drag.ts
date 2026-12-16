@@ -184,10 +184,10 @@ export function useDeviceDrag({
     device: FxDevice,
     index: number,
   ) {
+    if (event.button !== 0 || !event.isPrimary || dragRef.current) {
+      return;
+    }
     if (
-      event.button !== 0 ||
-      !event.isPrimary ||
-      dragRef.current ||
       isPinnedDevice(device) ||
       (event.target as HTMLElement).closest("[data-fx-no-drag]")
     ) {

@@ -72,6 +72,11 @@ function isReady(element: HTMLMediaElement) {
   return element.readyState >= HAVE_FUTURE_DATA && !element.seeking;
 }
 
+// Whether `voice` has a player that can play without waiting.
+function hasReadyPlayer(voice: PlayerVoice) {
+  return voice.player !== null && isReady(voice.player.element);
+}
+
 // A player of `url`, a <video> for `video` media, which tells
 // `onSeekLanded` how long each seek made during playback took to land, by
 // the audio clock, and `stalls` after it starts or seeks.
@@ -138,19 +143,19 @@ export function takeReadyPlayer(
     return;
   }
   const ownLoaded = own.element.readyState >= HAVE_FUTURE_DATA;
+  // Whether `other`, of clip `otherId`, has a ready player of the same
+  // media to give up.
+  const canGive = (otherId: string, other: PlayerVoice) =>
+    other !== voice &&
+    other.url === voice.url &&
+    hasReadyPlayer(other) &&
+    !playing(otherId);
   let best: PlayerVoice | null = null;
   for (const [otherId, other] of voices) {
-    const candidate = other.player;
-    if (
-      other === voice ||
-      !candidate ||
-      other.url !== voice.url ||
-      !isReady(candidate.element) ||
-      playing(otherId)
-    ) {
+    if (!canGive(otherId, other)) {
       continue;
     }
-    if (near(candidate)) {
+    if (near(other.player as Player)) {
       best = other;
       break;
     }
@@ -248,21 +253,33 @@ export type DrawnClip = {
 
 const PLACEMENT_EPSILON_SECONDS = 1e-6;
 
+// The fields that place a clip's media on the timeline.
+const PLACEMENT_FIELDS = [
+  "startSeconds",
+  "durationSeconds",
+  "sourceOffsetSeconds",
+  "sourceWindowStartSeconds",
+  "sourceWindowEndSeconds",
+] as const satisfies readonly (keyof DrawnClip & keyof AudioMixClip)[];
+
+function nearlyEqual(left: number, right: number) {
+  return Math.abs(left - right) < PLACEMENT_EPSILON_SECONDS;
+}
+
+function sameWarp(left: ClipWarp | undefined, right: ClipWarp | undefined) {
+  return left === right || JSON.stringify(left) === JSON.stringify(right);
+}
+
 // Whether the mix clip `audio` plays its media just where the compositor
 // draws `drawn`, so one element can serve both: preview and export resolve
 // both from the same layer clip pieces or source spans.
 export function playsLike(audio: AudioMixClip, drawn: DrawnClip) {
-  const near = (left: number, right: number) =>
-    Math.abs(left - right) < PLACEMENT_EPSILON_SECONDS;
   return (
     audio.mediaId === drawn.mediaId &&
-    near(audio.startSeconds, drawn.startSeconds) &&
-    near(audio.durationSeconds, drawn.durationSeconds) &&
-    near(audio.sourceOffsetSeconds, drawn.sourceOffsetSeconds) &&
-    near(audio.sourceWindowStartSeconds, drawn.sourceWindowStartSeconds) &&
-    near(audio.sourceWindowEndSeconds, drawn.sourceWindowEndSeconds) &&
-    (audio.warp === drawn.warp ||
-      JSON.stringify(audio.warp) === JSON.stringify(drawn.warp))
+    PLACEMENT_FIELDS.every((field) =>
+      nearlyEqual(audio[field], drawn[field]),
+    ) &&
+    sameWarp(audio.warp, drawn.warp)
   );
 }
 

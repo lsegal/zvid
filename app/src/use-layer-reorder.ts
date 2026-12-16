@@ -418,7 +418,7 @@ export function useLayerReorder({
     }
 
     const session = sessionRef.current;
-    if (!session || session.mode !== "keyboard") {
+    if (session?.mode !== "keyboard") {
       // Enter picks up; Space always toggles playback (#745).
       if (event.key !== "Enter" || disabled || session) {
         return;

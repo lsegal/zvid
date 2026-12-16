@@ -3,6 +3,7 @@
 // the first time it is drawn.
 import type { TextureRegion } from "../../../fx-shaders/chain.ts";
 import {
+  activateProgram,
   FULLSCREEN_VERTEX_SOURCE,
   linkProgram,
   POSITION_ATTRIBUTE_LOCATION,
@@ -122,8 +123,7 @@ export class TransitionRenderer {
     );
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.viewport(0, 0, width, height);
-    // biome-ignore lint/correctness/useHookAtTopLevel: WebGLRenderingContext.useProgram is not a React hook.
-    gl.useProgram(program);
+    activateProgram(gl, program);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
     gl.enableVertexAttribArray(POSITION_ATTRIBUTE_LOCATION);
     gl.vertexAttribPointer(

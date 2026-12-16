@@ -18,7 +18,7 @@ import {
 import type { QuadAxes } from "./composition-transform.ts";
 import type { LayerMask, MaskMode } from "./fx/effects/mask/mask.ts";
 import type { EffectChainRenderer, TextureRegion } from "./fx-shaders/chain.ts";
-import { linkProgram } from "./fx-shaders/gl.ts";
+import { activateProgram, linkProgram } from "./fx-shaders/gl.ts";
 
 export type CompositeUniformLocations = {
   position: number;
@@ -333,8 +333,7 @@ export function drawMaskedQuad(
   draw: (uniforms: CompositeUniformLocations) => void,
   premultiplied = false,
 ) {
-  // biome-ignore lint/correctness/useHookAtTopLevel: WebGLRenderingContext.useProgram is not a React hook.
-  gl.useProgram(masked.program);
+  activateProgram(gl, masked.program);
   gl.enableVertexAttribArray(masked.uniforms.position);
   gl.vertexAttribPointer(masked.uniforms.position, 2, gl.FLOAT, false, 0, 0);
   gl.uniform1f(masked.maskPremultiplied, premultiplied ? 1 : 0);

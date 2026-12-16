@@ -8,6 +8,7 @@ import {
   type CompositeUniforms,
   drawQuad,
 } from "./composition-draw-gl.ts";
+import { takesCompositeSlot } from "./composition-draw-slots.ts";
 import {
   frameWholeSource,
   renderLayerFrame,
@@ -59,7 +60,6 @@ import {
   beginTextureDraw,
   createSourceTextures,
   fitTextureSize,
-  imageFrameOf,
   type MediaSource,
   releaseAllTextures,
   type SourceTextures,
@@ -564,17 +564,7 @@ export function drawComposition(
   // target them.
   drawnLayers.length = 0;
   for (const entry of activeClips) {
-    if (
-      entry.fx
-        ? fxSteps.has(entry) ||
-          (entry.isInBounds &&
-            (entry.order !== undefined || entry.transition !== undefined))
-        : entry.isInBounds &&
-          (entry.fill ||
-            entry.text ||
-            mediaRefs.get(entry.sourceKey) instanceof HTMLVideoElement ||
-            imageFrameOf(entry))
-    ) {
+    if (takesCompositeSlot(entry, fxSteps, mediaRefs)) {
       drawnLayers.push(entry);
     }
   }

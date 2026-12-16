@@ -93,12 +93,20 @@ export function addableEffectsFor(
 ) {
   return FX_EFFECT_DEFINITIONS.filter(
     (definition) =>
-      definition.known &&
-      !(definition.layerDefault && group === "layer") &&
+      isListedIn(definition, group) &&
       canPlaceDevice(definition.effectName, group, stack) &&
       definition.scopes.includes(group) &&
       isOfferedFor(getEffectDomain(definition), group, kind),
   );
+}
+
+// Whether a known effect is listed in `group`'s menus: a layer's default
+// effects, always on its stack, are not offered again.
+function isListedIn(
+  definition: { known: boolean; layerDefault?: boolean },
+  group: FxEffectScope,
+) {
+  return definition.known && !(definition.layerDefault && group === "layer");
 }
 
 function isOfferedFor(
@@ -222,11 +230,11 @@ export function splitDeviceParameters(parameters: FxDeviceParameter[]) {
   const firstKnob = parameters.findIndex(
     (parameter) => parameter.kind === "number",
   );
+  const followsKnob = (parameter: FxDeviceParameter) =>
+    parameter.kind === "color" || parameter.kind === "curve";
   const inGrid = (parameter: FxDeviceParameter, index: number) =>
     parameter.kind === "number" ||
-    ((parameter.kind === "color" || parameter.kind === "curve") &&
-      firstKnob >= 0 &&
-      index > firstKnob);
+    (followsKnob(parameter) && firstKnob >= 0 && index > firstKnob);
   return {
     controls: parameters.filter(
       (parameter, index) => !inGrid(parameter, index),

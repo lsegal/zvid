@@ -1,12 +1,8 @@
-import type {
-  FxEffectDefinition,
-  FxNumberParameterDefinition,
-  FxNumberTaper,
-} from "../../types.ts";
+import { rangeKnobs } from "../../range-knob.ts";
+import type { FxEffectDefinition } from "../../types.ts";
 import {
   EQ_EFFECT_NAME,
   EQ_RANGES,
-  type EqParameterKey,
   formatEqGain,
   formatFrequency,
   formatQ,
@@ -24,25 +20,7 @@ export const menuOrder = 210;
 
 // A knob over the parameter's range. Frequencies use a log taper, so each
 // octave takes the same travel.
-function knob(
-  key: EqParameterKey,
-  step: number,
-  format: (value: number) => string,
-  taper: FxNumberTaper = "linear",
-): FxNumberParameterDefinition {
-  const range = EQ_RANGES[key];
-  return {
-    kind: "number",
-    key,
-    label: key,
-    min: range.min,
-    max: range.max,
-    defaultValue: range.defaultValue,
-    step,
-    format,
-    taper,
-  };
-}
+const knob = rangeKnobs(EQ_RANGES);
 
 export const definition: FxEffectDefinition = {
   effectName: EQ_EFFECT_NAME,

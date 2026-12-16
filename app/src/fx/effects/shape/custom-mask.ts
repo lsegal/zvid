@@ -4,12 +4,22 @@
 
 import { isSvgMedia, type MediaItem } from "../../../media.ts";
 import { effectMediaPath, findEffectMedia } from "../../effect-media.ts";
+import { sameMediaList } from "../../effect-media-list.ts";
 import { alphaToMask, stretchSvgSource } from "./custom-svg.ts";
 
 export type ShapeImageMedia = Pick<
   MediaItem,
   "id" | "name" | "sourcePath" | "previewUrl" | "availability"
 >;
+
+// The fields a change to which counts as a new list.
+const SHAPE_IMAGE_MEDIA_KEYS: readonly (keyof ShapeImageMedia)[] = [
+  "id",
+  "name",
+  "sourcePath",
+  "previewUrl",
+  "availability",
+];
 
 let imageMedia: readonly ShapeImageMedia[] = [];
 const listeners = new Set<() => void>();
@@ -51,19 +61,7 @@ export function setShapeImageMedia(items: readonly MediaItem[]) {
     previewUrl: item.previewUrl,
     availability: item.availability,
   }));
-  const unchanged =
-    next.length === imageMedia.length &&
-    next.every((item, index) => {
-      const previous = imageMedia[index];
-      return (
-        item.id === previous.id &&
-        item.name === previous.name &&
-        item.sourcePath === previous.sourcePath &&
-        item.previewUrl === previous.previewUrl &&
-        item.availability === previous.availability
-      );
-    });
-  if (!unchanged) {
+  if (!sameMediaList(next, imageMedia, SHAPE_IMAGE_MEDIA_KEYS)) {
     imageMedia = next;
     notify();
   }

@@ -3,6 +3,7 @@
 
 import { isLutMedia, type MediaItem } from "../../../media.ts";
 import { findEffectMedia } from "../../effect-media.ts";
+import { sameMediaList } from "../../effect-media-list.ts";
 import { type BundledLut, bundledLutUrl, findBundledLut } from "./bundled.ts";
 import { type CubeLut, parseCubeLut } from "./cube.ts";
 import { customLutMediaPath, isNoLut } from "./lut.ts";
@@ -17,6 +18,16 @@ export type LutMedia = Pick<
   MediaItem,
   "id" | "name" | "sourcePath" | "previewUrl" | "availability" | "lastError"
 >;
+
+// The fields a change to which counts as a new list.
+const LUT_MEDIA_KEYS: readonly (keyof LutMedia)[] = [
+  "id",
+  "name",
+  "sourcePath",
+  "previewUrl",
+  "availability",
+  "lastError",
+];
 
 let lutMedia: readonly LutMedia[] = [];
 const listeners = new Set<() => void>();
@@ -59,20 +70,7 @@ export function setLutMedia(items: readonly MediaItem[]) {
     availability: item.availability,
     lastError: item.lastError,
   }));
-  const unchanged =
-    next.length === lutMedia.length &&
-    next.every((item, index) => {
-      const previous = lutMedia[index];
-      return (
-        item.id === previous.id &&
-        item.name === previous.name &&
-        item.sourcePath === previous.sourcePath &&
-        item.previewUrl === previous.previewUrl &&
-        item.availability === previous.availability &&
-        item.lastError === previous.lastError
-      );
-    });
-  if (!unchanged) {
+  if (!sameMediaList(next, lutMedia, LUT_MEDIA_KEYS)) {
     lutMedia = next;
     notify();
   }

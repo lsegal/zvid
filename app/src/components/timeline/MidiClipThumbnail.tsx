@@ -5,6 +5,7 @@ import {
   performMidiNotes,
 } from "../../midi-clip-timeline.ts";
 import { thumbnailNotes } from "../../midi-piano-roll.ts";
+import { positionKey } from "../position-key.ts";
 
 type MidiClipThumbnailProps = {
   notes: readonly MidiNote[];
@@ -31,8 +32,7 @@ export const MidiClipThumbnail = memo(function MidiClipThumbnail({
       {thumbnailNotes(played, trimStartQ, lengthQ).map((bar, index) => (
         <span
           // Notes have no ids; their order is stable while they draw.
-          // biome-ignore lint/suspicious/noArrayIndexKey: see above
-          key={index}
+          key={positionKey(index)}
           className="source-span__midi-note"
           style={{
             left: `${bar.left * 100}%`,

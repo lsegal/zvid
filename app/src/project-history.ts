@@ -45,18 +45,20 @@ export type ProjectHistoryAction<State> =
       history: ProjectHistoryState<State>;
     };
 
+const PROJECT_EDIT_ACTION_TYPES: ReadonlySet<string> = new Set([
+  "commit",
+  "transient",
+  "amend",
+  "undo",
+  "redo",
+]);
+
 // True for actions that edit the project, which a read-only tab refuses.
 // `replace` and `restore` swap in a whole session that came from elsewhere.
 export function isProjectEditAction<State>(
   action: ProjectHistoryAction<State>,
 ) {
-  return (
-    action.type === "commit" ||
-    action.type === "transient" ||
-    action.type === "amend" ||
-    action.type === "undo" ||
-    action.type === "redo"
-  );
+  return PROJECT_EDIT_ACTION_TYPES.has(action.type);
 }
 
 export function createProjectHistoryState<State>(

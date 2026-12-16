@@ -1,14 +1,10 @@
 import { formatPercent } from "../../params.ts";
-import type {
-  FxEffectDefinition,
-  FxNumberParameterDefinition,
-  FxNumberTaper,
-} from "../../types.ts";
+import { rangeKnobs } from "../../range-knob.ts";
+import type { FxEffectDefinition } from "../../types.ts";
 import {
   BITCRUSH_EFFECT_NAME,
   BITCRUSH_RANGES,
   BITS_KEY,
-  type BitcrushNumberKey,
   DOWNSAMPLE_KEY,
   formatBits,
   formatDownsample,
@@ -21,25 +17,7 @@ export const menuOrder = 280;
 
 // A knob over the parameter's range. Downsample uses a log taper, so the
 // small factors get as much travel as the large ones.
-function knob(
-  key: BitcrushNumberKey,
-  step: number,
-  format: (value: number) => string,
-  taper: FxNumberTaper = "linear",
-): FxNumberParameterDefinition {
-  const range = BITCRUSH_RANGES[key];
-  return {
-    kind: "number",
-    key,
-    label: key,
-    min: range.min,
-    max: range.max,
-    defaultValue: range.defaultValue,
-    step,
-    format,
-    taper,
-  };
-}
+const knob = rangeKnobs(BITCRUSH_RANGES);
 
 export const definition: FxEffectDefinition = {
   effectName: BITCRUSH_EFFECT_NAME,

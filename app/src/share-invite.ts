@@ -27,25 +27,32 @@ const PASSWORD_PARAM = "password";
 // own signaling setting, so it is ignored and scrubbed from the address bar.
 const LEGACY_SIGNAL_PARAM = "signal";
 
+const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set([
+  "localhost",
+  "::1",
+  "0.0.0.0",
+]);
+
+// Loopback, private and link-local IPv4 ranges.
+const PRIVATE_IPV4_PATTERNS = [
+  /^127\./,
+  /^10\./,
+  /^192\.168\./,
+  /^169\.254\./,
+  /^172\.(1[6-9]|2\d|3[0-1])\./,
+];
+
 export function isLocalHostname(hostname: string) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
-    host === "localhost" ||
+    LOCAL_HOSTNAMES.has(host) ||
     host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host === "::1" ||
-    host === "0.0.0.0"
+    host.endsWith(".local")
   ) {
     return true;
   }
 
-  return (
-    /^127\./.test(host) ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-  );
+  return PRIVATE_IPV4_PATTERNS.some((pattern) => pattern.test(host));
 }
 
 function parsePublicAppUrl(value: string | undefined) {

@@ -6,77 +6,61 @@
 import { canEditTimeline } from "./guards.ts";
 import type { Shortcut } from "./types.ts";
 
-export const copyShortcut: Shortcut = {
-  id: "clipboard.copy",
-  keys: ["Mod+C"],
-  when: canEditTimeline,
-  run: (
-    {
-      clipActionsRef,
-      pendingSelection,
-      selectedClip,
-      selectedSourceSpan,
-      sourceClipActionsRef,
+const SELECTION_METHODS = {
+  copy: "copySelection",
+  cut: "cutSelection",
+} as const;
+
+// Cut and copy differ only in which clip and source clip action they call.
+function clipboardShortcut(
+  id: string,
+  key: string,
+  action: keyof typeof SELECTION_METHODS,
+): Shortcut {
+  return {
+    id,
+    keys: [key],
+    when: canEditTimeline,
+    run: (
+      {
+        clipActionsRef,
+        pendingSelection,
+        selectedClip,
+        selectedSourceSpan,
+        sourceClipActionsRef,
+      },
+      event,
+    ) => {
+      const clipActions = clipActionsRef.current;
+      if (pendingSelection) {
+        event.preventDefault();
+        clipActions[SELECTION_METHODS[action]](pendingSelection);
+        return;
+      }
+
+      if (selectedClip) {
+        event.preventDefault();
+        clipActions[action](selectedClip);
+        return;
+      }
+
+      if (!selectedSourceSpan) {
+        return;
+      }
+
+      event.preventDefault();
+      sourceClipActionsRef.current[action](selectedSourceSpan);
     },
-    event,
-  ) => {
-    const clipActions = clipActionsRef.current;
-    if (pendingSelection) {
-      event.preventDefault();
-      clipActions.copySelection(pendingSelection);
-      return;
-    }
+  };
+}
 
-    if (selectedClip) {
-      event.preventDefault();
-      clipActions.copy(selectedClip);
-      return;
-    }
+export const copyShortcut = clipboardShortcut(
+  "clipboard.copy",
+  "Mod+C",
+  "copy",
+);
 
-    if (!selectedSourceSpan) {
-      return;
-    }
-
-    event.preventDefault();
-    sourceClipActionsRef.current.copy(selectedSourceSpan);
-  },
-};
-
-export const cutShortcut: Shortcut = {
-  id: "clipboard.cut",
-  keys: ["Mod+X"],
-  when: canEditTimeline,
-  run: (
-    {
-      clipActionsRef,
-      pendingSelection,
-      selectedClip,
-      selectedSourceSpan,
-      sourceClipActionsRef,
-    },
-    event,
-  ) => {
-    const clipActions = clipActionsRef.current;
-    if (pendingSelection) {
-      event.preventDefault();
-      clipActions.cutSelection(pendingSelection);
-      return;
-    }
-
-    if (selectedClip) {
-      event.preventDefault();
-      clipActions.cut(selectedClip);
-      return;
-    }
-
-    if (!selectedSourceSpan) {
-      return;
-    }
-
-    event.preventDefault();
-    sourceClipActionsRef.current.cut(selectedSourceSpan);
-  },
-};
+export const cutShortcut = clipboardShortcut("clipboard.cut", "Mod+X", "cut");
 
 export const pasteShortcut: Shortcut = {
   id: "clipboard.paste",

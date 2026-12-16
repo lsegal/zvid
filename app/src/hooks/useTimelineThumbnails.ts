@@ -96,9 +96,10 @@ export function useTimelineThumbnails({
     const secondsPerPx = quartersToSeconds(1, bpm) / quarterPx;
     for (const [pieceKey, clip] of pieces) {
       const media = clip.mediaId ? mediaItemsById.get(clip.mediaId) : undefined;
+      if (isPlaceholderClip(clip) || !media) {
+        continue;
+      }
       if (
-        isPlaceholderClip(clip) ||
-        !media ||
         !showsPicture(media) ||
         !media.previewUrl ||
         media.availability !== "ready"

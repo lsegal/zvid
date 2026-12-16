@@ -1,5 +1,4 @@
-import { CheckIcon, ChevronLeftIcon } from "@heroicons/react/24/solid";
-import { type CSSProperties, useRef } from "react";
+import { CheckIcon } from "@heroicons/react/24/solid";
 import {
   isTransitionEffectName,
   TYPE_KEY,
@@ -42,8 +41,8 @@ import { Knob } from "../ui/Knob";
 import { Select } from "../ui/select";
 import { FxAnimationGraph } from "./FxAnimationGraph";
 import type { FxChainProps } from "./FxChain";
+import { FxSectionFrame } from "./FxSectionFrame";
 import type { FxEditMode, FxSetParameter } from "./types";
-import { useDeviceFit } from "./use-device-fit";
 
 type FxAnimationPanelProps = {
   device: FxDevice;
@@ -64,8 +63,7 @@ const ANIMATION_MODE_LABELS = {
   lfo: "LFO",
 } as const;
 
-// A section's layouts for a short panel: its usual two rows, then one.
-export const SECTION_LAYOUT_COUNT = 2;
+export { SECTION_LAYOUT_COUNT } from "./FxSectionFrame";
 
 const LFO_SYNC_OPTIONS = ["Off", "On"] as const;
 
@@ -80,45 +78,41 @@ export function FxAnimationPanel({
   onSetAnimation,
   onSetParameter,
 }: FxAnimationPanelProps) {
-  const sectionRef = useRef<HTMLElement>(null);
-  const layout = useDeviceFit(
-    sectionRef,
-    [
-      device.effectName,
-      animation.mode,
-      animation.lfo?.sync,
-      Boolean(animation.clip.transition),
-    ].join(),
-    SECTION_LAYOUT_COUNT,
-    !collapsed,
+  return (
+    <FxSectionFrame
+      bypassed={bypassed}
+      collapsed={collapsed}
+      device={device}
+      graph={<FxAnimationGraph animation={animation} device={device} />}
+      layoutKey={[
+        device.effectName,
+        animation.mode,
+        animation.lfo?.sync,
+        Boolean(animation.clip.transition),
+      ].join()}
+      name="Animation"
+      onToggleCollapsed={onToggleCollapsed}
+    >
+      <FxAnimationControls
+        animation={animation}
+        device={device}
+        onSetAnimation={onSetAnimation}
+        onSetParameter={onSetParameter}
+      />
+    </FxSectionFrame>
   );
-  const style = { "--fx-accent": device.accent } as CSSProperties;
-  const label = `${device.name} animation`;
-  const className = [
-    "fx-animation-panel",
-    collapsed ? "fx-animation-panel--collapsed" : "",
-    bypassed ? "fx-animation-panel--bypassed" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+}
 
-  if (collapsed) {
-    return (
-      <section aria-label={label} className={className} style={style}>
-        <button
-          aria-expanded={false}
-          aria-label={`Expand ${label}`}
-          className="fx-device-panel__strip"
-          onClick={onToggleCollapsed}
-          title={`Expand ${label}`}
-          type="button"
-        >
-          <span>Animation</span>
-        </button>
-      </section>
-    );
-  }
-
+// The expanded Animation section's controls: its Mode, then the mode's own.
+function FxAnimationControls({
+  device,
+  animation,
+  onSetAnimation,
+  onSetParameter,
+}: Pick<
+  FxAnimationPanelProps,
+  "device" | "animation" | "onSetAnimation" | "onSetParameter"
+>) {
   const set = (next: EffectAnimation, mode: FxEditMode = "commit") =>
     onSetAnimation?.(device, next, mode);
   const setClip = (patch: Partial<EffectAnimation["clip"]>) =>
@@ -154,108 +148,113 @@ export function FxAnimationPanel({
   };
 
   return (
-    <section
-      aria-label={label}
-      className={className}
-      data-fx-layout={layout || undefined}
-      ref={sectionRef}
-      style={style}
-    >
-      <header className="fx-animation-panel__title">
-        <span className="fx-animation-panel__name">Animation</span>
-        <FxAnimationGraph animation={animation} device={device} />
-        <button
-          aria-expanded
-          aria-label={`Collapse ${label}`}
-          className="fx-device-panel__collapse"
-          onClick={onToggleCollapsed}
-          title={`Collapse ${label}`}
-          type="button"
-        >
-          <ChevronLeftIcon aria-hidden="true" />
-        </button>
-      </header>
-      <div className="fx-animation-panel__body">
-        {modes.length > 1 ? (
+    <>
+      {modes.length > 1 ? (
+        <FxAnimationSegmented
+          label="Mode"
+          onChange={(mode) => set({ ...animation, mode })}
+          optionLabel={(mode) => ANIMATION_MODE_LABELS[mode]}
+          options={modes}
+          value={animation.mode}
+        />
+      ) : null}
+      {lfo ? (
+        <FxLfoControls device={device} lfo={lfo} onChange={setLfo} />
+      ) : !reactive ? (
+        <>
           <FxAnimationSegmented
-            label="Mode"
-            onChange={(mode) => set({ ...animation, mode })}
-            optionLabel={(mode) => ANIMATION_MODE_LABELS[mode]}
-            options={modes}
-            value={animation.mode}
+            label="Timing"
+            onChange={(timing) => setClip({ timing })}
+            options={getClipTimings(device.effectName)}
+            value={animation.clip.timing}
           />
-        ) : null}
-        {lfo ? (
-          <FxLfoControls device={device} lfo={lfo} onChange={setLfo} />
-        ) : !reactive ? (
-          <>
+          <FxAnimationSelect
+            label="Motion In"
+            onChange={(motionIn) => setClip({ motionIn })}
+            options={CLIP_MOTIONS}
+            value={animation.clip.motionIn}
+          />
+          <FxAnimationSelect
+            label="Motion Out"
+            onChange={(motionOut) => setClip({ motionOut })}
+            options={CLIP_MOTIONS}
+            value={animation.clip.motionOut}
+          />
+          {/* An Order also picks how its clips enter and exit. */}
+          {animation.clip.transition ? (
             <FxAnimationSegmented
-              label="Timing"
-              onChange={(timing) => setClip({ timing })}
-              options={getClipTimings(device.effectName)}
-              value={animation.clip.timing}
+              label="Transition"
+              onChange={(transition) => setClip({ transition })}
+              options={ORDER_TRANSITIONS}
+              value={animation.clip.transition}
             />
+          ) : null}
+          {transitionType?.options ? (
             <FxAnimationSelect
-              label="Motion In"
-              onChange={(motionIn) => setClip({ motionIn })}
-              options={CLIP_MOTIONS}
-              value={animation.clip.motionIn}
+              label="Type"
+              onChange={(type) =>
+                onSetParameter?.(device, TYPE_KEY, type, "commit")
+              }
+              options={transitionType.options}
+              value={transitionType.stringValue ?? transitionType.display}
             />
-            <FxAnimationSelect
-              label="Motion Out"
-              onChange={(motionOut) => setClip({ motionOut })}
-              options={CLIP_MOTIONS}
-              value={animation.clip.motionOut}
-            />
-            {/* An Order also picks how its clips enter and exit. */}
-            {animation.clip.transition ? (
-              <FxAnimationSegmented
-                label="Transition"
-                onChange={(transition) => setClip({ transition })}
-                options={ORDER_TRANSITIONS}
-                value={animation.clip.transition}
-              />
-            ) : null}
-            {transitionType?.options ? (
-              <FxAnimationSelect
-                label="Type"
-                onChange={(type) =>
-                  onSetParameter?.(device, TYPE_KEY, type, "commit")
-                }
-                options={transitionType.options}
-                value={transitionType.stringValue ?? transitionType.display}
-              />
-            ) : null}
-          </>
-        ) : (
-          <>
-            <FxAnimationSegmented
-              label="Timing"
-              onChange={(timing) => setReactive({ timing })}
-              options={ANIMATION_TIMINGS}
-              value={reactive.timing}
-            />
-            <FxReactiveKnobs
-              defaults={createDefaultAnimation(device.effectName)?.reactive}
-              device={device}
-              onChange={setReactive}
-              reactive={reactive}
-            />
-            <FxAnimationSelect
-              label="Motion"
-              onChange={(motion) => setReactive({ motion })}
-              options={REACTIVE_MOTIONS}
-              value={reactive.motion}
-            />
-            <FxAnimatedParametersControl
-              device={device}
-              onChange={(parameters) => setReactive({ parameters })}
-              selected={reactive.parameters}
-            />
-          </>
-        )}
-      </div>
-    </section>
+          ) : null}
+        </>
+      ) : (
+        <FxReactiveControls
+          defaults={createDefaultAnimation(device.effectName)?.reactive}
+          device={device}
+          onChange={setReactive}
+          reactive={reactive}
+        />
+      )}
+    </>
+  );
+}
+
+// Reactive mode's controls, which an audio device's Transient modulation
+// shares: Timing, the Reactivity and Amplitude knobs, Motion and the
+// Parameters it moves.
+export function FxReactiveControls({
+  device,
+  reactive,
+  onChange,
+  defaults,
+  available,
+}: {
+  device: FxDevice;
+  reactive: ReactiveAnimation;
+  onChange: (patch: Partial<ReactiveAnimation>, mode?: FxEditMode) => void;
+  defaults?: ReactiveAnimation;
+  available?: readonly AnimatableParameter[];
+}) {
+  return (
+    <>
+      <FxAnimationSegmented
+        label="Timing"
+        onChange={(timing) => onChange({ timing })}
+        options={ANIMATION_TIMINGS}
+        value={reactive.timing}
+      />
+      <FxReactiveKnobs
+        defaults={defaults}
+        device={device}
+        onChange={onChange}
+        reactive={reactive}
+      />
+      <FxAnimationSelect
+        label="Motion"
+        onChange={(motion) => onChange({ motion })}
+        options={REACTIVE_MOTIONS}
+        value={reactive.motion}
+      />
+      <FxAnimatedParametersControl
+        available={available}
+        device={device}
+        onChange={(parameters) => onChange({ parameters })}
+        selected={reactive.parameters}
+      />
+    </>
   );
 }
 

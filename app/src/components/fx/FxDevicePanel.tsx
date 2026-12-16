@@ -282,6 +282,12 @@ export function FxDevicePanel({
       {row.knobs.map(renderControl)}
     </fieldset>
   ));
+  // Every control in one grid, for a device without labeled knob rows.
+  const flatSettings = device.parameters.length ? (
+    [...controls, ...knobs].map(renderControl)
+  ) : (
+    <p className="fx-device-panel__empty">No settings</p>
+  );
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the name button handles the keyboard
@@ -418,11 +424,7 @@ export function FxDevicePanel({
             gridTemplateColumns: `repeat(${device.knobColumns ?? knobColumnCount(knobs.length)}, auto)`,
           }}
         >
-          {device.parameters.length ? (
-            [...controls, ...knobs].map(renderControl)
-          ) : (
-            <p className="fx-device-panel__empty">No settings</p>
-          )}
+          {flatSettings}
         </div>
       )}
     </section>

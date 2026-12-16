@@ -436,9 +436,10 @@ export function sessionSettingsFromProject(
 }
 
 function sameEncoding(a: SessionEncoding, b: SessionEncoding) {
+  if (a.videoCodec !== b.videoCodec || a.quality !== b.quality) {
+    return false;
+  }
   return (
-    a.videoCodec === b.videoCodec &&
-    a.quality === b.quality &&
     a.customBitrateMbps === b.customBitrateMbps &&
     a.audioBitrateKbps === b.audioBitrateKbps &&
     a.audioSampleRate === b.audioSampleRate

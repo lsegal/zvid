@@ -60,13 +60,10 @@ export function isContextMenuKey(event: {
     return true;
   }
 
-  return (
-    event.key === "F10" &&
-    event.shiftKey &&
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey
-  );
+  if (event.key !== "F10" || !event.shiftKey) {
+    return false;
+  }
+  return !event.altKey && !event.ctrlKey && !event.metaKey;
 }
 
 /**

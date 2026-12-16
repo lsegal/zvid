@@ -39,12 +39,25 @@ const OFFSET_EPSILON_SECONDS = 1e-6;
 // Whether two clips show the same content, as the pieces of a split clip
 // do: the same thing drawn, with each song second at the same source time.
 function sameContent(left: ContinuityClip, right: ContinuityClip) {
+  return sameSource(left, right) && sameSourceTiming(left, right);
+}
+
+// Whether two clips draw the same thing: the same kind, source and media,
+// both shown or both hidden.
+function sameSource(left: ContinuityClip, right: ContinuityClip) {
+  if (left.kind !== right.kind || left.sourceTrackId !== right.sourceTrackId) {
+    return false;
+  }
   return (
-    left.kind === right.kind &&
-    left.sourceTrackId === right.sourceTrackId &&
     left.mediaPath === right.mediaPath &&
     left.mediaId === right.mediaId &&
-    Boolean(left.hidden) === Boolean(right.hidden) &&
+    Boolean(left.hidden) === Boolean(right.hidden)
+  );
+}
+
+// Whether each song second maps to the same source time in both clips.
+function sameSourceTiming(left: ContinuityClip, right: ContinuityClip) {
+  return (
     Math.abs(left.sourceOffsetSeconds - right.sourceOffsetSeconds) <
       OFFSET_EPSILON_SECONDS &&
     JSON.stringify(left.warp ?? null) === JSON.stringify(right.warp ?? null)

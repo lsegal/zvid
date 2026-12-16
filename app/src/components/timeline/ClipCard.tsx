@@ -1,4 +1,10 @@
-import { type Dispatch, memo, type SetStateAction, useRef } from "react";
+import {
+  type Dispatch,
+  memo,
+  type PointerEvent as ReactPointerEvent,
+  type SetStateAction,
+  useRef,
+} from "react";
 import { type Filmstrip, getClipPieceKey } from "../../app/filmstrip.ts";
 import { formatDuration } from "../../app/format.ts";
 import type { getShortcutLabels } from "../../app/shortcut-labels.ts";
@@ -90,6 +96,26 @@ type ClipCardProps = {
   collapsed?: boolean;
 } & ClipCardContext;
 
+// The first piece of a clip, and its media, when the card shows that piece's
+// first frame: the piece starts where the clip does and shows an online
+// picture.
+function getFirstFrame(
+  clip: ArrangementClip,
+  piece: ArrangementClip | undefined,
+  mediaItemsById: ReadonlyMap<string, MediaItem>,
+) {
+  const media =
+    piece?.mediaId && piece.startQ === clip.startQ
+      ? mediaItemsById.get(piece.mediaId)
+      : undefined;
+  const online =
+    piece !== undefined &&
+    media !== undefined &&
+    showsPicture(media) &&
+    describeClipMediaState(piece, media.availability) === "online";
+  return online ? { piece, media } : undefined;
+}
+
 // An arrangement clip: its body, which selects, moves or Ctrl/Cmd-drags a
 // duplicate, the trim handles either side, and its fill, text or FX badge,
 // media sync skeleton, and the filmstrip and waveform of each piece of its
@@ -148,31 +174,23 @@ export const ClipCard = memo(function ClipCard({
   const mediaState = describeClipMediaState(clip, media?.availability);
   const pieces = clipPieces.get(clip.id) ?? [];
   // The first frame it shows, when it starts with one and has no filmstrip.
-  const firstPiece = pieces[0];
-  const firstPieceMedia = firstPiece?.mediaId
-    ? mediaItemsById.get(firstPiece.mediaId)
-    : undefined;
-  const thumbnailUrl =
-    !collapsed &&
-    firstPiece &&
-    firstPiece.startQ === clip.startQ &&
-    firstPieceMedia &&
-    showsPicture(firstPieceMedia) &&
-    describeClipMediaState(firstPiece, firstPieceMedia.availability) ===
-      "online"
-      ? (thumbnails.get(
-          getThumbnailCacheKey(
-            firstPieceMedia.id,
-            getClipThumbnailTimeSeconds(
-              firstPiece,
-              firstPieceMedia.durationSeconds,
-              bpm,
-            ),
-            clipFilmstrips.get(getClipPieceKey(clip.id, 0))?.size,
+  const firstFrame = collapsed
+    ? undefined
+    : getFirstFrame(clip, pieces[0], mediaItemsById);
+  const thumbnailUrl = firstFrame
+    ? (thumbnails.get(
+        getThumbnailCacheKey(
+          firstFrame.media.id,
+          getClipThumbnailTimeSeconds(
+            firstFrame.piece,
+            firstFrame.media.durationSeconds,
+            bpm,
           ),
-          `clip:${getClipPieceKey(clip.id, 0)}`,
-        ) ?? firstPieceMedia.thumbnailUrl)
-      : undefined;
+          clipFilmstrips.get(getClipPieceKey(clip.id, 0))?.size,
+        ),
+        `clip:${getClipPieceKey(clip.id, 0)}`,
+      ) ?? firstFrame.media.thumbnailUrl)
+    : undefined;
   const filmstrip = pieces.some((_, index) =>
     clipFilmstrips.has(getClipPieceKey(clip.id, index)),
   );
@@ -218,6 +236,29 @@ export const ClipCard = memo(function ClipCard({
     : undefined;
   const fxLabel = isFxClip(clip) ? describeFxClip(effects, clip.id) : undefined;
 
+  // Pressing a trim handle selects the clip and starts trimming that edge.
+  const startTrim = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    kind: "resize-start" | "resize-end",
+  ) => {
+    if (isContextMenuPress(event, shortcutLabels.mac)) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    setPendingSelection(null);
+    setDragPreviewClips(null);
+    setSelectedClipId(clip.id);
+    setDragState({
+      kind,
+      pointerId: event.pointerId,
+      clipId: clip.id,
+      pointerStartX: event.clientX,
+      originStartQ: clip.startQ,
+      originDurationQ: durationQ,
+    });
+  };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut; the context-menu key and Shift+F10 open the same menu on the selected clip
     <div
@@ -269,25 +310,7 @@ export const ClipCard = memo(function ClipCard({
       ))}
       <button
         className={`clip-card__handle clip-card__handle--start${trimmingStart ? " clip-card__handle--trimming" : ""}`}
-        onPointerDown={(event) => {
-          if (isContextMenuPress(event, shortcutLabels.mac)) {
-            return;
-          }
-
-          event.preventDefault();
-          event.stopPropagation();
-          setPendingSelection(null);
-          setDragPreviewClips(null);
-          setSelectedClipId(clip.id);
-          setDragState({
-            kind: "resize-start",
-            pointerId: event.pointerId,
-            clipId: clip.id,
-            pointerStartX: event.clientX,
-            originStartQ: clip.startQ,
-            originDurationQ: durationQ,
-          });
-        }}
+        onPointerDown={(event) => startTrim(event, "resize-start")}
         type="button"
       />
       <button
@@ -433,25 +456,7 @@ export const ClipCard = memo(function ClipCard({
       </button>
       <button
         className={`clip-card__handle clip-card__handle--end${trimmingEnd ? " clip-card__handle--trimming" : ""}`}
-        onPointerDown={(event) => {
-          if (isContextMenuPress(event, shortcutLabels.mac)) {
-            return;
-          }
-
-          event.preventDefault();
-          event.stopPropagation();
-          setPendingSelection(null);
-          setDragPreviewClips(null);
-          setSelectedClipId(clip.id);
-          setDragState({
-            kind: "resize-end",
-            pointerId: event.pointerId,
-            clipId: clip.id,
-            pointerStartX: event.clientX,
-            originStartQ: clip.startQ,
-            originDurationQ: durationQ,
-          });
-        }}
+        onPointerDown={(event) => startTrim(event, "resize-end")}
         type="button"
       />
     </div>

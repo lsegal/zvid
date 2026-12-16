@@ -364,6 +364,17 @@ export const ORDER_RUNS_FIRST_NOTE =
 
 // Devices for a layer: the layer's own stack, then the Global stack, then
 // the selected clip's own stack (`clipTrackId`), which is processed first.
+// Whether `device`, at `index` in an FX clip's stack, is an Order below the
+// top with no other warning to show.
+function isLateOrder(device: FxDevice, index: number) {
+  return (
+    index > 0 &&
+    !device.warning &&
+    !device.unsupported &&
+    isOrderEffectName(device.effectName)
+  );
+}
+
 export function mapSessionEffectsToDevices(
   effects: SessionEffect[],
   laneId: string | undefined,
@@ -401,11 +412,7 @@ export function mapSessionEffectsToDevices(
       );
       // An FX clip arranges the layers beneath it before any of its other
       // effects run, wherever its Order sits in the stack.
-      return clipScope === "fxClip" &&
-        index > 0 &&
-        !device.warning &&
-        !device.unsupported &&
-        isOrderEffectName(effect.effectName)
+      return clipScope === "fxClip" && isLateOrder(device, index)
         ? { ...device, warning: ORDER_RUNS_FIRST_NOTE }
         : device;
     });

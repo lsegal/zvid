@@ -5,10 +5,12 @@
 //! resolution, the audio-to-control-thread ring and swap cell, the timed
 //! input-audio tap, and the link to the optional Live companion script.
 //! Nothing here touches cameras, hosts or UI; the only I/O is locating
-//! Documents and the companion's localhost UDP socket.
+//! Documents, the companion's localhost UDP socket, and the format layers'
+//! shared diagnostic log.
 
 pub mod clock;
 pub mod live;
+pub mod log;
 pub mod naming;
 pub mod paths;
 pub mod ring;

@@ -9,6 +9,7 @@ import {
   DropdownMenuSubTrigger,
 } from "./ui/dropdown-menu";
 import "./dropdown-menu-entries.css";
+import { positionKey } from "./position-key.ts";
 
 /**
  * Renders context-menu entries (context-menu.ts) as dropdown items, so a
@@ -21,8 +22,7 @@ export function DropdownMenuEntries({
 }) {
   return entries.map((entry, index) => {
     if (entry.type === "separator") {
-      // biome-ignore lint/suspicious/noArrayIndexKey: separators have no id and never move
-      return <DropdownMenuSeparator key={`separator-${index}`} />;
+      return <DropdownMenuSeparator key={positionKey(index, "separator-")} />;
     }
 
     if (entry.submenu) {

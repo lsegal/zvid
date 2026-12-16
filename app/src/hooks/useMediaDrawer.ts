@@ -20,6 +20,10 @@ import {
   parseMediaDrawerPrefs,
   selectMediaDrawerTab,
 } from "../components/media/media-drawer-model.ts";
+import {
+  handleWidthResizeKeyDown,
+  releaseHeldPointerCapture,
+} from "./width-resize-handle.ts";
 
 function readMediaDrawerPrefs() {
   try {
@@ -137,33 +141,22 @@ export function useMediaDrawer({ editorGridWidth }: MediaDrawerInputs) {
 
     resizeRef.current = null;
     setIsResizing(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
+    releaseHeldPointerCapture(event);
   }
 
   function handleResizeKeyDown(event: ReactKeyboardEvent<HTMLHRElement>) {
-    let nextWidth: number;
-    switch (event.key) {
-      case "ArrowRight":
-        nextWidth = effectiveWidth + MEDIA_DRAWER_RESIZE_KEY_STEP;
-        break;
-      case "ArrowLeft":
-        nextWidth = effectiveWidth - MEDIA_DRAWER_RESIZE_KEY_STEP;
-        break;
-      case "Home":
-        nextWidth = MEDIA_DRAWER_MIN_WIDTH;
-        break;
-      case "End":
-        nextWidth = maxWidth;
-        break;
-      default:
-        return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    commitWidth(nextWidth);
+    handleWidthResizeKeyDown(
+      event,
+      {
+        width: effectiveWidth,
+        step: MEDIA_DRAWER_RESIZE_KEY_STEP,
+        min: MEDIA_DRAWER_MIN_WIDTH,
+        max: maxWidth,
+        // The drawer sits to the left of the handle.
+        growKey: "ArrowRight",
+      },
+      commitWidth,
+    );
   }
 
   return {

@@ -18,6 +18,7 @@ import {
 } from "../../prompt/prompt-agent";
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import "./prompt-palette.css";
+import { positionKey } from "../position-key.ts";
 
 type PromptPaletteProps = {
   open: boolean;
@@ -50,8 +51,7 @@ function StepList({ steps }: { steps: PromptStep[] }) {
       {steps.map((step, index) => (
         <li
           // Steps only append, so their order is stable.
-          // biome-ignore lint/suspicious/noArrayIndexKey: append-only list
-          key={index}
+          key={positionKey(index)}
           className={step.ok ? undefined : "prompt-palette__step--failed"}
           title={step.message}
         >
@@ -119,6 +119,11 @@ export function PromptPalette({
   // The web app can't sign in, so it points to the desktop app instead.
   const unavailable = status?.available === false;
   const running = run.kind === "running";
+  // The signed-in account, after the plan name.
+  const accountSuffix = status?.email ? ` · ${status.email}` : "";
+  const signInPrompt = status?.signedIn
+    ? "Allow zvid to use your ChatGPT plan to run prompts."
+    : "Prompts run on your ChatGPT plan. No API key needed.";
 
   async function signIn() {
     if (!status) return;
@@ -312,7 +317,7 @@ export function PromptPalette({
             <>
               <span>
                 Using ChatGPT plan
-                {connection.status.email ? ` · ${connection.status.email}` : ""}
+                {accountSuffix}
               </span>
               {manageUsage}
               <button
@@ -326,11 +331,7 @@ export function PromptPalette({
             </>
           ) : (
             <>
-              <span>
-                {connection.status.signedIn
-                  ? "Allow zvid to use your ChatGPT plan to run prompts."
-                  : "Prompts run on your ChatGPT plan. No API key needed."}
-              </span>
+              <span>{signInPrompt}</span>
               <button
                 className="prompt-palette__chatgpt"
                 onClick={() => void signIn()}

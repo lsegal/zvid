@@ -459,9 +459,10 @@ export function sameNotes(
     left.length === right.length &&
     left.every((note, index) => {
       const other = right[index];
+      if (note.pitch !== other.pitch || note.start !== other.start) {
+        return false;
+      }
       return (
-        note.pitch === other.pitch &&
-        note.start === other.start &&
         note.length === other.length &&
         note.velocity === other.velocity &&
         JSON.stringify(note.expression) === JSON.stringify(other.expression)

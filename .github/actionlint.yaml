@@ -1,0 +1,8 @@
+# Local composite actions are referenced as `$/.github/actions/...` rather
+# than `./.github/actions/...` so zizmor's self-repository audit passes
+# (#1690). actionlint does not know the `$/` form yet, so ignore that one
+# message for local action references.
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      - 'specifying action "\$/\.github/actions/[^"]+" in invalid format'

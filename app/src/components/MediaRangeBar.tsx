@@ -31,6 +31,23 @@ const POINT_LABELS = { in: "In", out: "Out" } as const;
 // never reach the timeline.
 const MEDIA_RANGE_KEY_SCOPE = ".media-preview, .media-drawer";
 
+function isPointKey(key: string): boolean {
+  return key === "i" || key === "o";
+}
+
+function isModifiedOrRepeat(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.metaKey || event.altKey || event.repeat;
+}
+
+// Whether a key press lands in a field that takes text. The scrub bar is an
+// input, but not one that takes text.
+function takesText(target: EventTarget | null): boolean {
+  if (!isEditableEventTarget(target)) {
+    return false;
+  }
+  return !(target instanceof HTMLInputElement && target.type === "range");
+}
+
 type MediaRangeBarProps = {
   media: MediaItem;
   // The player's duration, which places the markers along the scrub bar.
@@ -238,21 +255,10 @@ export function MediaRangeControls({
 
     function onKeyDown(event: KeyboardEvent) {
       const key = event.key.toLowerCase();
-      if (
-        (key !== "i" && key !== "o") ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.repeat ||
-        // The scrub bar is an input, but not one that takes text.
-        (isEditableEventTarget(event.target) &&
-          !(
-            event.target instanceof HTMLInputElement &&
-            event.target.type === "range"
-          )) ||
-        !active ||
-        !inScope(event.target)
-      ) {
+      if (!isPointKey(key) || isModifiedOrRepeat(event)) {
+        return;
+      }
+      if (takesText(event.target) || !active || !inScope(event.target)) {
         return;
       }
       event.preventDefault();

@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type Dispatch,
   memo,
   type PointerEvent as ReactPointerEvent,
@@ -78,6 +79,22 @@ export type SourceSpanContext = {
   locked: boolean;
 };
 
+// A CSS `url()` of `url`, if there is one.
+function cssUrl(url: string | null | undefined) {
+  return url ? `url(${url})` : undefined;
+}
+
+// The span's still thumbnail, covering it, if it has one.
+function thumbStyle(url: string | null | undefined): CSSProperties | undefined {
+  return url
+    ? {
+        backgroundImage: `url(${url})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : undefined;
+}
+
 type SourceSpanProps = {
   clip: SourceSpanClip;
   // In a collapsed source track: a plain bar with its name, without frames
@@ -139,6 +156,10 @@ export const SourceSpan = memo(function SourceSpan({
   const mediaSync = media
     ? describeMediaSync(remoteMediaProgress.get(media.id), media.availability)
     : null;
+  // The span's still frame, shown when nothing else fills it.
+  const stillThumb = collapsed ? null : (
+    <div className="source-span__thumb" style={thumbStyle(thumbnailUrl)} />
+  );
   const widthPx = getClipDurationQ(clip, bpm) * quarterPx;
   const waveformRange = getSourceSpanWaveformRange(
     clip,
@@ -313,25 +334,14 @@ export const SourceSpan = memo(function SourceSpan({
                 style={{
                   left: tile.leftPx,
                   width: tile.widthPx,
-                  backgroundImage: tileUrl ? `url(${tileUrl})` : undefined,
+                  backgroundImage: cssUrl(tileUrl),
                 }}
               />
             );
           })}
         </span>
-      ) : collapsed ? null : (
-        <div
-          className="source-span__thumb"
-          style={
-            thumbnailUrl
-              ? {
-                  backgroundImage: `url(${thumbnailUrl})`,
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                }
-              : undefined
-          }
-        />
+      ) : (
+        stillThumb
       )}
       {waveformOverlay ? (
         <ClipWaveform

@@ -21,6 +21,7 @@ import {
   VELOCITY_MIN,
   velocityAt,
 } from "../../piano-roll-velocity.ts";
+import { positionKey } from "../position-key.ts";
 
 // The lane's top edge, which resizes it, and the room it leaves above the
 // tallest stem.
@@ -285,8 +286,7 @@ export function PianoRollVelocity({
             className={`piano-roll__stem${selectedKeys.has(noteKey(note)) ? " piano-roll__stem--selected" : ""}`}
             data-stem-index={index}
             // Notes have no ids; a drag keeps each note's index.
-            // biome-ignore lint/suspicious/noArrayIndexKey: see above
-            key={index}
+            key={positionKey(index)}
             onKeyDown={(event) => handleStemKeyDown(event, index)}
             role="slider"
             style={{

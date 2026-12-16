@@ -148,7 +148,11 @@ export function useMarqueeSelection({
         event.button !== 0 ||
         event.ctrlKey ||
         event.metaKey ||
-        event.pointerType === "touch" ||
+        event.pointerType === "touch"
+      ) {
+        return;
+      }
+      if (
         !(target instanceof HTMLElement) ||
         !target.classList.contains("track-row__content--source")
       ) {

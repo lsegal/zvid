@@ -2,6 +2,7 @@ import { ChevronRightIcon } from "@heroicons/react/24/solid";
 import { useRef, useState } from "react";
 import type { ContextMenuEntry, ContextMenuItem } from "../../context-menu.ts";
 import { useSheetPresence } from "../../hooks/useSheetPresence.ts";
+import { positionKey } from "../position-key.ts";
 import { MenuSheetFrame, navigateMenuSheet } from "./MenuSheetFrame.tsx";
 
 type MenuSheetProps = {
@@ -67,8 +68,7 @@ function OpenMenuSheet({
         entry.type === "separator" ? (
           <hr
             className="mobile-menu-sheet__separator"
-            // biome-ignore lint/suspicious/noArrayIndexKey: separators have no id and the list doesn't reorder
-            key={`separator-${index}`}
+            key={positionKey(index, "separator-")}
           />
         ) : (
           <button

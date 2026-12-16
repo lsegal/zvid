@@ -3,6 +3,7 @@
 import type { WebGlResources } from "./composition-draw.ts";
 import type { QuadAxes } from "./composition-transform.ts";
 import type { TextureRegion } from "./fx-shaders/chain.ts";
+import { activateProgram } from "./fx-shaders/gl.ts";
 
 export type CompositeUniforms = QuadAxes & {
   opacity: number;
@@ -25,8 +26,7 @@ export function bindCompositeState(
   const { gl, uniforms } = resources;
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
   gl.viewport(0, 0, width, height);
-  // biome-ignore lint/correctness/useHookAtTopLevel: WebGLRenderingContext.useProgram is not a React hook.
-  gl.useProgram(resources.program);
+  activateProgram(gl, resources.program);
   gl.bindBuffer(gl.ARRAY_BUFFER, resources.positionBuffer);
   gl.enableVertexAttribArray(uniforms.position);
   gl.vertexAttribPointer(uniforms.position, 2, gl.FLOAT, false, 0, 0);

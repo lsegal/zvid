@@ -169,10 +169,10 @@ export function useWorkspacePersistence({
   const workspaceBusyRef = useRef(false);
   // Playback and gestures change the session many times a second; it is
   // saved once they stop.
+  const dragging = dragState || timelineDragState;
   workspaceBusyRef.current = Boolean(
     isPlaying ||
-      dragState ||
-      timelineDragState ||
+      dragging ||
       isTimelineAudibleScrubbing ||
       projectHistory.transientBase !== undefined,
   );

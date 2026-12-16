@@ -33,9 +33,7 @@ import {
   type ProjectHistoryState,
   projectHistoryReducer,
 } from "../project-history";
-import { redoShortcut, undoShortcut } from "../shortcuts/history.ts";
-import { matchesShortcutKey } from "../shortcuts/keys.ts";
-import type { Shortcut, ShortcutContext } from "../shortcuts/types.ts";
+import { useHistoryShortcuts } from "./history-shortcuts.ts";
 
 // A text clip's editing surfaces as App wires them: the preview's transform
 // overlay with its on-canvas text editor (usePreview), the FX panel, and
@@ -62,7 +60,6 @@ export type TextWorkspaceProps = {
   onChange?: (history: ProjectHistoryState<ProjectState>) => void;
 };
 
-const HISTORY_SHORTCUTS: Shortcut[] = [undoShortcut, redoShortcut];
 const noop = () => {};
 
 export function TextWorkspace({
@@ -135,22 +132,7 @@ export function TextWorkspace({
     [],
   );
 
-  useEffect(() => {
-    const context = {
-      handleUndo: () => dispatchProject({ type: "undo" }),
-      handleRedo: () => dispatchProject({ type: "redo" }),
-    } as unknown as ShortcutContext;
-    const onKeyDown = (event: KeyboardEvent) => {
-      const shortcut = HISTORY_SHORTCUTS.find(
-        (candidate) =>
-          candidate.keys.some((key) => matchesShortcutKey(key, event)) &&
-          (candidate.when?.(context, event) ?? true),
-      );
-      shortcut?.run(context, event);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  useHistoryShortcuts(dispatchProject);
 
   const fxEditing = useFxEditing({
     dispatchProject,

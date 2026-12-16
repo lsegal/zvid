@@ -1,21 +1,21 @@
 import { afterAll, describe, expect, test } from "vitest";
-import { CompositionRenderer } from "../../CompositionPlayer.tsx";
+import { CompositionRenderer } from "../../../CompositionPlayer.tsx";
 import {
   fillState,
   layerEffect,
   type Parameter,
   parameters,
-} from "../../component-test/fx-frames.ts";
+} from "../../../component-test/fx-frames.ts";
 import {
   type Frame,
   readCanvas,
   renderFrame,
-} from "../../component-test/fx-render.ts";
-import type { CompositionRendererState } from "../../composition-renderer-state.ts";
-import type { EffectPass } from "../../fx-shaders/types.ts";
-import { pass as bloomPass } from "../effects/bloom/pass.ts";
-import { pass as causticsPass } from "../effects/caustics/pass.ts";
-import { pass as refractionPass } from "../effects/refraction/pass.ts";
+} from "../../../component-test/fx-render.ts";
+import type { CompositionRendererState } from "../../../composition-renderer-state.ts";
+import type { EffectPass } from "../../../fx-shaders/types.ts";
+import { pass as bloomPass } from "../../effects/bloom/pass.ts";
+import { pass as causticsPass } from "../../effects/caustics/pass.ts";
+import { pass as refractionPass } from "../../effects/refraction/pass.ts";
 import { referencePass as bloomReference } from "./bloom.ts";
 import { referencePass as causticsReference } from "./caustics.ts";
 import { referencePass as refractionReference } from "./refraction.ts";

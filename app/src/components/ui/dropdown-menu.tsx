@@ -120,45 +120,48 @@ function DropdownMenuShortcut({
   );
 }
 
-const DropdownMenuContent = React.forwardRef<
-  React.ElementRef<typeof DropdownMenuPrimitive.Content>,
-  Props<typeof DropdownMenuPrimitive.Content>
->(({ className, sideOffset = 10, ...props }, ref) =>
-  usePhoneMenu() ? (
-    <PhoneMenuContent {...props} />
-  ) : (
-    <DropdownMenuPortal>
-      <DropdownMenuPrimitive.Content
-        ref={ref}
-        sideOffset={sideOffset}
-        className={cn("dropdown-menu-content", className)}
-        {...props}
-      />
-    </DropdownMenuPortal>
-  ),
-);
-DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName;
+type PanelProps = { className?: string; sideOffset?: number };
+
+// A menu panel: the phone's sheet inside a phone menu, and otherwise Radix's
+// panel, portaled with the dropdown's styling and offset from its trigger.
+function menuPanel<P extends PanelProps, E>(
+  Phone: React.ComponentType<Omit<P, keyof PanelProps>>,
+  Panel: React.ComponentType<P & React.RefAttributes<E>>,
+  defaultSideOffset: number,
+) {
+  const MenuPanel = React.forwardRef<E, P>(
+    ({ className, sideOffset = defaultSideOffset, ...props }, ref) => {
+      const rest = props as Omit<P, keyof PanelProps>;
+      if (usePhoneMenu()) {
+        return <Phone {...rest} />;
+      }
+      const panelProps = {
+        ...rest,
+        ref,
+        sideOffset,
+        className: cn("dropdown-menu-content", className),
+      } as P & React.RefAttributes<E>;
+      return (
+        <DropdownMenuPortal>
+          <Panel {...panelProps} />
+        </DropdownMenuPortal>
+      );
+    },
+  );
+  MenuPanel.displayName = (Panel as { displayName?: string }).displayName;
+  return MenuPanel;
+}
+
+const DropdownMenuContent = menuPanel<
+  Props<typeof DropdownMenuPrimitive.Content>,
+  React.ElementRef<typeof DropdownMenuPrimitive.Content>
+>(PhoneMenuContent, DropdownMenuPrimitive.Content, 10);
 
 // Submenus share the dropdown's panel styling and open beside their trigger.
-const DropdownMenuSubContent = React.forwardRef<
-  React.ElementRef<typeof DropdownMenuPrimitive.SubContent>,
-  Props<typeof DropdownMenuPrimitive.SubContent>
->(({ className, sideOffset = 6, ...props }, ref) =>
-  usePhoneMenu() ? (
-    <PhoneMenuSubContent {...props} />
-  ) : (
-    <DropdownMenuPortal>
-      <DropdownMenuPrimitive.SubContent
-        ref={ref}
-        sideOffset={sideOffset}
-        className={cn("dropdown-menu-content", className)}
-        {...props}
-      />
-    </DropdownMenuPortal>
-  ),
-);
-DropdownMenuSubContent.displayName =
-  DropdownMenuPrimitive.SubContent.displayName;
+const DropdownMenuSubContent = menuPanel<
+  Props<typeof DropdownMenuPrimitive.SubContent>,
+  React.ElementRef<typeof DropdownMenuPrimitive.SubContent>
+>(PhoneMenuSubContent, DropdownMenuPrimitive.SubContent, 6);
 
 export {
   DropdownMenu,

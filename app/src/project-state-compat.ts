@@ -355,10 +355,10 @@ export function migrateClipContentEffects(
         kind === "text" ||
         (targets.length && targets.length === laneClips.length)
       ) {
-        for (const effect of layerEffects) {
-          if (effect.trackId === laneId) {
-            removedIds.add(effect.id);
-          }
+        for (const effect of layerEffects.filter(
+          (layerEffect) => layerEffect.trackId === laneId,
+        )) {
+          removedIds.add(effect.id);
         }
       }
       for (const clip of targets) {

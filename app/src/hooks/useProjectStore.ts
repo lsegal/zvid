@@ -219,6 +219,13 @@ export type ProjectHistoryCommandsInputs = {
   setStatus: Dispatch<SetStateAction<string>>;
 };
 
+type HistoryDirection = "undo" | "redo";
+
+const HISTORY_STEP_WORDS = {
+  undo: { verb: "undo", done: "Undid" },
+  redo: { verb: "redo", done: "Redid" },
+} as const satisfies Record<HistoryDirection, { verb: string; done: string }>;
+
 // Undo and redo, which first end whatever gesture or text edit is open.
 // App calls this where it declared them, so the snapshot ref still syncs in
 // the same effect order.
@@ -244,93 +251,61 @@ export function useProjectHistoryCommands({
   // and redo wait until its commit records it as one step.
   const isGestureOpen = projectHistory.transientBase !== undefined;
 
-  const handleUndo = useCallback(() => {
-    if (!undoLabel) {
-      return;
-    }
-    if (isRecordingPassOpen) {
-      setStatus("Stop recording before you undo.");
-      return;
-    }
-    if (isGestureOpen) {
-      setStatus("Finish the change before you undo.");
-      return;
-    }
-    if (refuseReadOnlyEdit()) {
-      return;
-    }
+  // Undo or redo one step, unless a recording pass, gesture or read-only
+  // session stops it.
+  const stepHistory = useCallback(
+    (direction: HistoryDirection) => {
+      const { verb, done } = HISTORY_STEP_WORDS[direction];
+      const label = direction === "undo" ? undoLabel : redoLabel;
+      if (!label) {
+        return;
+      }
+      if (isRecordingPassOpen) {
+        setStatus(`Stop recording before you ${verb}.`);
+        return;
+      }
+      if (isGestureOpen) {
+        setStatus(`Finish the change before you ${verb}.`);
+        return;
+      }
+      if (refuseReadOnlyEdit()) {
+        return;
+      }
 
-    // An open text edit is committed first, so undo steps over it whole.
-    finishTextEdit();
-    stopTimelineAudibleScrub();
-    setIsPlaying(false);
-    setDragPreviewClips(null);
-    setDragState(null);
-    setPendingSelection(null);
-    setTimelineDragState(null);
-    dispatchProjectHistory({ type: "undo" });
-    setHasUnsavedChanges(true);
-    setStatus(formatHistoryStatus("Undid", undoLabel));
-  }, [
-    dispatchProjectHistory,
-    finishTextEdit,
-    isGestureOpen,
-    isRecordingPassOpen,
-    refuseReadOnlyEdit,
-    setDragPreviewClips,
-    setDragState,
-    setHasUnsavedChanges,
-    setIsPlaying,
-    setPendingSelection,
-    setStatus,
-    setTimelineDragState,
-    stopTimelineAudibleScrub,
-    undoLabel,
-  ]);
+      // An open text edit is committed first, so undo and redo step over it
+      // whole.
+      finishTextEdit();
+      stopTimelineAudibleScrub();
+      setIsPlaying(false);
+      setDragPreviewClips(null);
+      setDragState(null);
+      setPendingSelection(null);
+      setTimelineDragState(null);
+      dispatchProjectHistory({ type: direction });
+      setHasUnsavedChanges(true);
+      setStatus(formatHistoryStatus(done, label));
+    },
+    [
+      dispatchProjectHistory,
+      finishTextEdit,
+      isGestureOpen,
+      isRecordingPassOpen,
+      redoLabel,
+      refuseReadOnlyEdit,
+      setDragPreviewClips,
+      setDragState,
+      setHasUnsavedChanges,
+      setIsPlaying,
+      setPendingSelection,
+      setStatus,
+      setTimelineDragState,
+      stopTimelineAudibleScrub,
+      undoLabel,
+    ],
+  );
 
-  const handleRedo = useCallback(() => {
-    if (!redoLabel) {
-      return;
-    }
-    if (isRecordingPassOpen) {
-      setStatus("Stop recording before you redo.");
-      return;
-    }
-    if (isGestureOpen) {
-      setStatus("Finish the change before you redo.");
-      return;
-    }
-    if (refuseReadOnlyEdit()) {
-      return;
-    }
-
-    // An open text edit is committed first, before redoing.
-    finishTextEdit();
-    stopTimelineAudibleScrub();
-    setIsPlaying(false);
-    setDragPreviewClips(null);
-    setDragState(null);
-    setPendingSelection(null);
-    setTimelineDragState(null);
-    dispatchProjectHistory({ type: "redo" });
-    setHasUnsavedChanges(true);
-    setStatus(formatHistoryStatus("Redid", redoLabel));
-  }, [
-    dispatchProjectHistory,
-    finishTextEdit,
-    isGestureOpen,
-    isRecordingPassOpen,
-    redoLabel,
-    refuseReadOnlyEdit,
-    setDragPreviewClips,
-    setDragState,
-    setHasUnsavedChanges,
-    setIsPlaying,
-    setPendingSelection,
-    setStatus,
-    setTimelineDragState,
-    stopTimelineAudibleScrub,
-  ]);
+  const handleUndo = useCallback(() => stepHistory("undo"), [stepHistory]);
+  const handleRedo = useCallback(() => stepHistory("redo"), [stepHistory]);
 
   useEffect(() => {
     projectSnapshotRef.current = projectHistory.present;

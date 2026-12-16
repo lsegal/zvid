@@ -26,34 +26,18 @@ import {
 import { type MidiInputHub, midiInputHub } from "../../midi-input/input-hub.ts";
 import type { MidiClipModel } from "../../midi-panel-model.ts";
 import {
-  copyNotes,
   deleteNote,
-  deleteNotes,
-  duplicateNotes,
-  isBlackKey,
-  moveNote,
-  type NoteEdge,
-  type NoteSelectionEdit,
   noteKey,
   PIANO_ROLL_DEFAULT_PITCH,
   PIANO_ROLL_HIGH_PITCH,
-  PIANO_ROLL_LOW_PITCH,
-  pasteNotes,
-  pitchName,
   placeNote,
-  resizeNote,
-  resizeOverNotes,
-  sameNotes,
-  shiftNotes,
   snapQ,
 } from "../../midi-piano-roll.ts";
 import {
   getNoteClipboard,
-  NOTE_SHIFTS,
   type NoteAction,
   noteActionForKey,
   noteMenuEntries,
-  setNoteClipboard,
 } from "../../piano-roll-actions.ts";
 import {
   type PianoRollGrid,
@@ -74,15 +58,35 @@ import "../fx/fx-device-title.css";
 import "./midi-devices.css";
 import { PianoRollHeader } from "./PianoRollHeader";
 import { PianoRollHeldNote } from "./PianoRollHeldNotes";
+import { PianoRollKeys, PianoRollPlayedRows } from "./PianoRollKeys";
 import { isMidiControl } from "./PianoRollMidiControls";
+import { PianoRollNotes } from "./PianoRollNotes";
 import { PianoRollPlayhead, pianoRollPlayheadQ } from "./PianoRollPlayhead";
 import { PianoRollRuler } from "./PianoRollRuler";
 import { PianoRollVelocity, useVelocityLaneHeight } from "./PianoRollVelocity";
+import { runNoteAction } from "./piano-roll-note-actions.ts";
+import {
+  PIANO_ROLL_PITCHES,
+  PIANO_ROLL_QUARTER_PX,
+  PIANO_ROLL_ROW_PX,
+  PIANO_ROLL_RULER_PX,
+  pianoRollRowTop,
+} from "./piano-roll-rows.ts";
 import { useComputerKeyboardEntry } from "./use-computer-keyboard-entry";
 import { useMidiNoteCapture } from "./use-midi-note-capture";
+import {
+  noteDragFor,
+  usePianoRollNoteDrag,
+} from "./use-piano-roll-note-drag.ts";
 import { usePianoRollPan } from "./use-piano-roll-pan";
 import { usePianoRollStroke } from "./use-piano-roll-stroke";
 import { usePianoRollView } from "./use-piano-roll-view";
+
+export {
+  PIANO_ROLL_QUARTER_PX,
+  PIANO_ROLL_ROW_PX,
+  PIANO_ROLL_RULER_PX,
+} from "./piano-roll-rows.ts";
 
 export type SetMidiClipNotes = (
   spanId: string,
@@ -118,39 +122,78 @@ type PianoRollProps = {
   keyboardEntry?: ComputerKeyboardEntry;
 };
 
-// A key row's height and a quarter note's width on the roll's grid.
-export const PIANO_ROLL_ROW_PX = 10;
-export const PIANO_ROLL_QUARTER_PX = 32;
-// The ruler's height over the grid.
-export const PIANO_ROLL_RULER_PX = 22;
+const NO_SELECTION: ReadonlySet<string> = new Set();
 
-const PITCHES = Array.from(
-  { length: PIANO_ROLL_HIGH_PITCH - PIANO_ROLL_LOW_PITCH + 1 },
-  (_, index) => PIANO_ROLL_HIGH_PITCH - index,
-);
-
-function rowOf(pitch: number) {
-  return PIANO_ROLL_HIGH_PITCH - pitch;
+// The index of the note an event's target is on, if any.
+function noteIndexOf(target: EventTarget) {
+  const noteElement = (target as Element).closest<HTMLElement>(
+    "[data-note-index]",
+  );
+  return noteElement ? Number(noteElement.dataset.noteIndex) : undefined;
 }
 
-type NoteDrag = {
-  pointerId: number;
-  index: number;
-  // The edge a resize drags, or undefined for a move.
-  edge?: NoteEdge;
-  // Whether the drag moves a copy of the note, leaving the note in place.
-  duplicate: boolean;
-  from: MidiNote;
-  startX: number;
-  startY: number;
-  // The clip's notes before the drag, with the copy at `index` when
-  // duplicating.
-  base: MidiNote[];
-  // The clip's notes during the drag, the dragged one moved or resized.
-  notes: MidiNote[];
-};
+// The keys selected once Shift-clicking `key` toggles it.
+function toggledKeys(selectedKeys: ReadonlySet<string>, key: string) {
+  return selectedKeys.has(key)
+    ? [...selectedKeys].filter((selected) => selected !== key)
+    : [...selectedKeys, key];
+}
 
-const NO_SELECTION: ReadonlySet<string> = new Set();
+// The pitch the roll opens on: its notes' average, or middle C when it has
+// none.
+function centerPitchOf(notes: readonly MidiNote[]) {
+  return notes.length
+    ? Math.round(
+        notes.reduce((sum, note) => sum + note.pitch, 0) / notes.length,
+      )
+    : PIANO_ROLL_DEFAULT_PITCH;
+}
+
+// The selected notes' keys, for the clip they were selected in.
+function useNoteSelection(spanId: string) {
+  const [selection, setSelection] = useState({
+    spanId,
+    keys: NO_SELECTION,
+  });
+  const selectedKeys =
+    selection.spanId === spanId ? selection.keys : NO_SELECTION;
+  const select = (keys: Iterable<string>) =>
+    setSelection({ spanId, keys: new Set(keys) });
+  return { selectedKeys, select };
+}
+
+function PianoRollCollapsed({
+  name,
+  onToggleCollapsed,
+  style,
+}: {
+  name: string;
+  onToggleCollapsed: () => void;
+  style: CSSProperties;
+}) {
+  return (
+    <section
+      aria-label={name}
+      className="fx-device-panel fx-device-panel--collapsed piano-roll"
+      style={style}
+    >
+      <button
+        aria-expanded={false}
+        aria-label="Expand Notes"
+        className="fx-device-panel__strip"
+        onClick={onToggleCollapsed}
+        title="Expand Notes"
+        type="button"
+      >
+        <span>Notes</span>
+      </button>
+    </section>
+  );
+}
+
+function gridClassName(resizing: boolean, panning: boolean) {
+  return `piano-roll__grid${resizing ? " piano-roll__grid--resizing" : ""}${panning ? " piano-roll__grid--panning" : ""}`;
+}
 
 // The selected MIDI clip's piano roll, after its Clip properties: a key for
 // each pitch down the left and the clip's notes across, from its quarter 0,
@@ -192,18 +235,9 @@ export function PianoRoll({
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const clock = useContext(FxModulationClockContext);
-  const [drag, setDrag] = useState<NoteDrag | null>(null);
   const velocityLane = useVelocityLaneHeight();
   const [menuAnchor, setMenuAnchor] = useState<MenuPoint | null>(null);
-  // The selected notes' keys, for the clip they were selected in.
-  const [selection, setSelection] = useState({
-    spanId,
-    keys: NO_SELECTION,
-  });
-  const selectedKeys =
-    selection.spanId === spanId ? selection.keys : NO_SELECTION;
-  const select = (keys: Iterable<string>) =>
-    setSelection({ spanId, keys: new Set(keys) });
+  const { selectedKeys, select } = useNoteSelection(spanId);
   const { mac } = getShortcutLabels();
   const pan = usePianoRollPan(scrollRef);
   const [zoom, setZoom] = useState(ZOOM_DEFAULT);
@@ -219,7 +253,7 @@ export function PianoRoll({
     fitQuarterPx: PIANO_ROLL_QUARTER_PX,
   });
   const gridWidth = viewQ * quarterPx;
-  const gridHeight = PITCHES.length * PIANO_ROLL_ROW_PX;
+  const gridHeight = PIANO_ROLL_PITCHES.length * PIANO_ROLL_ROW_PX;
   const style = {
     "--fx-accent": accent,
     "--piano-roll-row": `${PIANO_ROLL_ROW_PX}px`,
@@ -231,18 +265,15 @@ export function PianoRoll({
   } as CSSProperties;
 
   // Opens on the clip's notes, or on middle C when it has none.
-  const centerPitch = notes.length
-    ? Math.round(
-        notes.reduce((sum, note) => sum + note.pitch, 0) / notes.length,
-      )
-    : PIANO_ROLL_DEFAULT_PITCH;
+  const centerPitch = centerPitchOf(notes);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls once per clip and unfold, not on every note edit
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (scroller) {
       scroller.scrollTop =
         PIANO_ROLL_RULER_PX +
-        (rowOf(centerPitch) + 0.5) * PIANO_ROLL_ROW_PX -
+        pianoRollRowTop(centerPitch) +
+        0.5 * PIANO_ROLL_ROW_PX -
         (scroller.clientHeight - velocityLane.height) / 2;
     }
   }, [spanId, collapsed]);
@@ -259,7 +290,17 @@ export function PianoRoll({
   // A note clicked on sounds as it starts.
   const auditionNoteFrom = ({ pitch, velocity, expression: curve }: MidiNote) =>
     audition(pitch, curve && expressionSampleAtStart(curve), false, velocity);
+  const setNotes = (next: readonly MidiNote[], historyLabel: string) =>
+    onSetNotes(spanId, next, historyLabel);
 
+  const noteDrag = usePianoRollNoteDrag({
+    quarterPx,
+    cellsPerQ,
+    onAudition: (pitch) => audition(pitch),
+    onSelect: select,
+    onSetNotes: setNotes,
+  });
+  const { drag } = noteDrag;
   const stroke = usePianoRollStroke({
     spanId,
     lengthQ: timeline.length,
@@ -299,7 +340,7 @@ export function PianoRoll({
         capturedNotes.current = next;
         // A drag's or a stroke's snapshot of the clip would overwrite the new
         // note.
-        setDrag(null);
+        noteDrag.cancel();
         stroke.cancel();
         onSetNotes(spanId, next, midiHistoryLabels.recordNote);
       },
@@ -325,6 +366,23 @@ export function PianoRoll({
     };
   }
 
+  // Pressing a note auditions it and selects it, Shift toggling it in the
+  // selection; otherwise the press drags it.
+  function pressNote(event: ReactPointerEvent<HTMLDivElement>, index: number) {
+    const from = notes[index];
+    if (!from) {
+      return;
+    }
+    auditionNoteFrom(from);
+    const key = noteKey(from);
+    if (event.shiftKey) {
+      select(toggledKeys(selectedKeys, key));
+      return;
+    }
+    select([key]);
+    noteDrag.start(event, noteDragFor(event, notes, index, from));
+  }
+
   function handleGridPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     // Right-clicks, and Ctrl-clicks, which macOS treats as right-clicks, erase.
     const erase = isContextMenuPress(event, mac);
@@ -339,43 +397,9 @@ export function PianoRoll({
       stroke.startErase(event, notes);
       return;
     }
-    const noteElement = (event.target as Element).closest<HTMLElement>(
-      "[data-note-index]",
-    );
-    if (noteElement) {
-      const index = Number(noteElement.dataset.noteIndex);
-      const from = notes[index];
-      if (!from) {
-        return;
-      }
-      auditionNoteFrom(from);
-      const key = noteKey(from);
-      if (event.shiftKey) {
-        select(
-          selectedKeys.has(key)
-            ? [...selectedKeys].filter((selected) => selected !== key)
-            : [...selectedKeys, key],
-        );
-        return;
-      }
-      select([key]);
-      const duplicate = event.ctrlKey || event.metaKey;
-      const base = duplicate ? [...notes, { ...from }] : [...notes];
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-      setDrag({
-        pointerId: event.pointerId,
-        index: duplicate ? notes.length : index,
-        edge: duplicate
-          ? undefined
-          : ((event.target as Element).closest<HTMLElement>("[data-note-edge]")
-              ?.dataset.noteEdge as NoteEdge | undefined),
-        duplicate,
-        from,
-        startX: event.clientX,
-        startY: event.clientY,
-        base,
-        notes: base,
-      });
+    const index = noteIndexOf(event.target);
+    if (index !== undefined) {
+      pressNote(event, index);
       return;
     }
     const point = gridPoint(event);
@@ -388,61 +412,15 @@ export function PianoRoll({
 
   function handleGridPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     stroke.move(event);
-    if (!drag || event.pointerId !== drag.pointerId) {
-      return;
-    }
-    const deltaQ = (event.clientX - drag.startX) / quarterPx;
-    const moved = drag.edge
-      ? resizeNote(
-          drag.base,
-          drag.index,
-          drag.from,
-          drag.edge,
-          deltaQ,
-          cellsPerQ,
-        )
-      : moveNote(
-          drag.base,
-          drag.index,
-          drag.from,
-          deltaQ,
-          -Math.round((event.clientY - drag.startY) / PIANO_ROLL_ROW_PX),
-          cellsPerQ,
-        );
-    const before = drag.notes[drag.index];
-    const after = moved[drag.index];
-    if (
-      before.pitch !== after.pitch ||
-      before.start !== after.start ||
-      before.length !== after.length
-    ) {
-      if (before.pitch !== after.pitch) {
-        audition(after.pitch);
-      }
-      setDrag({ ...drag, notes: moved });
-    }
+    noteDrag.move(event);
   }
 
-  function endDrag(event: ReactPointerEvent<HTMLDivElement>, commit: boolean) {
-    if (!drag || event.pointerId !== drag.pointerId) {
-      return;
-    }
-    setDrag(null);
-    if (!commit || sameNotes(drag.notes, drag.base)) {
-      return;
-    }
-    select([noteKey(drag.notes[drag.index])]);
-    onSetNotes(
-      spanId,
-      drag.edge
-        ? resizeOverNotes(drag.notes, drag.index, drag.from)
-        : placeNote(drag.notes, drag.index),
-      drag.edge
-        ? midiHistoryLabels.resizeNote
-        : drag.duplicate
-          ? midiHistoryLabels.duplicateNote
-          : midiHistoryLabels.moveNote,
-    );
+  function endPointer(
+    event: ReactPointerEvent<HTMLDivElement>,
+    commit: boolean,
+  ) {
+    stroke.end(event, commit);
+    noteDrag.end(event, commit);
   }
 
   function removeNote(index: number) {
@@ -462,91 +440,22 @@ export function PianoRoll({
       : snapQ(soundingQ, cellsPerQ);
   }
 
-  function applyEdit(edit: NoteSelectionEdit | undefined, label: string) {
-    if (!edit) {
-      return;
-    }
-    select(edit.keys);
-    onSetNotes(spanId, edit.notes, label);
-  }
-
-  // Runs a note action on the selected notes, each edit one undo step.
-  // Returns whether the action applies: Paste needs the clipboard and the
-  // rest a selection.
-  function runNoteAction(action: NoteAction) {
-    const selectedCount = notes.filter((note) =>
-      selectedKeys.has(noteKey(note)),
-    ).length;
-    if (action === "paste") {
-      const clipboard = getNoteClipboard();
-      if (!clipboard) {
-        return false;
-      }
-      applyEdit(
-        pasteNotes(notes, clipboard, pasteQ()),
-        midiHistoryLabels.pasteNotes,
-      );
-      return true;
-    }
-    if (!selectedCount) {
-      return false;
-    }
-    switch (action) {
-      case "delete":
-        select([]);
-        onSetNotes(
-          spanId,
-          deleteNotes(notes, selectedKeys),
-          selectedCount > 1
-            ? midiHistoryLabels.deleteNotes
-            : midiHistoryLabels.deleteNote,
-        );
-        break;
-      case "duplicate":
-        applyEdit(
-          duplicateNotes(notes, selectedKeys),
-          midiHistoryLabels.duplicateNotes,
-        );
-        break;
-      case "copy":
-        setNoteClipboard(copyNotes(notes, selectedKeys));
-        break;
-      case "cut":
-        setNoteClipboard(copyNotes(notes, selectedKeys));
-        select([]);
-        onSetNotes(
-          spanId,
-          deleteNotes(notes, selectedKeys),
-          midiHistoryLabels.cutNotes,
-        );
-        break;
-      default: {
-        const { cells, deltaPitch } = NOTE_SHIFTS[action];
-        applyEdit(
-          shiftNotes(notes, selectedKeys, cells / cellsPerQ, deltaPitch),
-          deltaPitch
-            ? midiHistoryLabels.transposeNotes
-            : midiHistoryLabels.nudgeNotes,
-        );
-      }
-    }
-    return true;
-  }
+  const runAction = (action: NoteAction) =>
+    runNoteAction(
+      { notes, selectedKeys, cellsPerQ, pasteQ, select, setNotes },
+      action,
+    );
 
   // The note action keys act on the selected notes, and Escape clears the
   // selection, unless a note's own button handled the key.
   function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
-    if (
-      event.defaultPrevented ||
-      drag ||
-      stroke.notes ||
-      isMidiControl(event.target)
-    ) {
+    const busy = Boolean(drag || stroke.notes);
+    if (event.defaultPrevented || busy || isMidiControl(event.target)) {
       return;
     }
     const action = noteActionForKey(event, mac);
     if (action) {
-      if (runNoteAction(action)) {
+      if (runAction(action)) {
         event.preventDefault();
       }
     } else if (event.key === "Escape" && selectedKeys.size) {
@@ -564,10 +473,8 @@ export function PianoRoll({
       return;
     }
     stroke.cancel();
-    const noteElement = (event.target as Element).closest<HTMLElement>(
-      "[data-note-index]",
-    );
-    const note = noteElement && notes[Number(noteElement.dataset.noteIndex)];
+    const index = noteIndexOf(event.target);
+    const note = index === undefined ? undefined : notes[index];
     if (note && !selectedKeys.has(noteKey(note))) {
       select([noteKey(note)]);
     }
@@ -579,22 +486,11 @@ export function PianoRoll({
 
   if (collapsed) {
     return (
-      <section
-        aria-label={name}
-        className="fx-device-panel fx-device-panel--collapsed piano-roll"
+      <PianoRollCollapsed
+        name={name}
+        onToggleCollapsed={onToggleCollapsed}
         style={style}
-      >
-        <button
-          aria-expanded={false}
-          aria-label="Expand Notes"
-          className="fx-device-panel__strip"
-          onClick={onToggleCollapsed}
-          title="Expand Notes"
-          type="button"
-        >
-          <span>Notes</span>
-        </button>
-      </section>
+      />
     );
   }
 
@@ -628,42 +524,25 @@ export function PianoRoll({
           viewQ={viewQ}
           zoom={zoom}
         />
-        <div className="piano-roll__keys" style={{ height: gridHeight }}>
-          {PITCHES.map((pitch) => (
-            <button
-              aria-label={`Play ${pitchName(pitch)}`}
-              className={`piano-roll__key${isBlackKey(pitch) ? " piano-roll__key--black" : ""}${playedPitches.has(pitch) ? " piano-roll__key--played" : ""}`}
-              key={pitch}
-              onClick={() => audition(pitch)}
-              tabIndex={-1}
-              type="button"
-            >
-              {pitch % 12 === 0 ? pitchName(pitch) : null}
-            </button>
-          ))}
-        </div>
+        <PianoRollKeys
+          height={gridHeight}
+          onPlay={(pitch) => audition(pitch)}
+          playedPitches={playedPitches}
+        />
         {/* biome-ignore lint/a11y/noStaticElementInteractions: painting and dragging notes are pointer gestures; each note's button deletes it from the keyboard */}
         <div
-          className={`piano-roll__grid${drag?.edge ? " piano-roll__grid--resizing" : ""}${pan.isGrabbing ? " piano-roll__grid--panning" : ""}`}
+          className={gridClassName(Boolean(drag?.edge), pan.isGrabbing)}
           data-piano-roll-grid
           onContextMenu={handleGridContextMenu}
           {...chainHandlers(pan.handlers, {
-            onLostPointerCapture: (
-              event: ReactPointerEvent<HTMLDivElement>,
-            ) => {
-              stroke.end(event, true);
-              endDrag(event, true);
-            },
-            onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) => {
-              stroke.end(event, false);
-              endDrag(event, false);
-            },
+            onLostPointerCapture: (event: ReactPointerEvent<HTMLDivElement>) =>
+              endPointer(event, true),
+            onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) =>
+              endPointer(event, false),
             onPointerDown: handleGridPointerDown,
             onPointerMove: handleGridPointerMove,
-            onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => {
-              stroke.end(event, true);
-              endDrag(event, true);
-            },
+            onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) =>
+              endPointer(event, true),
           })}
           ref={gridRef}
           style={{ width: gridWidth, height: gridHeight }}
@@ -673,67 +552,23 @@ export function PianoRoll({
             className="piano-roll__beyond-end"
             style={{ left: timeline.length * quarterPx }}
           />
-          {PITCHES.filter((pitch) => playedPitches.has(pitch)).map((pitch) => (
-            <span
-              className="piano-roll__played-row"
-              data-piano-roll-played-row={pitch}
-              key={pitch}
-              style={{ top: rowOf(pitch) * PIANO_ROLL_ROW_PX }}
-            />
-          ))}
-          {shownNotes.map((note, index) => {
-            const left = note.start * quarterPx;
-            const width = note.length * quarterPx;
-            const selected = drag
-              ? drag.index === index
-              : selectedKeys.has(noteKey(note));
-            if (left + width <= 0 || left >= gridWidth) {
-              return null;
-            }
-            return (
-              <button
-                aria-label={`${pitchName(note.pitch)} at beat ${+(note.start + 1).toFixed(2)}`}
-                aria-pressed={selected}
-                className={`piano-roll__note${selected ? " piano-roll__note--selected" : ""}${drag?.index === index ? " piano-roll__note--dragging" : ""}`}
-                data-note-index={index}
-                // Notes have no ids; a drag keeps each note's index.
-                // biome-ignore lint/suspicious/noArrayIndexKey: see above
-                key={index}
-                onKeyDown={(event) => {
-                  if (event.key === "Delete" || event.key === "Backspace") {
-                    event.preventDefault();
-                    removeNote(index);
-                  } else if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    auditionNoteFrom(note);
-                  }
-                }}
-                style={{
-                  left,
-                  width,
-                  top: rowOf(note.pitch) * PIANO_ROLL_ROW_PX,
-                }}
-                title={`${pitchName(note.pitch)}: Delete or right-click to remove`}
-                type="button"
-              >
-                <span
-                  className="piano-roll__note-edge piano-roll__note-edge--start"
-                  data-note-edge="start"
-                />
-                <span
-                  className="piano-roll__note-edge piano-roll__note-edge--end"
-                  data-note-edge="end"
-                />
-              </button>
-            );
-          })}
+          <PianoRollPlayedRows playedPitches={playedPitches} />
+          <PianoRollNotes
+            drag={drag}
+            gridWidth={gridWidth}
+            notes={shownNotes}
+            onAudition={auditionNoteFrom}
+            onRemove={removeNote}
+            quarterPx={quarterPx}
+            selectedKeys={selectedKeys}
+          />
           {heldNotes.map((note) => (
             <PianoRollHeldNote
               clip={model}
               key={`${note.pitch}:${note.startQ}`}
               note={note}
               quarterPx={quarterPx}
-              top={rowOf(note.pitch) * PIANO_ROLL_ROW_PX}
+              top={pianoRollRowTop(note.pitch)}
             />
           ))}
           <PianoRollPlayhead model={model} quarterPx={quarterPx} />
@@ -768,7 +603,7 @@ export function PianoRoll({
                     selectedKeys.has(noteKey(note)),
                   ),
                   canPaste: getNoteClipboard() !== undefined,
-                  run: runNoteAction,
+                  run: runAction,
                 })
               : []
           }

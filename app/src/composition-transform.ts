@@ -51,13 +51,16 @@ export type Matrix2D = {
 export type BoxCorners = [Point, Point, Point, Point];
 
 export function isIdentityTransform(transform: LayerTransform | undefined) {
+  if (!transform) {
+    return true;
+  }
+  if (transform.positionX !== 0 || transform.positionY !== 0) {
+    return false;
+  }
   return (
-    !transform ||
-    (transform.positionX === 0 &&
-      transform.positionY === 0 &&
-      transform.scaleX === 1 &&
-      transform.scaleY === 1 &&
-      transform.rotationDeg % 360 === 0)
+    transform.scaleX === 1 &&
+    transform.scaleY === 1 &&
+    transform.rotationDeg % 360 === 0
   );
 }
 

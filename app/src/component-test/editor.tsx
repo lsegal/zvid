@@ -21,7 +21,7 @@ import { PreviewPanel } from "../components/PreviewPanel";
 import { TimelineContextMenu } from "../components/TimelineContextMenu";
 import { TopBar } from "../components/TopBar";
 import { ArrangementLanes } from "../components/timeline/ArrangementLanes";
-import { AudioRow } from "../components/timeline/AudioRow";
+import { AudioRowFooter } from "../components/timeline/AudioRowFooter";
 import { MarqueeBox } from "../components/timeline/MarqueeBox";
 import { Ruler } from "../components/timeline/Ruler";
 import { SourceTracks } from "../components/timeline/SourceTracks";
@@ -425,20 +425,14 @@ export function Editor({
                 labelResize={layout.labelResize}
                 playheadSignal={playheadSignal}
                 footer={
-                  <AudioRow
+                  <AudioRowFooter
                     mix={audioMix}
                     openAudioMenu={editing.openAudioMenu}
                     prefersReducedMotion={prefersReducedMotion}
                     bpm={bpm}
-                    quarterPx={quarterPx}
-                    visibleTimelineStartPx={visibleTimelineStartPx}
-                    visibleTimelineWidthPx={visibleTimelineWidthPx}
-                    gridStyle={gridStyle}
                     playheadSignal={playheadSignal}
-                    isCollapsed={layout.isAudioRowCollapsed}
-                    setCollapsed={layout.setAudioRowCollapsed}
-                    expandedHeight={layout.audioRowHeight}
-                    onResize={layout.resizeAudioRow}
+                    timeline={timeline}
+                    layout={layout}
                   />
                 }
               >

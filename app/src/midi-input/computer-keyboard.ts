@@ -83,6 +83,10 @@ type ClaimedKeyEvent = Pick<
   "code" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey"
 >;
 
+function hasModifier(event: ClaimedKeyEvent) {
+  return event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
+}
+
 function readEnabled(storage: PrefsStorage | undefined) {
   try {
     const saved = JSON.parse(
@@ -151,10 +155,7 @@ export function createComputerKeyboardEntry({
     },
     claimsKey: (event) =>
       claims > 0 &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey &&
-      !event.shiftKey &&
+      !hasModifier(event) &&
       computerKeyboardKey(event.code) !== undefined,
   };
 }

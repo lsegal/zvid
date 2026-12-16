@@ -27,6 +27,9 @@ const quartersToFrames = (quarters: number, bpm: number, fps: number) =>
 const offGrid = (frames: number) =>
   Math.abs(frames - Math.round(frames)) > FRAME_EPSILON;
 
+const isFiniteBeats = (beats: number | undefined): beats is number =>
+  typeof beats === "number" && Number.isFinite(beats);
+
 function frameEndFor(frameStart: number, endFrames: number) {
   return Math.max(frameStart + 1, Math.round(endFrames));
 }
@@ -64,10 +67,8 @@ export function readClipTime(
 ): { startQ: number; durationSeconds: number } {
   const { startBeats, durationBeats, frameStart, frameEnd } = clip;
   if (
-    typeof startBeats === "number" &&
-    typeof durationBeats === "number" &&
-    Number.isFinite(startBeats) &&
-    Number.isFinite(durationBeats) &&
+    isFiniteBeats(startBeats) &&
+    isFiniteBeats(durationBeats) &&
     durationBeats > 0
   ) {
     const startFrames = quartersToFrames(startBeats, bpm, fps);

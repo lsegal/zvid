@@ -1,5 +1,7 @@
 //! Downscaling and JPEG encoding for preview frames and posters.
 
+use std::ops::Range;
+
 use jpeg_encoder::{ColorType, Encoder};
 
 /// JPEG quality for previews and posters; they are small and short-lived.
@@ -43,21 +45,27 @@ pub fn downscale_rgb(image: Rgba<'_>, max_edge: u32) -> (Vec<u8>, u32, u32) {
             let x1 = ((u64::from(ox + 1) * u64::from(image.width) / u64::from(out_w)) as u32)
                 .max(x0 + 1)
                 .min(image.width);
-            let mut sum = [0_u32; 3];
-            for y in y0..y1 {
-                let row = y as usize * image.stride;
-                for x in x0..x1 {
-                    let pixel = &image.data[row + x as usize * 4..][..3];
-                    for (total, value) in sum.iter_mut().zip(pixel) {
-                        *total += u32::from(*value);
-                    }
-                }
-            }
+            let sum = rgb_sum(image, y0..y1, x0..x1);
             let count = (y1 - y0) * (x1 - x0);
             rgb.extend(sum.map(|total| (total / count) as u8));
         }
     }
     (rgb, out_w, out_h)
+}
+
+/// The summed RGB of `image`'s pixels in rows `ys` and columns `xs`.
+fn rgb_sum(image: Rgba<'_>, ys: Range<u32>, xs: Range<u32>) -> [u32; 3] {
+    let mut sum = [0_u32; 3];
+    for y in ys {
+        let row = y as usize * image.stride;
+        for x in xs.clone() {
+            let pixel = &image.data[row + x as usize * 4..][..3];
+            for (total, value) in sum.iter_mut().zip(pixel) {
+                *total += u32::from(*value);
+            }
+        }
+    }
+    sum
 }
 
 /// Encodes packed RGB as a baseline JPEG.

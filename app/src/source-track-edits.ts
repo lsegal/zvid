@@ -13,6 +13,7 @@ import {
   sourceClipEffectTrackId,
   sourceTrackEffectTrackId,
 } from "./fx-stack.ts";
+import { moveByIdTo } from "./move-by-id.ts";
 import {
   nextSourceTrackColorIndex,
   PALETTE_SIZE,
@@ -191,19 +192,8 @@ export function moveSourceTrackTo<
   trackId: string,
   targetIndex: number,
 ): SourceTrackProject<Track, Span, Clip> {
-  const index = project.sourceTracks.findIndex((track) => track.id === trackId);
-  const target = Math.max(
-    0,
-    Math.min(project.sourceTracks.length - 1, Math.trunc(targetIndex)),
-  );
-  if (index < 0 || Number.isNaN(target) || target === index) {
-    return project;
-  }
-
-  const sourceTracks = [...project.sourceTracks];
-  const [track] = sourceTracks.splice(index, 1);
-  sourceTracks.splice(target, 0, track);
-  return { ...project, sourceTracks };
+  const sourceTracks = moveByIdTo(project.sourceTracks, trackId, targetIndex);
+  return sourceTracks ? { ...project, sourceTracks } : project;
 }
 
 /**

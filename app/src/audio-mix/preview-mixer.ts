@@ -27,32 +27,10 @@
 // media other than forwards, or in WebKit, whose WebM video it routes silently,
 // plays from a decoded buffer instead (see preview-buffer-voice.ts).
 import type { PreviewVolume } from "../app/preview-volume.ts";
-import { releaseMediaElement } from "../media-element.ts";
 import { audioDiagnostics, voiceDiagnostics } from "./audio-diagnostics.ts";
-import type { AudioChainSettings } from "./chain.ts";
-import {
-  type ChainMessage,
-  type ChainReport,
-  type ChainTransport,
-  createChainNode,
-  nextTransport,
-  postChainMessage,
-  timelineAt,
-} from "./chain-node.ts";
-import {
-  type AudioMixTiming,
-  audioMixTempo,
-  audioMixTiming,
-  clipMediaTimeAt,
-} from "./mix.ts";
-import {
-  DecodedClipVoice,
-  DecodedVoiceClock,
-  decodedClipSeconds,
-  decodedLoopWrap,
-  needsDecodedVoice,
-  prefersDecodedVoice,
-} from "./preview-buffer-voice.ts";
+import type { ChainMessage } from "./chain-node.ts";
+import { type AudioMixTiming, audioMixTiming, clipMediaTimeAt } from "./mix.ts";
+import { DecodedVoiceClock } from "./preview-buffer-voice.ts";
 import {
   createMixGraph,
   isWebKit,
@@ -60,15 +38,30 @@ import {
   setSmoothly,
 } from "./preview-graph.ts";
 import {
-  createPlayer,
+  ChainWorklet,
+  MixChains,
+  type MixChainsSource,
+  type MixVoice,
+  mixTailSeconds,
+} from "./preview-mixer-chains.ts";
+import {
+  attachVoiceSource,
+  pauseVoice,
+  playsDecoded,
+  playVoice,
+  releaseVoice,
+  type VoiceFrame,
+  type VoiceHost,
+  type VoiceMedia,
+  voiceOutdated,
+} from "./preview-mixer-voice.ts";
+import {
   type DrawnClip,
   type MixMediaItem,
   MixVideoClips,
   type Player,
   playbackDriftTolerance,
   seekPlayer,
-  setPlayerRate,
-  takeReadyPlayer,
 } from "./preview-player.ts";
 import type { AudioProcessorRegistry } from "./processor.ts";
 import { AUDIO_PROCESSORS } from "./processors.ts";
@@ -77,9 +70,8 @@ import {
   type AudioMixClip,
   SILENT_AUDIO_MIX,
 } from "./resolve.ts";
-import { hasProcessingStages, steadyGainAmplitude } from "./stages.ts";
+import { hasProcessingStages } from "./stages.ts";
 import {
-  receiveTransientReport,
   subscribeWatchedTransients,
   watchedTransients,
 } from "./transient-monitor.ts";
@@ -111,34 +103,10 @@ export type PreviewAudioMixerOptions = {
   preferDecodedAudio?: boolean;
 };
 
-type Voice = {
-  url: string;
-  // Its media element, or for a clip read other than forwards, its decoded
-  // buffer.
-  player: Player | null;
-  decoded: DecodedClipVoice | null;
-  gain: GainNode;
-  // Its clip chain, when the mix runs in the worklet and its clip needs one.
-  chain: AudioWorkletNode | null;
-  // The audio clock time its chain, no longer needed, has faded out and
-  // drained, when it is dropped.
-  retireAt: number | null;
-};
-
-// The worklet nodes of a mix that runs its chains.
-type ChainGraph = {
-  master: AudioWorkletNode;
-  buses: Map<string, AudioWorkletNode>;
-};
-
-// How long past its tail a clip chain no longer needed waits to be dropped,
-// so its last stage crossfade and Gain ramps finish first.
-const RETIRE_MARGIN_SECONDS = 0.1;
-
 export class PreviewAudioMixer {
   private graph: MixGraph | null = null;
-  private chains: ChainGraph | null = null;
-  private voices = new Map<string, Voice>();
+  private chains: MixChains | null = null;
+  private voices = new Map<string, MixVoice>();
   private mix: AudioMix = SILENT_AUDIO_MIX;
   // Whether the mix needs chains beyond Gain, as of its last update.
   private needsChains = false;
@@ -146,13 +114,15 @@ export class PreviewAudioMixer {
   private readonly videoClips = new MixVideoClips();
   private readonly onVideoElementsChange: (() => void) | undefined;
   private volume: PreviewVolume = { volume: 1, muted: false };
-  private readonly workletUrl: string | undefined;
   private readonly registry: AudioProcessorRegistry;
-  private worklet: "idle" | "loading" | "ready" | "failed" = "idle";
+  private readonly worklet: ChainWorklet;
   private timing: AudioMixTiming | null = null;
-  private transport: ChainTransport | null = null;
-  // Each chain node's settings as last posted, to skip repeats.
-  private posted = new WeakMap<AudioWorkletNode, string>();
+  // What the chains read of the mixer.
+  private readonly chainSource: MixChainsSource = {
+    mix: () => this.mix,
+    timing: () => this.timing,
+    voiceChains: () => this.voiceChains(),
+  };
   // How long the last seek during playback took to land, by the audio clock.
   private seekLatency = 0;
   private readonly preferDecoded: boolean;
@@ -163,7 +133,7 @@ export class PreviewAudioMixer {
   private readonly unlist: () => void;
 
   constructor(options: PreviewAudioMixerOptions = {}) {
-    this.workletUrl = options.workletUrl;
+    this.worklet = new ChainWorklet(options.workletUrl, () => this.applyMode());
     this.registry = options.registry ?? AUDIO_PROCESSORS;
     this.onVideoElementsChange = options.onVideoElementsChange;
     this.preferDecoded = options.preferDecodedAudio ?? isWebKit();
@@ -186,10 +156,10 @@ export class PreviewAudioMixer {
     this.videoClips.update(mix.clips, playable);
     // How long the old mix keeps sounding, which a clip chain no longer
     // needed plays out.
-    const previousTail = this.timing
-      ? this.timing.tailSeconds +
-        this.timing.latencyFrames / (this.graph?.context.sampleRate ?? 1)
-      : 0;
+    const previousTail = mixTailSeconds(
+      this.timing,
+      this.graph?.context.sampleRate,
+    );
     this.timing = this.graph
       ? audioMixTiming(mix, this.graph.context.sampleRate, this.registry)
       : null;
@@ -197,28 +167,39 @@ export class PreviewAudioMixer {
     const clipById = new Map(mix.clips.map((clip) => [clip.id, clip]));
     for (const [clipId, voice] of this.voices) {
       const clip = clipById.get(clipId);
-      if (
-        !clip ||
-        this.urlOf(clip) !== voice.url ||
-        (voice.player &&
-          this.videoClips.isVideo(clip) !== voice.player.video) ||
-        this.needsDecoded(clip) !== Boolean(voice.decoded)
-      ) {
+      if (!clip || voiceOutdated(voice, this.mediaOf(clip))) {
         this.release(clipId);
-      } else if (this.graph && this.chains) {
-        this.retune(voice, clip, this.chains, this.graph.context, previousTail);
-      } else if (this.graph) {
-        setSmoothly(voice.gain.gain, clip.amplitude, this.graph.context);
+      } else {
+        this.retune(voice, clip, previousTail);
       }
     }
     if (this.chains) {
-      this.configureChains(this.chains);
+      this.chains.configureAll();
     } else if (this.graph) {
       setSmoothly(
         this.graph.master.gain,
         mix.masterAmplitude,
         this.graph.context,
       );
+    }
+  }
+
+  // How the mix plays `clip`'s media now.
+  private mediaOf(clip: AudioMixClip): VoiceMedia {
+    return {
+      url: this.urlOf(clip),
+      video: this.videoClips.isVideo(clip),
+      decoded: this.needsDecoded(clip),
+    };
+  }
+
+  // Applies `clip`'s edit to its voice; `tail` is how long the old mix
+  // keeps sounding.
+  private retune(voice: MixVoice, clip: AudioMixClip, tail: number) {
+    if (this.graph && this.chains) {
+      this.chains.retune(voice, clip, tail);
+    } else if (this.graph) {
+      setSmoothly(voice.gain.gain, clip.amplitude, this.graph.context);
     }
   }
 
@@ -276,108 +257,70 @@ export class PreviewAudioMixer {
     // With chains, the mix comes out this late, so its media plays this far
     // ahead of the playhead to stay with the video, and the chains are told
     // the timeline time of what they are fed, as export tells them.
-    const ahead =
-      this.chains && this.graph && this.timing
-        ? this.timing.latencyFrames / this.graph.context.sampleRate
-        : 0;
+    const ahead = this.chains?.latencySeconds() ?? 0;
     const leadAt = loopedSeconds(now, now + ahead, loop);
-    this.syncTransport(leadAt, shouldPlay, loop);
-    const tail = this.chains ? (this.timing?.tailSeconds ?? 0) : 0;
-
-    const clipById = new Map(this.mix.clips.map((clip) => [clip.id, clip]));
+    this.chains?.syncTransport(leadAt, shouldPlay, loop);
+    const frame: VoiceFrame = {
+      now,
+      leadAt,
+      ahead,
+      shouldPlay,
+      steady,
+      loop,
+      driftTolerance,
+      bpm: this.mix.bpm,
+    };
+    const tail = this.chains?.tailSeconds() ?? 0;
+    const host = this.voiceHost();
     for (const clip of this.mix.clips) {
-      const start = clip.startSeconds;
-      const end = clip.startSeconds + clip.durationSeconds;
-      const decoded = this.needsDecoded(clip);
-      if (!nearPlayhead(now, start, end, decoded, tail, loop)) {
-        this.release(clip.id);
-        continue;
-      }
-      // A silent clip makes no element until its Gain is turned up.
-      const voice =
-        this.voices.get(clip.id) ??
-        (clip.amplitude > 0 ? this.createVoice(clip) : undefined);
-      if (!voice) {
-        continue;
-      }
-      if (
-        voice.retireAt !== null &&
-        this.chains &&
-        this.graph &&
-        this.graph.context.currentTime >= voice.retireAt
-      ) {
-        this.dropChain(voice, clip, this.chains, this.graph.context);
-      }
-      // A video clip's picture, drawn from its element, leads by as much;
-      // stopped, it shows the playhead's own frame.
-      const video = Boolean(voice.player?.video);
-      const at = shouldPlay || !video ? leadAt : now;
-
-      if (voice.decoded) {
-        voice.decoded.retune(clip, this.mix.bpm);
-        voice.decoded.sync(
-          decodedClipSeconds(at, start, end, shouldPlay, steady),
-          driftTolerance,
-          steady,
-          start,
-          decodedLoopWrap(at, start, end, loop),
-        );
-        continue;
-      }
-      const media = clipMediaTimeAt(clip, at, this.mix.bpm);
-      if (media) {
-        takeReadyPlayer(
-          this.voices,
-          voice,
-          media.mediaTime,
-          driftTolerance,
-          (clipId) => {
-            const other = clipById.get(clipId);
-            return Boolean(other && clipMediaTimeAt(other, at, this.mix.bpm));
-          },
-        );
-      }
-      const player = voice.player as Player;
-      const { element } = player;
-      if (!media) {
-        if (!element.paused) {
-          element.pause();
-        }
-        // Waits at the clip's first sound, ready for it to start.
-        const first = clipMediaTimeAt(clip, Math.max(at, start), this.mix.bpm);
-        if (first && at < start) {
-          this.seek(player, first.mediaTime, driftTolerance, false, 0);
-        }
-        continue;
-      }
-
-      setPlayerRate(player, media.playbackRate);
-      // A video element stopped on the playhead first moves to the chain
-      // latency's lead, which is inside the drift tolerance.
-      const tolerance = !shouldPlay
-        ? 0
-        : video && element.paused && ahead > 0
-          ? Math.min(driftTolerance, ahead / 2)
-          : driftTolerance;
-      this.seek(
-        player,
-        media.mediaTime,
-        tolerance,
-        steady,
-        clip.mediaDurationSeconds ?? 0,
-      );
-      if (shouldPlay) {
-        if (element.paused) {
-          element.play().catch(() => {});
-        }
-      } else if (!element.paused) {
-        element.pause();
-      }
+      this.syncClip(clip, frame, tail, host);
     }
 
     if (shouldPlay) {
       this.resume();
     }
+  }
+
+  // What the voices read and do through the mixer during a sync.
+  private voiceHost(): VoiceHost {
+    const clipById = new Map(this.mix.clips.map((clip) => [clip.id, clip]));
+    return {
+      voices: this.voices,
+      plays: (clipId, at) => {
+        const other = clipById.get(clipId);
+        return Boolean(other && clipMediaTimeAt(other, at, this.mix.bpm));
+      },
+      seek: (player, mediaTime, tolerance, steady, mediaDurationSeconds) =>
+        this.seek(player, mediaTime, tolerance, steady, mediaDurationSeconds),
+    };
+  }
+
+  // Makes, plays or releases `clip`'s voice for `frame`; `tail` is how long
+  // the chains keep sounding past a clip's end.
+  private syncClip(
+    clip: AudioMixClip,
+    frame: VoiceFrame,
+    tail: number,
+    host: VoiceHost,
+  ) {
+    const start = clip.startSeconds;
+    const end = clip.startSeconds + clip.durationSeconds;
+    const decoded = this.needsDecoded(clip);
+    if (!nearPlayhead(frame.now, start, end, decoded, tail, frame.loop)) {
+      this.release(clip.id);
+      return;
+    }
+    // A silent clip makes no element until its Gain is turned up.
+    const voice =
+      this.voices.get(clip.id) ??
+      (clip.amplitude > 0 ? this.createVoice(clip) : undefined);
+    if (!voice) {
+      return;
+    }
+    if (this.chains?.retireDue(voice)) {
+      this.chains.dropChain(voice, clip);
+    }
+    playVoice(voice, clip, frame, host);
   }
 
   // Browsers start an AudioContext suspended until a user gesture, and the
@@ -394,17 +337,9 @@ export class PreviewAudioMixer {
   // their tails fade out.
   pause() {
     for (const voice of this.voices.values()) {
-      if (voice.player && !voice.player.element.paused) {
-        voice.player.element.pause();
-      }
-      voice.decoded?.stop();
+      pauseVoice(voice);
     }
-    if (this.transport && this.graph) {
-      this.syncTransport(
-        timelineAt(this.transport, this.graph.context.currentTime),
-        false,
-      );
-    }
+    this.chains?.pause();
   }
 
   dispose() {
@@ -420,11 +355,11 @@ export class PreviewAudioMixer {
   }
 
   private needsDecoded(clip: AudioMixClip) {
-    return (
-      needsDecodedVoice(clip, this.registry) ||
-      (this.preferDecoded &&
-        (!this.videoClips.isVideo(clip) || this.videoClips.isWebM(clip)) &&
-        prefersDecodedVoice(clip))
+    return playsDecoded(
+      clip,
+      this.registry,
+      this.preferDecoded,
+      this.videoClips,
     );
   }
 
@@ -442,42 +377,22 @@ export class PreviewAudioMixer {
   // loaded, else through native gains, rebuilding the voices on a change.
   // While the worklet loads, a mix that needs it makes no voices.
   private applyMode() {
-    const wantsChains = this.needsChains && this.worklet !== "failed";
-    if (wantsChains && this.worklet === "idle" && this.graph) {
-      this.loadWorklet(this.graph.context);
-    }
-    const chained = wantsChains && this.worklet === "ready";
+    const chained = this.worklet.runs(this.needsChains, this.graph?.context);
     if (chained === Boolean(this.chains)) {
       return;
     }
     this.teardownChains();
     if (chained && this.graph) {
-      const master = this.chainNode(this.graph.context, this.masterSettings());
-      master.connect(this.graph.master);
+      this.chains = new MixChains(
+        this.graph.context,
+        this.registry,
+        this.chainSource,
+        this.graph.master,
+      );
       this.graph.master.gain.value = 1;
-      this.chains = { master, buses: new Map() };
     } else if (this.graph) {
       this.graph.master.gain.value = this.mix.masterAmplitude;
     }
-  }
-
-  private loadWorklet(context: AudioContext) {
-    if (!this.workletUrl || !context.audioWorklet) {
-      this.worklet = "failed";
-      return;
-    }
-    this.worklet = "loading";
-    context.audioWorklet.addModule(this.workletUrl).then(
-      () => {
-        this.worklet = "ready";
-        this.applyMode();
-      },
-      (error) => {
-        console.warn("The preview plays audio without its effects.", error);
-        this.worklet = "failed";
-        this.applyMode();
-      },
-    );
   }
 
   // Releases every voice and the chain nodes; the next sync makes the
@@ -486,121 +401,19 @@ export class PreviewAudioMixer {
     for (const clipId of [...this.voices.keys()]) {
       this.release(clipId);
     }
-    if (this.chains) {
-      for (const bus of this.chains.buses.values()) {
-        bus.disconnect();
-      }
-      this.chains.master.disconnect();
-      this.chains = null;
-    }
-    this.transport = null;
+    this.chains?.disconnect();
+    this.chains = null;
   }
 
-  private chainNodes() {
-    const nodes: AudioWorkletNode[] = [];
-    if (this.chains) {
-      nodes.push(this.chains.master, ...this.chains.buses.values());
-    }
-    for (const voice of this.voices.values()) {
-      if (voice.chain) {
-        nodes.push(voice.chain);
-      }
-    }
-    return nodes;
+  // The clip chains the voices play through.
+  private voiceChains() {
+    return [...this.voices.values()].flatMap((voice) =>
+      voice.chain ? [voice.chain] : [],
+    );
   }
 
   private broadcast(message: ChainMessage) {
-    for (const node of this.chainNodes()) {
-      postChainMessage(node, message);
-    }
-  }
-
-  // Tells the chains where the timeline is when that changes: on play,
-  // pause or drift. A seek also resets them.
-  private syncTransport(now: number, playing: boolean, loop?: PlaybackLoop) {
-    const context = this.graph?.context;
-    const next =
-      this.chains && context
-        ? nextTransport(this.transport, context.currentTime, now, playing, loop)
-        : null;
-    if (!next) {
-      return;
-    }
-    if (next.reset) {
-      this.broadcast({ type: "reset" });
-    }
-    this.transport = next.transport;
-    this.broadcast({ type: "transport", ...this.transport });
-  }
-
-  // A chain node starting with `settings` at the current transport.
-  private chainNode(context: AudioContext, settings: AudioChainSettings) {
-    const node = createChainNode(context, {
-      settings,
-      tempo: audioMixTempo(this.mix),
-      ...(this.transport ? { transport: this.transport } : {}),
-      watch: watchedTransients(),
-    });
-    node.port.onmessage = (event: MessageEvent<ChainReport>) => {
-      receiveTransientReport(event.data);
-    };
-    this.posted.set(node, JSON.stringify(settings));
-    return node;
-  }
-
-  private configure(node: AudioWorkletNode, settings: AudioChainSettings) {
-    const key = JSON.stringify(settings);
-    if (this.posted.get(node) === key) {
-      return;
-    }
-    this.posted.set(node, key);
-    postChainMessage(node, {
-      type: "configure",
-      settings,
-      tempo: audioMixTempo(this.mix),
-    });
-  }
-
-  private clipSettings(clip: AudioMixClip): AudioChainSettings {
-    return {
-      stages: clip.stages,
-      inputGain: clip.hasGain ? 1 : 0,
-      delayFrames: this.timing?.clipDelayFrames.get(clip.id) ?? 0,
-    };
-  }
-
-  private masterSettings(): AudioChainSettings {
-    return { stages: this.mix.master, inputGain: 1, delayFrames: 0 };
-  }
-
-  private busSettings(busId: string): AudioChainSettings {
-    const bus = this.mix.buses.find((candidate) => candidate.id === busId);
-    return { stages: bus?.stages ?? [], inputGain: 1, delayFrames: 0 };
-  }
-
-  // Configures the master and bus chains for the mix, dropping buses it no
-  // longer has.
-  private configureChains(chains: ChainGraph) {
-    this.configure(chains.master, this.masterSettings());
-    const busIds = new Set(this.mix.buses.map((bus) => bus.id));
-    for (const [busId, node] of chains.buses) {
-      if (busIds.has(busId)) {
-        this.configure(node, this.busSettings(busId));
-      } else {
-        node.disconnect();
-        chains.buses.delete(busId);
-      }
-    }
-  }
-
-  private busNode(chains: ChainGraph, context: AudioContext, busId: string) {
-    let node = chains.buses.get(busId);
-    if (!node) {
-      node = this.chainNode(context, this.busSettings(busId));
-      node.connect(chains.master);
-      chains.buses.set(busId, node);
-    }
-    return node;
+    this.chains?.broadcast(message);
   }
 
   private ensureGraph() {
@@ -615,55 +428,35 @@ export class PreviewAudioMixer {
   }
 
   private createVoice(clip: AudioMixClip) {
-    const url = this.urlOf(clip);
+    const media = this.mediaOf(clip);
+    const { url } = media;
     if (!url) {
       return undefined;
     }
     try {
       const graph = this.ensureGraph();
-      if (this.needsChains && this.worklet === "loading") {
+      if (this.needsChains && this.worklet.loading) {
         return undefined;
       }
       const { context } = graph;
       const gain = context.createGain();
-      let chain: AudioWorkletNode | null = null;
-      if (this.chains && this.clipNeedsChain(clip)) {
-        chain = this.chainNode(context, this.clipSettings(clip));
-        gain.connect(chain);
-        chain.connect(this.busNode(this.chains, context, clip.busId));
-      } else if (this.chains) {
-        gain.gain.value = this.directAmplitude(clip);
-        gain.connect(this.busNode(this.chains, context, clip.busId));
-      } else {
-        gain.gain.value = clip.amplitude;
-        gain.connect(graph.master);
-      }
-
-      const voice: Voice = {
+      const voice: MixVoice = {
         url,
         player: null,
         decoded: null,
         gain,
-        chain,
+        chain: this.connectVoice(gain, clip, graph),
         retireAt: null,
       };
-      if (this.needsDecoded(clip)) {
-        voice.decoded = new DecodedClipVoice(
-          context,
-          clip,
-          url,
-          this.mix.bpm,
-          gain,
-          this.preferDecoded,
-          this.decodedClock,
-        );
-      } else {
-        const video = this.videoClips.isVideo(clip);
-        voice.player = createPlayer(context, url, video, (seconds) => {
+      attachVoiceSource(voice, clip, media, {
+        context,
+        bpm: this.mix.bpm,
+        preferDecoded: this.preferDecoded,
+        decodedClock: this.decodedClock,
+        onSeekLanded: (seconds) => {
           this.seekLatency = seconds;
-        });
-        voice.player.source.connect(gain);
-      }
+        },
+      });
       this.voices.set(clip.id, voice);
       if (voice.player?.video) {
         this.onVideoElementsChange?.();
@@ -675,88 +468,15 @@ export class PreviewAudioMixer {
     }
   }
 
-  // Whether `clip` needs its own chain in a mix that runs its chains: its
-  // stack does more than steady Gain, or its path is delayed to line up
-  // with slower ones.
-  private clipNeedsChain(clip: AudioMixClip) {
-    return (
-      hasProcessingStages(this.registry, clip.stages) ||
-      this.clipSettings(clip).delayFrames > 0
-    );
-  }
-
-  // The amplitude `clip`'s chain would apply, as its GainNode does in its
-  // place; silent without a Gain on its path.
-  private directAmplitude(clip: AudioMixClip) {
-    return clip.hasGain ? steadyGainAmplitude(this.registry, clip.stages) : 0;
-  }
-
-  // Applies `clip`'s edit to its voice in a mix that runs its chains: a
-  // chain it no longer needs is dropped once the old mix's tail, `tail`
-  // seconds, has passed.
-  private retune(
-    voice: Voice,
-    clip: AudioMixClip,
-    chains: ChainGraph,
-    context: AudioContext,
-    tail: number,
-  ) {
-    if (voice.chain) {
-      this.configure(voice.chain, this.clipSettings(clip));
-      voice.retireAt = this.clipNeedsChain(clip)
-        ? null
-        : (voice.retireAt ??
-          context.currentTime + tail + RETIRE_MARGIN_SECONDS);
-    } else if (this.clipNeedsChain(clip)) {
-      this.insertChain(voice, clip, chains, context);
-    } else {
-      setSmoothly(voice.gain.gain, this.directAmplitude(clip), context);
+  // Routes a new voice's `gain` for `clip` into the mix, returning the clip
+  // chain it plays through, if any.
+  private connectVoice(gain: GainNode, clip: AudioMixClip, graph: MixGraph) {
+    if (this.chains) {
+      return this.chains.connectVoice(gain, clip);
     }
-  }
-
-  // Routes `voice` through a new chain for `clip`. The chain starts with
-  // the stages that do more than Gain bypassed, so it sounds as the
-  // GainNode did, then crossfades them in.
-  private insertChain(
-    voice: Voice,
-    clip: AudioMixClip,
-    chains: ChainGraph,
-    context: AudioContext,
-  ) {
-    const settings = this.clipSettings(clip);
-    const chain = this.chainNode(context, {
-      ...settings,
-      stages: settings.stages.map((stage) =>
-        hasProcessingStages(this.registry, [stage])
-          ? { ...stage, enabled: false }
-          : stage,
-      ),
-    });
-    this.configure(chain, settings);
-    voice.gain.disconnect();
-    voice.gain.gain.cancelScheduledValues?.(context.currentTime);
-    voice.gain.gain.value = 1;
-    voice.gain.connect(chain);
-    chain.connect(this.busNode(chains, context, clip.busId));
-    voice.chain = chain;
-    voice.retireAt = null;
-  }
-
-  // Routes `voice` straight to its bus once its chain, now steady Gain
-  // alone, has drained.
-  private dropChain(
-    voice: Voice,
-    clip: AudioMixClip,
-    chains: ChainGraph,
-    context: AudioContext,
-  ) {
-    voice.gain.disconnect();
-    voice.chain?.disconnect();
-    voice.chain = null;
-    voice.retireAt = null;
-    voice.gain.gain.cancelScheduledValues?.(context.currentTime);
-    voice.gain.gain.value = this.directAmplitude(clip);
-    voice.gain.connect(this.busNode(chains, context, clip.busId));
+    gain.gain.value = clip.amplitude;
+    gain.connect(graph.master);
+    return null;
   }
 
   private seek(
@@ -782,13 +502,7 @@ export class PreviewAudioMixer {
     if (!voice) {
       return;
     }
-    if (voice.player) {
-      releaseMediaElement(voice.player.element);
-      voice.player.source.disconnect();
-    }
-    voice.decoded?.dispose();
-    voice.gain.disconnect();
-    voice.chain?.disconnect();
+    releaseVoice(voice);
     this.voices.delete(clipId);
     if (voice.player?.video) {
       this.onVideoElementsChange?.();

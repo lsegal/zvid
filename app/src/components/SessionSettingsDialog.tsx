@@ -3,7 +3,14 @@ import {
   LockClosedIcon,
   LockOpenIcon,
 } from "@heroicons/react/24/solid";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { probeVideoCodecSupport } from "../harness/export";
 import {
   AUDIO_BITRATES,
@@ -81,6 +88,13 @@ function codecLabel(codec: VideoCodecChoice) {
   return VIDEO_CODECS.find((option) => option.value === codec)?.label ?? codec;
 }
 
+// Ctrl/Cmd+, with no other modifiers.
+function isSettingsShortcut(event: KeyboardEvent) {
+  const hasCommand = event.metaKey || event.ctrlKey;
+  const hasOtherModifier = event.altKey || event.shiftKey;
+  return event.key === "," && hasCommand && !hasOtherModifier;
+}
+
 /**
  * File ▸ Session Settings: the session's canvas size, frame rate and export
  * encoding. It also owns the Ctrl/Cmd+, shortcut that opens it.
@@ -94,12 +108,7 @@ export function SessionSettingsDialog({
 }: SessionSettingsDialogProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === "," &&
-        (event.metaKey || event.ctrlKey) &&
-        !event.altKey &&
-        !event.shiftKey
-      ) {
+      if (isSettingsShortcut(event)) {
         event.preventDefault();
         onOpenChange(true);
       }
@@ -154,6 +163,46 @@ function numberOrNaN(value: string) {
 
 function inputValue(value: number | undefined) {
   return value !== undefined && Number.isFinite(value) ? value : "";
+}
+
+// The canvas width or height input, which keeps the aspect ratio when locked.
+function CanvasSizeField({
+  axis,
+  error,
+  value,
+  lockAspect,
+  setDraft,
+}: {
+  axis: "width" | "height";
+  error?: string;
+  value: number;
+  lockAspect: boolean;
+  setDraft: Dispatch<SetStateAction<SessionSettings>>;
+}) {
+  const label = axis === "width" ? "Width" : "Height";
+  return (
+    <Field label={label} error={error}>
+      <input
+        aria-invalid={!!error}
+        aria-label={`Canvas ${axis}`}
+        className="session-settings__input"
+        min={16}
+        onChange={(event) =>
+          setDraft((current) =>
+            resizeCanvas(
+              current,
+              axis,
+              numberOrNaN(event.target.value),
+              lockAspect,
+            ),
+          )
+        }
+        step={2}
+        type="number"
+        value={inputValue(value)}
+      />
+    </Field>
+  );
 }
 
 // Session length in bars.beats and in timecode, both editing one set
@@ -306,27 +355,13 @@ function SessionSettingsForm({
               />
             </Field>
             <div className="session-settings__size">
-              <Field label="Width" error={errors.canvasWidth}>
-                <input
-                  aria-invalid={!!errors.canvasWidth}
-                  aria-label="Canvas width"
-                  className="session-settings__input"
-                  min={16}
-                  onChange={(event) =>
-                    setDraft((current) =>
-                      resizeCanvas(
-                        current,
-                        "width",
-                        numberOrNaN(event.target.value),
-                        lockAspect,
-                      ),
-                    )
-                  }
-                  step={2}
-                  type="number"
-                  value={inputValue(canvasWidth)}
-                />
-              </Field>
+              <CanvasSizeField
+                axis="width"
+                error={errors.canvasWidth}
+                lockAspect={lockAspect}
+                setDraft={setDraft}
+                value={canvasWidth}
+              />
               <button
                 aria-label={
                   lockAspect ? "Unlock aspect ratio" : "Lock aspect ratio"
@@ -345,27 +380,13 @@ function SessionSettingsForm({
                   <LockOpenIcon aria-hidden="true" />
                 )}
               </button>
-              <Field label="Height" error={errors.canvasHeight}>
-                <input
-                  aria-invalid={!!errors.canvasHeight}
-                  aria-label="Canvas height"
-                  className="session-settings__input"
-                  min={16}
-                  onChange={(event) =>
-                    setDraft((current) =>
-                      resizeCanvas(
-                        current,
-                        "height",
-                        numberOrNaN(event.target.value),
-                        lockAspect,
-                      ),
-                    )
-                  }
-                  step={2}
-                  type="number"
-                  value={inputValue(canvasHeight)}
-                />
-              </Field>
+              <CanvasSizeField
+                axis="height"
+                error={errors.canvasHeight}
+                lockAspect={lockAspect}
+                setDraft={setDraft}
+                value={canvasHeight}
+              />
               <button
                 aria-label="Swap width and height"
                 className="session-settings__icon-button"

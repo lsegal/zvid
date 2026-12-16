@@ -161,6 +161,47 @@ export function setEffectEnabled(
   );
 }
 
+// An effect modifier (Animation or Modulation) that can be turned on and
+// off: the effect field holding its settings, whether an effect supports
+// it, and its defaults for an effect.
+type EffectModifier<Key extends "animation" | "modulation"> = {
+  key: Key;
+  supports: (effectName: string) => boolean;
+  createDefault: (effectName: string) => SessionEffect[Key];
+};
+
+const ANIMATION_MODIFIER: EffectModifier<"animation"> = {
+  key: "animation",
+  supports: supportsAnimation,
+  createDefault: createDefaultAnimation,
+};
+
+const MODULATION_MODIFIER: EffectModifier<"modulation"> = {
+  key: "modulation",
+  supports: supportsModulation,
+  createDefault: createDefaultModulation,
+};
+
+// `effect` with `modifier` turned on or off. Turning it on the first time
+// fills in its defaults; turning it off keeps the settings for next time.
+// Effects without support for it, or already so, are unchanged.
+function withModifierEnabled<Key extends "animation" | "modulation">(
+  effect: SessionEffect,
+  modifier: EffectModifier<Key>,
+  enabled: boolean,
+): SessionEffect {
+  const { key } = modifier;
+  const settings = effect[key];
+  if (
+    !modifier.supports(effect.effectName) ||
+    (settings?.enabled ?? false) === enabled
+  ) {
+    return effect;
+  }
+  const current = settings ?? modifier.createDefault(effect.effectName);
+  return current ? { ...effect, [key]: { ...current, enabled } } : effect;
+}
+
 // Turns an effect's Animation modifier on or off. Turning it on the first
 // time fills in the effect's animation defaults; turning it off keeps the
 // settings for next time. Effects without animation support are unchanged.
@@ -169,18 +210,9 @@ export function setEffectAnimationEnabled(
   effectId: string,
   enabled: boolean,
 ) {
-  return updateEffect(effects, effectId, (effect) => {
-    if (
-      !supportsAnimation(effect.effectName) ||
-      (effect.animation?.enabled ?? false) === enabled
-    ) {
-      return effect;
-    }
-
-    const current =
-      effect.animation ?? createDefaultAnimation(effect.effectName);
-    return current ? { ...effect, animation: { ...current, enabled } } : effect;
-  });
+  return updateEffect(effects, effectId, (effect) =>
+    withModifierEnabled(effect, ANIMATION_MODIFIER, enabled),
+  );
 }
 
 // Replaces an effect's animation settings, such as its mode or timing.
@@ -208,20 +240,9 @@ export function setEffectModulationEnabled(
   effectId: string,
   enabled: boolean,
 ) {
-  return updateEffect(effects, effectId, (effect) => {
-    if (
-      !supportsModulation(effect.effectName) ||
-      (effect.modulation?.enabled ?? false) === enabled
-    ) {
-      return effect;
-    }
-
-    const current =
-      effect.modulation ?? createDefaultModulation(effect.effectName);
-    return current
-      ? { ...effect, modulation: { ...current, enabled } }
-      : effect;
-  });
+  return updateEffect(effects, effectId, (effect) =>
+    withModifierEnabled(effect, MODULATION_MODIFIER, enabled),
+  );
 }
 
 // Replaces an audio effect's modulation settings, such as its mode or
@@ -454,6 +475,34 @@ export function duplicateEffect(
   return [...effects.slice(0, index + 1), copy, ...effects.slice(index + 1)];
 }
 
+// Whether `effect` is on, with `defaults`' animation and no modulation.
+function modifiersAtDefaults(effect: SessionEffect, defaults: SessionEffect) {
+  return (
+    effect.enabled !== false &&
+    JSON.stringify(defaults.animation) === JSON.stringify(effect.animation) &&
+    !effect.modulation
+  );
+}
+
+// Whether `current` holds exactly `parameters`' keys and values.
+function parametersMatch(
+  current: readonly EffectParameter[],
+  parameters: readonly EffectParameter[],
+) {
+  return (
+    parameters.length === current.length &&
+    parameters.every((parameter) => {
+      const match = current.find(
+        (candidate) => candidate.key === parameter.key,
+      );
+      return (
+        match?.value === parameter.value &&
+        match.numericValue === parameter.numericValue
+      );
+    })
+  );
+}
+
 // Puts an effect's parameters and animation back to the defaults, drops its
 // modulation, and turns it back on. Unrecognized parameters are kept, since they have no default.
 export function resetEffect(effects: SessionEffect[], effectId: string) {
@@ -466,21 +515,10 @@ export function resetEffect(effects: SessionEffect[], effectId: string) {
       ...defaults.parameters,
       ...effect.parameters.filter((parameter) => !knownKeys.has(parameter.key)),
     ];
-    const unchanged =
-      effect.enabled !== false &&
-      JSON.stringify(defaults.animation) === JSON.stringify(effect.animation) &&
-      !effect.modulation &&
-      parameters.length === effect.parameters.length &&
-      parameters.every((parameter) => {
-        const current = effect.parameters.find(
-          (candidate) => candidate.key === parameter.key,
-        );
-        return (
-          current?.value === parameter.value &&
-          current.numericValue === parameter.numericValue
-        );
-      });
-    if (unchanged) {
+    if (
+      modifiersAtDefaults(effect, defaults) &&
+      parametersMatch(effect.parameters, parameters)
+    ) {
       return effect;
     }
 

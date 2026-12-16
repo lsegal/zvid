@@ -290,9 +290,10 @@ export function readMidiNotes(value: unknown): MidiNote[] | undefined {
   }
   return value
     .flatMap((note): MidiNote[] => {
+      if (!note || !isFiniteNumber(note.pitch)) {
+        return [];
+      }
       if (
-        !note ||
-        !isFiniteNumber(note.pitch) ||
         !isFiniteNumber(note.start) ||
         !isFiniteNumber(note.length) ||
         note.length <= 0

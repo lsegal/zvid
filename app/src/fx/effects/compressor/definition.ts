@@ -1,14 +1,10 @@
 import { formatPercent } from "../../params.ts";
-import type {
-  FxEffectDefinition,
-  FxNumberParameterDefinition,
-  FxNumberTaper,
-} from "../../types.ts";
+import { rangeKnobs } from "../../range-knob.ts";
+import type { FxEffectDefinition } from "../../types.ts";
 import {
   ATTACK_KEY,
   COMPRESSOR_EFFECT_NAME,
   COMPRESSOR_RANGES,
-  type CompressorParameterKey,
   formatDb,
   formatMakeupDb,
   formatMs,
@@ -26,25 +22,7 @@ export const menuOrder = 330;
 
 // A knob over the parameter's range. Ratio and times use a log taper, so
 // each doubling takes the same travel.
-function knob(
-  key: CompressorParameterKey,
-  step: number,
-  format: (value: number) => string,
-  taper: FxNumberTaper = "linear",
-): FxNumberParameterDefinition {
-  const range = COMPRESSOR_RANGES[key];
-  return {
-    kind: "number",
-    key,
-    label: key,
-    min: range.min,
-    max: range.max,
-    defaultValue: range.defaultValue,
-    step,
-    format,
-    taper,
-  };
-}
+const knob = rangeKnobs(COMPRESSOR_RANGES);
 
 export const definition: FxEffectDefinition = {
   effectName: COMPRESSOR_EFFECT_NAME,

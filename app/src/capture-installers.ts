@@ -72,29 +72,46 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+type ManifestFields = Omit<CaptureInstallersManifest, "installers"> & {
+  installers: unknown[];
+};
+
+function hasManifestFields(value: unknown): value is ManifestFields {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.version === "string" &&
+    typeof value.sha === "string" &&
+    typeof value.builtAt === "string" &&
+    Array.isArray(value.installers)
+  );
+}
+
+function isCaptureInstaller(installer: unknown): installer is CaptureInstaller {
+  if (
+    !isRecord(installer) ||
+    !CAPTURE_PLATFORMS.includes(installer.platform as CapturePlatform)
+  ) {
+    return false;
+  }
+  return (
+    typeof installer.file === "string" &&
+    installer.file !== "" &&
+    typeof installer.size === "number" &&
+    typeof installer.sha256 === "string"
+  );
+}
+
 // Validates a fetched manifest, plugin or desktop app, which is missing (a
 // 404) until the DAW bundles workflow first publishes those installers.
 export function parseCaptureInstallersManifest(
   value: unknown,
 ): CaptureInstallersManifest | null {
-  if (
-    !isRecord(value) ||
-    typeof value.version !== "string" ||
-    typeof value.sha !== "string" ||
-    typeof value.builtAt !== "string" ||
-    !Array.isArray(value.installers)
-  ) {
+  if (!hasManifestFields(value)) {
     return null;
   }
-  const installers = value.installers.filter(
-    (installer): installer is CaptureInstaller =>
-      isRecord(installer) &&
-      CAPTURE_PLATFORMS.includes(installer.platform as CapturePlatform) &&
-      typeof installer.file === "string" &&
-      installer.file !== "" &&
-      typeof installer.size === "number" &&
-      typeof installer.sha256 === "string",
-  );
+  const installers = value.installers.filter(isCaptureInstaller);
   return installers.length > 0
     ? {
         version: value.version,

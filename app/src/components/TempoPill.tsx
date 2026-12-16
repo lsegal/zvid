@@ -8,6 +8,7 @@ import { changeProjectTempo } from "../app/project-tempo.ts";
 import type { ProjectState } from "../app/types.ts";
 import { clamp } from "../app/util.ts";
 import { useHoldToType } from "../use-hold-to-type.ts";
+import { ValueEditorInput } from "./ui/ValueEditorInput";
 
 const BPM_STEP = 5;
 // As on the zoom readout: dragging this far up or down travels the whole
@@ -172,25 +173,11 @@ export function TempoPill({
       </button>
       {typed !== null ? (
         <span className="tempo-pill__readout">
-          <input
-            aria-label="Tempo in BPM"
+          <ValueEditorInput
             className="tempo-pill__input"
-            inputMode="decimal"
-            // biome-ignore lint/a11y/noAutofocus: the editor opens on an explicit request to type a tempo
-            autoFocus
-            onBlur={() => closeEditor(true)}
-            onChange={(event) => setTyped(event.currentTarget.value)}
-            onFocus={(event) => event.currentTarget.select()}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                closeEditor(true);
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                closeEditor(false);
-              }
-            }}
-            type="text"
+            label="Tempo in BPM"
+            onChange={setTyped}
+            onClose={closeEditor}
             value={typed}
           />{" "}
           BPM

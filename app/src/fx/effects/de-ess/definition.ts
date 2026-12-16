@@ -1,13 +1,9 @@
-import type {
-  FxEffectDefinition,
-  FxNumberParameterDefinition,
-  FxNumberTaper,
-} from "../../types.ts";
+import { rangeKnobs } from "../../range-knob.ts";
+import type { FxEffectDefinition } from "../../types.ts";
 import {
   AMOUNT_KEY,
   DE_ESS_EFFECT_NAME,
   DE_ESS_RANGES,
-  type DeEssNumberKey,
   FREQUENCY_KEY,
   formatAmountDb,
   formatFrequency,
@@ -21,25 +17,7 @@ import {
 // In the Audio group of the add menus, among the other audio effects.
 export const menuOrder = 320;
 
-function knob(
-  key: DeEssNumberKey,
-  step: number,
-  format: (value: number) => string,
-  taper: FxNumberTaper = "linear",
-): FxNumberParameterDefinition {
-  const range = DE_ESS_RANGES[key];
-  return {
-    kind: "number",
-    key,
-    label: key,
-    min: range.min,
-    max: range.max,
-    defaultValue: range.defaultValue,
-    step,
-    format,
-    taper,
-  };
-}
+const knob = rangeKnobs(DE_ESS_RANGES);
 
 export const definition: FxEffectDefinition = {
   effectName: DE_ESS_EFFECT_NAME,

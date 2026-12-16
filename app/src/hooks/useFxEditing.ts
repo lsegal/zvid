@@ -61,6 +61,57 @@ export type FxEditingInputs = {
   projectSnapshotRef: { current: ProjectState };
 };
 
+type TrackList = "lanes" | "sourceTracks";
+type TrackSwitch = "fx" | "hidden";
+
+const TRACK_FALLBACK_NAMES: Record<TrackList, string> = {
+  lanes: "Layer",
+  sourceTracks: "Source",
+};
+
+function trackSwitchLabel(kind: TrackSwitch, name: string, on: boolean) {
+  return kind === "fx"
+    ? effectHistoryLabels.layerFx(name, on)
+    : trackHiddenHistoryLabel(name, on);
+}
+
+function setTrackSwitch<T extends Lane | SourceTrack>(
+  tracks: T[],
+  kind: TrackSwitch,
+  trackId: string,
+  on: boolean,
+) {
+  return kind === "fx"
+    ? setLaneFxEnabled(tracks, trackId, on)
+    : setTrackHidden(tracks, trackId, on);
+}
+
+function trackDisplayName(
+  tracks: readonly { id: string; name: string }[],
+  list: TrackList,
+  trackId: string,
+) {
+  return (
+    tracks.find((track) => track.id === trackId)?.name ??
+    `${TRACK_FALLBACK_NAMES[list]} ${trackId}`
+  );
+}
+
+function patchTrackSwitch(
+  current: ProjectState,
+  list: TrackList,
+  { kind, trackId, on }: { kind: TrackSwitch; trackId: string; on: boolean },
+) {
+  return patchProjectState(
+    current,
+    list === "lanes"
+      ? { lanes: setTrackSwitch(current.lanes, kind, trackId, on) }
+      : {
+          sourceTracks: setTrackSwitch(current.sourceTracks, kind, trackId, on),
+        },
+  );
+}
+
 // The FX chain's edits to layer and clip effect stacks.
 export function useFxEditing({
   dispatchProject,
@@ -98,78 +149,41 @@ export function useFxEditing({
     [dispatchProject],
   );
 
+  // A layer's or source track's FX or Hide switch. Neither is a source track
+  // edit the lock refuses, so both work while the source tracks are locked.
+  const commitTrackSwitch = useCallback(
+    (list: TrackList, kind: TrackSwitch, trackId: string, on: boolean) => {
+      const tracks = list === "lanes" ? lanes : sourceTracks;
+      const name = trackDisplayName(tracks, list, trackId);
+      commitProjectChange(trackSwitchLabel(kind, name, on), (current) =>
+        patchTrackSwitch(current, list, { kind, trackId, on }),
+      );
+    },
+    [commitProjectChange, lanes, sourceTracks],
+  );
+
   const setLayerFxEnabled = useCallback(
-    (laneId: string, enabled: boolean) => {
-      commitProjectChange(
-        effectHistoryLabels.layerFx(
-          lanes.find((lane) => lane.id === laneId)?.name ?? `Layer ${laneId}`,
-          enabled,
-        ),
-        (current) =>
-          patchProjectState(current, {
-            lanes: setLaneFxEnabled(current.lanes, laneId, enabled),
-          }),
-      );
-    },
-    [commitProjectChange, lanes],
+    (laneId: string, enabled: boolean) =>
+      commitTrackSwitch("lanes", "fx", laneId, enabled),
+    [commitTrackSwitch],
   );
 
-  // A source track's FX switch, like a layer's. It is not a source track
-  // edit the lock refuses, so it works while the source tracks are locked.
   const setSourceTrackFxEnabled = useCallback(
-    (trackId: string, enabled: boolean) => {
-      commitProjectChange(
-        effectHistoryLabels.layerFx(
-          sourceTracks.find((track) => track.id === trackId)?.name ??
-            `Source ${trackId}`,
-          enabled,
-        ),
-        (current) =>
-          patchProjectState(current, {
-            sourceTracks: setLaneFxEnabled(
-              current.sourceTracks,
-              trackId,
-              enabled,
-            ),
-          }),
-      );
-    },
-    [commitProjectChange, sourceTracks],
+    (trackId: string, enabled: boolean) =>
+      commitTrackSwitch("sourceTracks", "fx", trackId, enabled),
+    [commitTrackSwitch],
   );
 
-  // A layer's or source track's Hide switch, which, like the FX switch,
-  // works while the source tracks are locked.
   const setLayerHidden = useCallback(
-    (laneId: string, hidden: boolean) => {
-      commitProjectChange(
-        trackHiddenHistoryLabel(
-          lanes.find((lane) => lane.id === laneId)?.name ?? `Layer ${laneId}`,
-          hidden,
-        ),
-        (current) =>
-          patchProjectState(current, {
-            lanes: setTrackHidden(current.lanes, laneId, hidden),
-          }),
-      );
-    },
-    [commitProjectChange, lanes],
+    (laneId: string, hidden: boolean) =>
+      commitTrackSwitch("lanes", "hidden", laneId, hidden),
+    [commitTrackSwitch],
   );
 
   const setSourceTrackHidden = useCallback(
-    (trackId: string, hidden: boolean) => {
-      commitProjectChange(
-        trackHiddenHistoryLabel(
-          sourceTracks.find((track) => track.id === trackId)?.name ??
-            `Source ${trackId}`,
-          hidden,
-        ),
-        (current) =>
-          patchProjectState(current, {
-            sourceTracks: setTrackHidden(current.sourceTracks, trackId, hidden),
-          }),
-      );
-    },
-    [commitProjectChange, sourceTracks],
+    (trackId: string, hidden: boolean) =>
+      commitTrackSwitch("sourceTracks", "hidden", trackId, hidden),
+    [commitTrackSwitch],
   );
 
   // The piano roll's edits to a MIDI clip's notes: a note drag sends

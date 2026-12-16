@@ -127,10 +127,12 @@ export function useSampleMedia({
     const ids = new Set<string>();
     for (const item of projectMediaItems) {
       const override = localMediaOverridesRef.current[item.id];
-      if (
+      const loaded =
         override?.previewUrl ||
         item.previewUrl ||
-        (override?.availability ?? item.availability) === "ready" ||
+        (override?.availability ?? item.availability) === "ready";
+      if (
+        loaded ||
         mediaHydrationInFlightRef.current.has(item.id) ||
         failedRef.current.has(item.id) ||
         ids.has(item.id)

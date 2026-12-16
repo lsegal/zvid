@@ -11,6 +11,7 @@ import {
   sliderPositionToZoom,
   zoomToSliderPosition,
 } from "../../zoom";
+import { ValueEditorInput } from "../ui/ValueEditorInput";
 
 // As on a Knob: dragging this far up or down travels the whole zoom range,
 // ten times as far with Shift held.
@@ -138,25 +139,11 @@ export function ZoomReadout({
 
   if (editing) {
     return (
-      <input
-        aria-label="Zoom percentage"
+      <ValueEditorInput
         className="zoom-control__readout zoom-control__input"
-        inputMode="decimal"
-        // biome-ignore lint/a11y/noAutofocus: the editor opens on an explicit request to type a value
-        autoFocus
-        onBlur={() => closeEditor(true)}
-        onChange={(event) => setDraft(event.currentTarget.value)}
-        onFocus={(event) => event.currentTarget.select()}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            closeEditor(true);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            closeEditor(false);
-          }
-        }}
-        type="text"
+        label="Zoom percentage"
+        onChange={setDraft}
+        onClose={closeEditor}
         value={draft}
       />
     );

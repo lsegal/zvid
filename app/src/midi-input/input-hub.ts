@@ -210,13 +210,14 @@ export function createMidiInputHub({
             tap(added.info, event.data, added.active);
           }
           const message = added.active && parseMidiMessage(event.data);
-          if (message) {
-            const claimant = [...listeners].find((listener) =>
-              listener.claims?.(added.info, message),
-            );
-            for (const listener of claimant ? [claimant] : listeners) {
-              listener.message(added.info, message);
-            }
+          if (!message) {
+            return;
+          }
+          const claimant = [...listeners].find((listener) =>
+            listener.claims?.(added.info, message),
+          );
+          for (const listener of claimant ? [claimant] : listeners) {
+            listener.message(added.info, message);
           }
         };
       }

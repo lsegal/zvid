@@ -1,6 +1,7 @@
 // The EQ effect's DSP: three RBJ cookbook biquads in series (low shelf,
 // mid peak, high shelf), its parameter ranges and readouts. At 0 dB on
 // every band the filters reduce to identity, so the EQ is transparent.
+import { biquadResponseDb } from "../high-cut/high-cut-filter.ts";
 
 export const EQ_EFFECT_NAME = "EQ";
 
@@ -185,17 +186,11 @@ export function eqResponseDb(
   frequency: number,
   sampleRate: number,
 ) {
-  const w = (2 * Math.PI * frequency) / sampleRate;
-  let db = 0;
-  for (const c of eqCoefficients(settings, sampleRate)) {
-    // |H(e^jw)| from the numerator and denominator at z = e^jw.
-    const nRe = c.b0 + c.b1 * Math.cos(w) + c.b2 * Math.cos(2 * w);
-    const nIm = -(c.b1 * Math.sin(w) + c.b2 * Math.sin(2 * w));
-    const dRe = 1 + c.a1 * Math.cos(w) + c.a2 * Math.cos(2 * w);
-    const dIm = -(c.a1 * Math.sin(w) + c.a2 * Math.sin(2 * w));
-    db += 10 * Math.log10((nRe * nRe + nIm * nIm) / (dRe * dRe + dIm * dIm));
-  }
-  return db;
+  return biquadResponseDb(
+    eqCoefficients(settings, sampleRate),
+    frequency,
+    sampleRate,
+  );
 }
 
 const SETTING_KEYS = [

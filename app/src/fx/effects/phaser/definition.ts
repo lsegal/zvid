@@ -1,8 +1,5 @@
-import type {
-  FxEffectDefinition,
-  FxNumberParameterDefinition,
-  FxNumberTaper,
-} from "../../types.ts";
+import { rangeKnobs } from "../../range-knob.ts";
+import type { FxEffectDefinition } from "../../types.ts";
 import {
   CENTER_KEY,
   DEPTH_KEY,
@@ -13,7 +10,6 @@ import {
   MIX_KEY,
   PHASER_EFFECT_NAME,
   PHASER_RANGES,
-  type PhaserNumberKey,
   RATE_KEY,
   STAGE_OPTIONS,
   STAGES_DEFAULT,
@@ -26,25 +22,7 @@ export const menuOrder = 360;
 
 // A knob over the parameter's range. Rate and Center use a log taper, so
 // each octave takes the same travel.
-function knob(
-  key: PhaserNumberKey,
-  step: number,
-  format: (value: number) => string,
-  taper: FxNumberTaper = "linear",
-): FxNumberParameterDefinition {
-  const range = PHASER_RANGES[key];
-  return {
-    kind: "number",
-    key,
-    label: key,
-    min: range.min,
-    max: range.max,
-    defaultValue: range.defaultValue,
-    step,
-    format,
-    taper,
-  };
-}
+const knob = rangeKnobs(PHASER_RANGES);
 
 export const definition: FxEffectDefinition = {
   effectName: PHASER_EFFECT_NAME,

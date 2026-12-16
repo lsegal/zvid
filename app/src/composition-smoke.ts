@@ -286,8 +286,13 @@ function readPixel(gl: WebGLRenderingContext, x: number, yFromTop: number) {
 
 // Black (nothing decoded yet, or the Order's default border) or the
 // compositor's clear color.
-function isEmpty([r, g, b]: Rgb) {
-  return r + g + b < 24 || (r < 30 && g < 30 && b < 40 && b > r);
+function isEmpty(pixel: Rgb) {
+  const [r, g, b] = pixel;
+  return r + g + b < 24 || isClearColor(pixel);
+}
+
+function isClearColor([r, g, b]: Rgb) {
+  return r < 30 && g < 30 && b < 40 && b > r;
 }
 
 function slotsHaveContent(
@@ -452,6 +457,19 @@ const ORDER_CASES: Array<[string, CompositionOrder]> = [
   ["grid 3, spacing 6", { arrangement: "grid", gridSize: 3, spacing: 6 }],
 ];
 
+// Every Order case with 1-3 layers, two anchors and three effect modes.
+function* orderCaseMatrix() {
+  for (const [orderName, order] of ORDER_CASES) {
+    for (let count = 1; count <= 3; count++) {
+      for (const anchor of ["top", "center"] as const) {
+        for (const effectMode of ["none", "all-layers", "global"] as const) {
+          yield { orderName, order, count, anchor, effectMode };
+        }
+      }
+    }
+  }
+}
+
 async function run() {
   runButton.disabled = true;
   const lines: string[] = [];
@@ -492,22 +510,17 @@ async function run() {
           }
         }
       }
-      for (const [orderName, order] of ORDER_CASES) {
-        for (let count = 1; count <= 3; count++) {
-          for (const anchor of ["top", "center"] as const) {
-            for (const effectMode of [
-              "none",
-              "all-layers",
-              "global",
-            ] as const) {
-              await check(
-                `${orderName}, ${count} layer(s), ${orientation}, ${anchor}, effects: ${effectMode}`,
-                () =>
-                  runCase(sources.slice(0, count), anchor, effectMode, order),
-              );
-            }
-          }
-        }
+      for (const {
+        orderName,
+        order,
+        count,
+        anchor,
+        effectMode,
+      } of orderCaseMatrix()) {
+        await check(
+          `${orderName}, ${count} layer(s), ${orientation}, ${anchor}, effects: ${effectMode}`,
+          () => runCase(sources.slice(0, count), anchor, effectMode, order),
+        );
       }
       for (const source of sources) URL.revokeObjectURL(source.url);
     }

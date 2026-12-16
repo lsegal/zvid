@@ -23,6 +23,7 @@ import { useShellKind } from "../hooks/useShellKind.ts";
 import { isPhoneShell } from "../mobile/shell-kind.ts";
 import { MenuSheet } from "./mobile/MenuSheet";
 import "./context-menu.css";
+import { positionKey } from "./position-key.ts";
 
 export type {
   ContextMenuEntry,
@@ -262,8 +263,7 @@ function OpenContextMenu({
             }
             aria-label={parentLabel?.label ?? label}
             className="context-menu"
-            // biome-ignore lint/suspicious/noArrayIndexKey: one panel per open level
-            key={level}
+            key={positionKey(level)}
             onContextMenu={(event) => event.preventDefault()}
             onKeyDown={handleKeyDown}
             onPointerLeave={() => {
@@ -289,8 +289,7 @@ function OpenContextMenu({
                 return (
                   <hr
                     className="context-menu__separator"
-                    // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own
-                    key={`separator-${index}`}
+                    key={positionKey(index, "separator-")}
                   />
                 );
               }
