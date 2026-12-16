@@ -308,7 +308,8 @@ describe("drawText", () => {
       70,
       100,
     );
-    const [first, ...rest] = layout?.lines ?? [];
+    assert.ok(layout && "lines" in layout);
+    const [first, ...rest] = layout.lines;
     assert.ok(first.words);
     const fills = context.named("fillText").map((call) => [call[1], call[2]]);
     // The justified line's words, then the unjustified last line whole.
