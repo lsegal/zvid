@@ -50,22 +50,42 @@ async function readLottie(url: string, name: string): Promise<LottieFile> {
   return data ? { data } : { error: "Not a Lottie animation" };
 }
 
+// The part of lottie-web's canvas player this module uses.
+export type LottieWeb = {
+  loadAnimation(params: {
+    renderer: "canvas";
+    animationData: LottieData;
+    autoplay: boolean;
+    loop: boolean;
+    rendererSettings: {
+      context: CanvasRenderingContext2D;
+      clearCanvas: boolean;
+      dpr: number;
+    };
+  }): AnimationItem;
+};
+
+const loadLottieWeb = () =>
+  import("lottie-web/build/player/lottie_light_canvas").then(
+    (module) => module.default as LottieWeb,
+  );
+
 /**
  * A player for the Lottie animation in the file `name` at `url`. It throws
- * the reason when the file holds none.
+ * the reason when the file holds none. `loadPlayer` loads lottie-web, and
+ * is only replaced by tests.
  */
 export async function openLottie(
   url: string,
   name: string,
+  loadPlayer: () => Promise<LottieWeb> = loadLottieWeb,
 ): Promise<LottiePlayer> {
   const file = await readLottie(url, name);
   if ("error" in file) {
     throw new Error(file.error);
   }
   const { data } = file;
-  const { default: lottie } = await import(
-    "lottie-web/build/player/lottie_light_canvas"
-  );
+  const lottie = await loadPlayer();
   const width = Math.round(data.w);
   const height = Math.round(data.h);
   const scale = Math.max(1, MIN_DRAWN_EDGE / Math.max(width, height, 1));
@@ -82,7 +102,7 @@ export async function openLottie(
     autoplay: false,
     loop: false,
     rendererSettings: { context, clearCanvas: true, dpr: 1 },
-  } as Parameters<typeof lottie.loadAnimation>[0]);
+  });
   await waitForLoad(animation);
   const frames = new Map<number, HTMLCanvasElement>();
   const count = lottieFrameCount(data);
