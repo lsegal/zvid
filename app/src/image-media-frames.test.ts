@@ -176,7 +176,7 @@ class FakeDecoder {
   }
 }
 
-function useDecoder(plan: DecoderPlan) {
+function fakeDecoder(plan: DecoderPlan) {
   FakeDecoder.plan = plan;
   stubGlobal("ImageDecoder", FakeDecoder);
 }
@@ -199,7 +199,7 @@ function gifBlob() {
 async function loadAnimated(durations: (number | null)[], name = "a.gif") {
   const ref = media(name);
   serve({ [ref.previewUrl]: gifBlob() });
-  useDecoder({ durations });
+  fakeDecoder({ durations });
   await loadImageFrame(ref, 0);
   const decoder = FakeDecoder.created.at(-1);
   assert.ok(decoder);
@@ -293,7 +293,7 @@ describe("still images", () => {
   it("is a still when ImageDecoder can't decode its type", async () => {
     const ref = media("loop.avif");
     serve({ [ref.previewUrl]: gifBlob() });
-    useDecoder({ supported: false, durations: [100_000, 100_000] });
+    fakeDecoder({ supported: false, durations: [100_000, 100_000] });
     assert.equal(await imageAnimationSeconds(ref), 0);
     assert.equal(FakeDecoder.created.length, 0);
     assert.equal(imageFrameAt(ref, 0)?.image, FakeImage.created[0]);
@@ -303,12 +303,15 @@ describe("still images", () => {
     ["is not animated", { animated: false, durations: [100_000, 100_000] }],
     ["holds a single frame", { durations: [100_000] }],
     ["has an unreadable header", { failReady: true, durations: [100_000] }],
-    ["has a frame that fails to decode", { durations: [1, 2], failDecodeAt: 1 }],
+    [
+      "has a frame that fails to decode",
+      { durations: [1, 2], failDecodeAt: 1 },
+    ],
   ] satisfies [string, DecoderPlan][]) {
     it(`is a still when the image ${what}`, async () => {
       const ref = media("photo.png");
       serve({ [ref.previewUrl]: gifBlob() });
-      useDecoder(plan);
+      fakeDecoder(plan);
       assert.equal(await imageAnimationSeconds(ref), 0);
       assert.equal(FakeDecoder.created.length, 1);
       assert.ok(FakeDecoder.created[0].closed);
@@ -355,7 +358,12 @@ describe("images that fail to load", () => {
 describe("animated images", () => {
   it("reads each frame's length, clamping short ones", async () => {
     // 50 ms, unknown, 10 ms (too short, so 100 ms) and 200 ms.
-    const { ref, decoder } = await loadAnimated([50_000, null, 10_000, 200_000]);
+    const { ref, decoder } = await loadAnimated([
+      50_000,
+      null,
+      10_000,
+      200_000,
+    ]);
     const ends = [0.05, 0.05 + 0.1, 0.05 + 0.1 + 0.1, 0.05 + 0.1 + 0.1 + 0.2];
 
     assert.equal(decoder.type, "image/gif");
@@ -376,7 +384,7 @@ describe("animated images", () => {
   it("decodes by the name's type when the blob has none", async () => {
     const ref = media("loop.webp");
     serve({ [ref.previewUrl]: new Blob([new Uint8Array([1, 2])]) });
-    useDecoder({ durations: [100_000, 100_000] });
+    fakeDecoder({ durations: [100_000, 100_000] });
     assert.equal(await imageAnimationSeconds(ref), 0.2);
     assert.equal(FakeDecoder.created[0].type, "image/webp");
   });
@@ -404,7 +412,7 @@ describe("animated images", () => {
   it("draws nothing before its first frame decodes", async () => {
     const ref = media("first.gif");
     serve({ [ref.previewUrl]: gifBlob() });
-    useDecoder({ durations: [250_000, 250_000] });
+    fakeDecoder({ durations: [250_000, 250_000] });
     assert.equal(await imageAnimationSeconds(ref), 0.5);
     const notified = nextNotification();
     assert.equal(imageFrameAt(ref, 0), undefined);
