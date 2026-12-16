@@ -28,6 +28,60 @@ import type { PlaybackLoop } from "./voice-window.ts";
 // so its last stage crossfade and Gain ramps finish first.
 const RETIRE_MARGIN_SECONDS = 0.1;
 
+// How long a mix of `timing` keeps sounding past its clips, through its
+// chains' tails and latency, at `sampleRate`; 0 without a timing.
+export function mixTailSeconds(timing: AudioMixTiming | null, sampleRate = 1) {
+  return timing ? timing.tailSeconds + timing.latencyFrames / sampleRate : 0;
+}
+
+// The chain worklet's module, loaded into the mix's context the first time
+// a mix needs its chains, which calls `onSettled` once it has loaded or
+// failed to.
+export class ChainWorklet {
+  private state: "idle" | "loading" | "ready" | "failed" = "idle";
+  private readonly url: string | undefined;
+  private readonly onSettled: () => void;
+
+  constructor(url: string | undefined, onSettled: () => void) {
+    this.url = url;
+    this.onSettled = onSettled;
+  }
+
+  get loading() {
+    return this.state === "loading";
+  }
+
+  // Whether a mix that `needsChains` runs them now: once the worklet has
+  // loaded, which this starts in `context`, once there is one, the first
+  // time.
+  runs(needsChains: boolean, context: AudioContext | undefined) {
+    const wantsChains = needsChains && this.state !== "failed";
+    if (wantsChains && this.state === "idle" && context) {
+      this.load(context);
+    }
+    return wantsChains && this.state === "ready";
+  }
+
+  private load(context: AudioContext) {
+    if (!this.url || !context.audioWorklet) {
+      this.state = "failed";
+      return;
+    }
+    this.state = "loading";
+    context.audioWorklet.addModule(this.url).then(
+      () => {
+        this.state = "ready";
+        this.onSettled();
+      },
+      (error) => {
+        console.warn("The preview plays audio without its effects.", error);
+        this.state = "failed";
+        this.onSettled();
+      },
+    );
+  }
+}
+
 // A clip's voice in the preview mix.
 export type MixVoice = {
   url: string;
@@ -123,6 +177,17 @@ export class MixChains {
       bus.disconnect();
     }
     this.master.disconnect();
+  }
+
+  // How late the mix comes out of its chains.
+  latencySeconds() {
+    const timing = this.source.timing();
+    return timing ? timing.latencyFrames / this.context.sampleRate : 0;
+  }
+
+  // The longest any clip keeps sounding past its end through the chains.
+  tailSeconds() {
+    return this.source.timing()?.tailSeconds ?? 0;
   }
 
   // Configures the master and bus chains for the mix, dropping buses it no

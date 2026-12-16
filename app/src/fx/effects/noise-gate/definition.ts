@@ -1,8 +1,5 @@
-import type {
-  FxEffectDefinition,
-  FxNumberParameterDefinition,
-  FxNumberTaper,
-} from "../../types.ts";
+import { rangeKnobs } from "../../range-knob.ts";
+import type { FxEffectDefinition } from "../../types.ts";
 import {
   ATTACK_KEY,
   formatDb,
@@ -10,7 +7,6 @@ import {
   HOLD_KEY,
   NOISE_GATE_EFFECT_NAME,
   NOISE_GATE_RANGES,
-  type NoiseGateNumberKey,
   RANGE_KEY,
   RELEASE_KEY,
   THRESHOLD_KEY,
@@ -22,25 +18,7 @@ export const menuOrder = 310;
 
 // A knob over the parameter's range. Attack and Release use a log taper, so
 // short times get as much travel as long ones.
-function knob(
-  key: NoiseGateNumberKey,
-  step: number,
-  format: (value: number) => string,
-  taper: FxNumberTaper = "linear",
-): FxNumberParameterDefinition {
-  const range = NOISE_GATE_RANGES[key];
-  return {
-    kind: "number",
-    key,
-    label: key,
-    min: range.min,
-    max: range.max,
-    defaultValue: range.defaultValue,
-    step,
-    format,
-    taper,
-  };
-}
+const knob = rangeKnobs(NOISE_GATE_RANGES);
 
 export const definition: FxEffectDefinition = {
   effectName: NOISE_GATE_EFFECT_NAME,

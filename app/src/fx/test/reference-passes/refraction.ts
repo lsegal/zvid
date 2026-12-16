@@ -8,8 +8,8 @@ import {
   type EffectPass,
   normalizeEffectKey,
   readEffectNumber,
-} from "../../fx-shaders/types.ts";
-import { REFRACTION_TYPES } from "../effects/refraction/definition.ts";
+} from "../../../fx-shaders/types.ts";
+import { REFRACTION_TYPES } from "../../effects/refraction/definition.ts";
 
 // Surface features per short side of the frame at Scale 0 and 100%.
 const FINEST_FEATURES = 24;

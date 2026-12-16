@@ -1,12 +1,6 @@
 // The preview transform overlay's drags: pressing picks what to drag,
 // pointer moves update it as transient edits, and releasing commits it.
-import {
-  type PointerEvent,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type PointerEvent, type RefObject, useRef, useState } from "react";
 import {
   applyMatrix,
   type LayerTransform,
@@ -14,14 +8,11 @@ import {
 } from "../composition-transform.ts";
 import {
   canvasToScreen,
-  constrainDragDelta,
-  offsetTransformPosition,
   type PreviewEditTarget,
   type PreviewLayer,
   resolvePreviewEditFrame,
   type Size,
 } from "../preview-edit.ts";
-import { moveOrigin, snapOriginPoint } from "../preview-resize.ts";
 import { isInRotateZone } from "../preview-rotate.ts";
 import type {
   PreviewLayerMove,
@@ -38,22 +29,21 @@ import {
   rotateDrag,
 } from "./PreviewTransformOverlay-drag-start.ts";
 import {
+  commitEdit,
   type DragUpdateContext,
+  moveEdit,
+  originEdit,
   useModifierUpdates,
 } from "./PreviewTransformOverlay-drag-update.ts";
 import type { OverlayFrame } from "./PreviewTransformOverlay-frame.ts";
 import {
   type DragState,
   dragDelta,
-  dragValues,
   editTarget,
   isPastDragThreshold,
-  matrixScale,
   NO_GUIDES,
-  originValues,
   ROTATE_CURSOR,
   type RotationReadout,
-  SNAP_PX,
 } from "./PreviewTransformOverlay-model.ts";
 
 export type CanvasPoint = { screen: Point; canvas: Point };
@@ -209,7 +199,12 @@ export function useTransformDrag(options: TransformDragOptions) {
     const hasSelection = !!selected && !!frame.selectedTarget;
     const rotates =
       hasSelection &&
-      pressRotates(event.nativeEvent, control, point.screen, frame.rotateCorners);
+      pressRotates(
+        event.nativeEvent,
+        control,
+        point.screen,
+        frame.rotateCorners,
+      );
     if (rotates) {
       options.selectShownClip(selected as PreviewLayer);
       const start = selection();
@@ -223,54 +218,6 @@ export function useTransformDrag(options: TransformDragOptions) {
       return;
     }
     startMove(event, press, point);
-  };
-
-  // Moves the origin by the pointer's travel, snapping it to the box's
-  // edges and center.
-  const updateOrigin = (
-    drag: Extract<DragState, { kind: "origin" }>,
-    delta: Point,
-  ) => {
-    const origin = snapOriginPoint(
-      { x: drag.startOrigin.x + delta.x, y: drag.startOrigin.y + delta.y },
-      drag.startTransform,
-      drag.box,
-      drag.surface,
-      (SNAP_PX * drag.scale.x) / matrixScale(drag.parent),
-    );
-    drag.transform = moveOrigin(
-      drag.startTransform,
-      origin,
-      drag.box,
-      drag.surface,
-    );
-    setDragCursor("grabbing");
-    onTransform({
-      ...drag.target,
-      kind: "origin",
-      values: originValues(drag.transform),
-      mode: "transient",
-      newEffectId: drag.newEffectId,
-    });
-  };
-
-  const updateMove = (
-    drag: Extract<DragState, { kind: "move" }>,
-    delta: Point,
-    shiftKey: boolean,
-  ) => {
-    drag.position = offsetTransformPosition(
-      drag.startPosition,
-      constrainDragDelta(delta, shiftKey),
-      drag.surface,
-    );
-    setDragCursor("grabbing");
-    onMove({
-      ...drag.target,
-      position: drag.position,
-      mode: "transient",
-      newEffectId: drag.newEffectId,
-    });
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -305,34 +252,11 @@ export function useTransformDrag(options: TransformDragOptions) {
     }
 
     const delta = dragDelta(drag, client);
+    setDragCursor("grabbing");
     if (drag.kind === "origin") {
-      updateOrigin(drag, delta);
+      onTransform(originEdit(drag, delta));
     } else {
-      updateMove(drag, delta, event.shiftKey);
-    }
-  };
-
-  const commit = (drag: DragState) => {
-    if (drag.kind === "move") {
-      if (drag.position) {
-        onMove({
-          ...drag.target,
-          position: drag.position,
-          mode: "commit",
-          newEffectId: drag.newEffectId,
-        });
-      }
-      return;
-    }
-
-    if (drag.transform) {
-      onTransform({
-        ...drag.target,
-        kind: drag.kind,
-        values: dragValues(drag.kind, drag.transform),
-        mode: "commit",
-        newEffectId: drag.newEffectId,
-      });
+      onMove(moveEdit(drag, delta, event.shiftKey));
     }
   };
 
@@ -347,7 +271,12 @@ export function useTransformDrag(options: TransformDragOptions) {
     setGuides(NO_GUIDES);
     setReadout(undefined);
     releasePointer(event);
-    commit(drag);
+    const commit = commitEdit(drag);
+    if (commit?.kind === "move") {
+      onMove(commit.edit);
+    } else if (commit) {
+      onTransform(commit.edit);
+    }
   };
 
   return {

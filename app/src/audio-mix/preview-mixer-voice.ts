@@ -107,24 +107,9 @@ function elementTolerance(player: Player, video: boolean, frame: VoiceFrame) {
     : frame.driftTolerance;
 }
 
-function playElement(
-  player: Player,
-  clip: AudioMixClip,
-  media: { mediaTime: number; playbackRate: number },
-  video: boolean,
-  frame: VoiceFrame,
-  host: VoiceHost,
-) {
-  const { element } = player;
-  setPlayerRate(player, media.playbackRate);
-  host.seek(
-    player,
-    media.mediaTime,
-    elementTolerance(player, video, frame),
-    frame.steady,
-    clip.mediaDurationSeconds ?? 0,
-  );
-  if (!frame.shouldPlay) {
+// Plays or pauses `element` as playback does.
+function followPlayback(element: HTMLMediaElement, shouldPlay: boolean) {
+  if (!shouldPlay) {
     if (!element.paused) {
       element.pause();
     }
@@ -160,7 +145,16 @@ export function playVoice(
     frame.driftTolerance,
     (clipId) => host.plays(clipId, at),
   );
-  playElement(voice.player as Player, clip, media, video, frame, host);
+  const player = voice.player as Player;
+  setPlayerRate(player, media.playbackRate);
+  host.seek(
+    player,
+    media.mediaTime,
+    elementTolerance(player, video, frame),
+    frame.steady,
+    clip.mediaDurationSeconds ?? 0,
+  );
+  followPlayback(player.element, frame.shouldPlay);
 }
 
 // How the mix plays a clip's media now: from which URL, whether through a

@@ -125,13 +125,14 @@ export function dragDelta(drag: DragState, client: Point) {
 
 // Whether `key` is a modifier that changes the `drag` in progress: any of
 // Shift, Ctrl and Cmd for a resize, Shift for a rotation.
-export function isDragModifierKey(drag: DragState | null, key: string) {
+export function isDragModifierKey(
+  drag: DragState | null,
+  key: string,
+): drag is Extract<DragState, { kind: "resize" | "rotate" }> {
   if (drag?.kind === "rotate") {
     return key === "Shift";
   }
-  return (
-    drag?.kind === "resize" && ["Shift", "Control", "Meta"].includes(key)
-  );
+  return drag?.kind === "resize" && ["Shift", "Control", "Meta"].includes(key);
 }
 
 // Whether `corners` are the canvas's own, to within half a pixel.

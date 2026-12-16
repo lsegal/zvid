@@ -1,14 +1,14 @@
 // The caustics pass as it was before #951 made it cheaper, kept as the visual
 // reference effect-equivalence.component.test.tsx compares the current pass
 // against.
-import { parseCssColor } from "../../fill-paint.ts";
+import { parseCssColor } from "../../../fill-paint.ts";
 import {
   clampUnit,
   type EffectParameter,
   type EffectPass,
   normalizeEffectKey,
   readEffectNumber,
-} from "../../fx-shaders/types.ts";
+} from "../../../fx-shaders/types.ts";
 
 export const CAUSTICS_BLENDS = ["Add", "Screen", "Multiply"] as const;
 

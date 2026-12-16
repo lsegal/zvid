@@ -28,13 +28,7 @@
 // plays from a decoded buffer instead (see preview-buffer-voice.ts).
 import type { PreviewVolume } from "../app/preview-volume.ts";
 import { audioDiagnostics, voiceDiagnostics } from "./audio-diagnostics.ts";
-import {
-  type ChainMessage,
-  type ChainTransport,
-  nextTransport,
-  postChainMessage,
-  timelineAt,
-} from "./chain-node.ts";
+import type { ChainMessage } from "./chain-node.ts";
 import { type AudioMixTiming, audioMixTiming, clipMediaTimeAt } from "./mix.ts";
 import { DecodedVoiceClock } from "./preview-buffer-voice.ts";
 import {
@@ -44,9 +38,11 @@ import {
   setSmoothly,
 } from "./preview-graph.ts";
 import {
+  ChainWorklet,
   MixChains,
   type MixChainsSource,
   type MixVoice,
+  mixTailSeconds,
 } from "./preview-mixer-chains.ts";
 import {
   attachVoiceSource,
@@ -118,9 +114,8 @@ export class PreviewAudioMixer {
   private readonly videoClips = new MixVideoClips();
   private readonly onVideoElementsChange: (() => void) | undefined;
   private volume: PreviewVolume = { volume: 1, muted: false };
-  private readonly workletUrl: string | undefined;
   private readonly registry: AudioProcessorRegistry;
-  private worklet: "idle" | "loading" | "ready" | "failed" = "idle";
+  private readonly worklet: ChainWorklet;
   private timing: AudioMixTiming | null = null;
   // What the chains read of the mixer.
   private readonly chainSource: MixChainsSource = {
@@ -138,7 +133,7 @@ export class PreviewAudioMixer {
   private readonly unlist: () => void;
 
   constructor(options: PreviewAudioMixerOptions = {}) {
-    this.workletUrl = options.workletUrl;
+    this.worklet = new ChainWorklet(options.workletUrl, () => this.applyMode());
     this.registry = options.registry ?? AUDIO_PROCESSORS;
     this.onVideoElementsChange = options.onVideoElementsChange;
     this.preferDecoded = options.preferDecodedAudio ?? isWebKit();
@@ -161,10 +156,10 @@ export class PreviewAudioMixer {
     this.videoClips.update(mix.clips, playable);
     // How long the old mix keeps sounding, which a clip chain no longer
     // needed plays out.
-    const previousTail = this.timing
-      ? this.timing.tailSeconds +
-        this.timing.latencyFrames / (this.graph?.context.sampleRate ?? 1)
-      : 0;
+    const previousTail = mixTailSeconds(
+      this.timing,
+      this.graph?.context.sampleRate,
+    );
     this.timing = this.graph
       ? audioMixTiming(mix, this.graph.context.sampleRate, this.registry)
       : null;
@@ -262,7 +257,7 @@ export class PreviewAudioMixer {
     // With chains, the mix comes out this late, so its media plays this far
     // ahead of the playhead to stay with the video, and the chains are told
     // the timeline time of what they are fed, as export tells them.
-    const ahead = this.chainLatencySeconds();
+    const ahead = this.chains?.latencySeconds() ?? 0;
     const leadAt = loopedSeconds(now, now + ahead, loop);
     this.chains?.syncTransport(leadAt, shouldPlay, loop);
     const frame: VoiceFrame = {
@@ -275,7 +270,7 @@ export class PreviewAudioMixer {
       driftTolerance,
       bpm: this.mix.bpm,
     };
-    const tail = this.chains ? (this.timing?.tailSeconds ?? 0) : 0;
+    const tail = this.chains?.tailSeconds() ?? 0;
     const host = this.voiceHost();
     for (const clip of this.mix.clips) {
       this.syncClip(clip, frame, tail, host);
@@ -284,13 +279,6 @@ export class PreviewAudioMixer {
     if (shouldPlay) {
       this.resume();
     }
-  }
-
-  // How late the mix comes out of its chains, if it runs them.
-  private chainLatencySeconds() {
-    return this.chains && this.graph && this.timing
-      ? this.timing.latencyFrames / this.graph.context.sampleRate
-      : 0;
   }
 
   // What the voices read and do through the mixer during a sync.
@@ -389,11 +377,7 @@ export class PreviewAudioMixer {
   // loaded, else through native gains, rebuilding the voices on a change.
   // While the worklet loads, a mix that needs it makes no voices.
   private applyMode() {
-    const wantsChains = this.needsChains && this.worklet !== "failed";
-    if (wantsChains && this.worklet === "idle" && this.graph) {
-      this.loadWorklet(this.graph.context);
-    }
-    const chained = wantsChains && this.worklet === "ready";
+    const chained = this.worklet.runs(this.needsChains, this.graph?.context);
     if (chained === Boolean(this.chains)) {
       return;
     }
@@ -409,25 +393,6 @@ export class PreviewAudioMixer {
     } else if (this.graph) {
       this.graph.master.gain.value = this.mix.masterAmplitude;
     }
-  }
-
-  private loadWorklet(context: AudioContext) {
-    if (!this.workletUrl || !context.audioWorklet) {
-      this.worklet = "failed";
-      return;
-    }
-    this.worklet = "loading";
-    context.audioWorklet.addModule(this.workletUrl).then(
-      () => {
-        this.worklet = "ready";
-        this.applyMode();
-      },
-      (error) => {
-        console.warn("The preview plays audio without its effects.", error);
-        this.worklet = "failed";
-        this.applyMode();
-      },
-    );
   }
 
   // Releases every voice and the chain nodes; the next sync makes the
@@ -470,7 +435,7 @@ export class PreviewAudioMixer {
     }
     try {
       const graph = this.ensureGraph();
-      if (this.needsChains && this.worklet === "loading") {
+      if (this.needsChains && this.worklet.loading) {
         return undefined;
       }
       const { context } = graph;
