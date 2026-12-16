@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import type { ArrangementClip, Lane } from "../app/types.ts";
 import type { MediaItem } from "../composition-active-clips.ts";
 import { createDefaultAnimation } from "../fx-animation-defaults.ts";
@@ -9,6 +11,7 @@ import type { PreviewLayer } from "../preview-edit.ts";
 import {
   followSelectedPreviewLayer,
   selectedPreviewLayerKey,
+  useLivePreviewLayers,
 } from "./useLivePreviewLayers.ts";
 import { resolvePreviewLayersAt } from "./usePreviewLayers.ts";
 
@@ -165,5 +168,165 @@ describe("followSelectedPreviewLayer", () => {
       signal.set(secondsToQ(frame / FPS));
     }
     assert.equal(changes, 0);
+  });
+});
+
+// React DOM renders a component that returns null without touching the DOM,
+// so a stub container and the few globals its update path reads are enough
+// to drive the real hook under the node test runner.
+const globals = globalThis as Record<string, unknown>;
+globals.IS_REACT_ACT_ENVIRONMENT = true;
+globals.window ??= globalThis;
+globals.HTMLIFrameElement ??= class {};
+
+function stubContainer() {
+  const listeners = { addEventListener() {}, removeEventListener() {} };
+  return {
+    ...listeners,
+    nodeType: 1,
+    nodeName: "DIV",
+    tagName: "DIV",
+    namespaceURI: "http://www.w3.org/1999/xhtml",
+    textContent: "",
+    ownerDocument: { ...listeners, activeElement: null },
+  } as unknown as HTMLElement;
+}
+
+type HookProps = Parameters<typeof useLivePreviewLayers>[0];
+
+describe("useLivePreviewLayers", () => {
+  let root: Root | undefined;
+  let shown: readonly PreviewLayer[] = [];
+
+  function Overlay(props: HookProps) {
+    shown = useLivePreviewLayers(props);
+    return null;
+  }
+
+  async function render(props: HookProps) {
+    root ??= createRoot(stubContainer());
+    await act(async () => root?.render(createElement(Overlay, props)));
+  }
+
+  async function move(
+    signal: ReturnType<typeof createPlayheadSignal>,
+    q: number,
+  ) {
+    await act(async () => signal.set(q));
+  }
+
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+    root = undefined;
+  });
+
+  function resolveCounting(effects = [slidingTransform()]) {
+    const calls: number[] = [];
+    const resolveLayersAt = (playheadQ: number) => {
+      calls.push(playheadQ);
+      return resolveAt((playheadQ * 60) / BPM, effects);
+    };
+    return { calls, resolveLayersAt };
+  }
+
+  it("shows the committed layers and resolves nothing with no selection", async () => {
+    const signal = createPlayheadSignal(secondsToQ(0.5));
+    const layers = resolveAt(0.5);
+    const { calls, resolveLayersAt } = resolveCounting();
+    await render({
+      layers,
+      resolveLayersAt,
+      playheadSignal: signal,
+      selectedLaneId: undefined,
+    });
+    assert.equal(shown, layers);
+
+    await move(signal, secondsToQ(0.6));
+    assert.equal(shown, layers);
+    assert.deepEqual(calls, []);
+  });
+
+  it("follows the live playhead while a layer is selected", async () => {
+    const signal = createPlayheadSignal(secondsToQ(0.5));
+    const layers = resolveAt(0.5);
+    const { resolveLayersAt } = resolveCounting();
+    await render({
+      layers,
+      resolveLayersAt,
+      playheadSignal: signal,
+      selectedLaneId: "1",
+    });
+    // Already at the live playhead, so the committed layers stay shown.
+    assert.equal(shown, layers);
+
+    await move(signal, secondsToQ(0.6));
+    assert.notEqual(shown, layers);
+    assert.equal(
+      selectedPreviewLayerKey(shown, "1"),
+      selectedPreviewLayerKey(resolveAt(0.6), "1"),
+    );
+  });
+
+  it("shows newly committed layers at once instead of stale live ones", async () => {
+    const signal = createPlayheadSignal(secondsToQ(0.5));
+    const { resolveLayersAt } = resolveCounting();
+    await render({
+      layers: resolveAt(0.5),
+      resolveLayersAt,
+      playheadSignal: signal,
+      selectedLaneId: "1",
+    });
+    await move(signal, secondsToQ(0.6));
+    const live = shown;
+
+    const committed = resolveAt(0.6);
+    await render({
+      layers: committed,
+      resolveLayersAt,
+      playheadSignal: signal,
+      selectedLaneId: "1",
+    });
+    assert.equal(shown, committed);
+    assert.notEqual(shown, live);
+  });
+
+  it("drops the live layers and stops following on deselect", async () => {
+    const signal = createPlayheadSignal(secondsToQ(0.5));
+    const layers = resolveAt(0.5);
+    const { calls, resolveLayersAt } = resolveCounting();
+    const props = {
+      layers,
+      resolveLayersAt,
+      playheadSignal: signal,
+      selectedLaneId: "1" as string | undefined,
+    };
+    await render(props);
+    await move(signal, secondsToQ(0.6));
+    assert.notEqual(shown, layers);
+
+    await render({ ...props, selectedLaneId: undefined });
+    assert.equal(shown, layers);
+
+    const resolved = calls.length;
+    await move(signal, secondsToQ(0.7));
+    assert.equal(calls.length, resolved);
+    assert.equal(shown, layers);
+  });
+
+  it("stops following the playhead once unmounted", async () => {
+    const signal = createPlayheadSignal(secondsToQ(0.5));
+    const { calls, resolveLayersAt } = resolveCounting();
+    await render({
+      layers: resolveAt(0.5),
+      resolveLayersAt,
+      playheadSignal: signal,
+      selectedLaneId: "1",
+    });
+    await act(async () => root?.unmount());
+    root = undefined;
+
+    const resolved = calls.length;
+    signal.set(secondsToQ(0.7));
+    assert.equal(calls.length, resolved);
   });
 });
