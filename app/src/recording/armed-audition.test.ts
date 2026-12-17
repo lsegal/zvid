@@ -708,9 +708,10 @@ describe("auditioning the armed tracks' session", () => {
       () => 0,
     );
     const configured = chainA.messages.at(-1);
-    assert.equal(configured?.type, "configure");
+    assert.ok(configured);
+    assert.equal(configured.type, "configure");
     assert.deepEqual(
-      (configured?.settings as { stages: { effectName: string }[] }).stages.map(
+      (configured.settings as { stages: { effectName: string }[] }).stages.map(
         (stage) => stage.effectName,
       ),
       ["Phaser"],
