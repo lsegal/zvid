@@ -105,12 +105,8 @@ function fakeHost(options: FakeOptions = {}) {
   };
 }
 
-async function rejectsWith(
-  promise: Promise<unknown>,
-  code: string,
-  message: RegExp,
-) {
-  await assert.rejects(promise, (error: unknown) => {
+async function rejectsWith(pending: unknown, code: string, message: RegExp) {
+  await assert.rejects(Promise.resolve(pending), (error: unknown) => {
     assert.ok(error instanceof ControlFailure);
     assert.equal(error.code, code);
     assert.match(error.message, message);
