@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { resolveAudioClips } from "../audio-mix/resolve.ts";
+import { DRUM_RACK_EFFECT_NAME } from "../fx/effects/drum-rack/drum-rack.ts";
 import { GAIN_EFFECT_NAME } from "../fx/effects/gain/gain.ts";
 import { GRANULAR_EFFECT_NAME } from "../fx/effects/granular/granular.ts";
 import {
@@ -10,15 +13,25 @@ import {
   sourceTrackEffectTrackId,
 } from "../fx/stack/clip-stacks.ts";
 import { createEffect } from "../fx/stack/ops.ts";
-import { DEFAULT_SYNTH_PARAMS } from "../midi-clip.ts";
+import { type AuditionVoice, setAuditionWorkletUrl } from "../midi-audition.ts";
+import { DEFAULT_SYNTH_PARAMS, type MidiInstrument } from "../midi-clip.ts";
 import { createSynthEffect } from "../midi-effects.ts";
 import {
   type ArmedAuditionSession,
+  auditionArmedTracks,
+  auditionClipNote,
+  auditionRackPad,
   auditionStackOf,
+  auditionTracks,
+  claimRollKeys,
   combineVoices,
   keyTrackIds,
+  setArmedAuditionSource,
   trackInstruments,
+  useArmedRollKeys,
+  useRollKeysClaimed,
 } from "./armed-audition.ts";
+import { disarmAllTracks, setTrackArmed } from "./record-arm.ts";
 
 const synth = (trackId: string, cutoff: number) =>
   createSynthEffect(sourceTrackEffectTrackId(trackId), {
@@ -465,5 +478,408 @@ describe("auditionStackOf", () => {
     assert.equal(stageNames(playing)?.includes("Delay"), true);
     assert.equal(stageNames(session({ clips: [] }))?.includes("Delay"), false);
     assert.equal(stageNames(playing)?.includes("Delay"), true);
+  });
+});
+
+// Stand-ins for the Web Audio nodes an audition builds. The chains a note plays
+// through are worklet nodes, which keep the settings they were built with and
+// the messages posted to them.
+
+class FakeParam {
+  value = 1;
+  setValueAtTime() {}
+  linearRampToValueAtTime() {}
+  setTargetAtTime() {}
+  cancelScheduledValues() {}
+}
+
+class FakeNode {
+  disconnected = false;
+  gain = new FakeParam();
+  frequency = new FakeParam();
+  detune = new FakeParam();
+  playbackRate = new FakeParam();
+  Q = new FakeParam();
+  type = "";
+  curve: Float32Array | null = null;
+  buffer: unknown = null;
+  loop = false;
+  onended: (() => void) | null = null;
+  connect<Node>(node: Node) {
+    return node;
+  }
+  disconnect() {
+    this.disconnected = true;
+  }
+  start() {}
+  stop() {}
+}
+
+type ChainOptions = {
+  processorOptions: {
+    settings: { stages: { effectName: string }[] };
+    transport: { timelineSeconds: number };
+  };
+};
+
+class FakeWorkletNode extends FakeNode {
+  readonly options: ChainOptions;
+  readonly messages: { type: string; settings?: unknown }[] = [];
+  readonly port = {
+    postMessage: (message: { type: string }) => this.messages.push(message),
+  };
+  constructor(context: FakeContext, _name: string, options: ChainOptions) {
+    super();
+    this.options = options;
+    context.chains.push(this);
+  }
+}
+
+class FakeContext {
+  state = "running";
+  currentTime = 0;
+  readonly sampleRate = 8000;
+  readonly destination = new FakeNode();
+  readonly chains: FakeWorkletNode[] = [];
+  readonly audioWorklet = { addModule: async () => {} };
+  constructor() {
+    contexts.push(this);
+  }
+  async resume() {}
+  async suspend() {}
+  createOscillator() {
+    return new FakeNode();
+  }
+  createBiquadFilter() {
+    return new FakeNode();
+  }
+  createGain() {
+    return new FakeNode();
+  }
+  createWaveShaper() {
+    return new FakeNode();
+  }
+  createBufferSource() {
+    return new FakeNode();
+  }
+  createBuffer() {
+    return { copyToChannel() {} };
+  }
+}
+
+const contexts: FakeContext[] = [];
+const globals = globalThis as Record<string, unknown>;
+globals.AudioContext = FakeContext;
+globals.AudioWorkletNode = FakeWorkletNode;
+// React DOM renders a component that returns null without touching the DOM,
+// so a stub container and the few globals its update path reads are enough.
+globals.IS_REACT_ACT_ENVIRONMENT = true;
+globals.window ??= globalThis;
+globals.HTMLIFrameElement ??= class {};
+setAuditionWorkletUrl("/chain-worklet.js");
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+// The context the next audition opens: each test starts on a fresh one, so the
+// chains on it are its own.
+function freshContext() {
+  const last = contexts.at(-1);
+  if (last) {
+    last.state = "closed";
+  }
+  return () => contexts.at(-1) as FakeContext;
+}
+
+const chainStages = (chain: FakeWorkletNode) =>
+  chain.options.processorOptions.settings.stages.map(
+    (stage) => stage.effectName,
+  );
+
+// The stages of each chain built on the context so far, once its worklet has
+// loaded.
+async function builtChains(context: () => FakeContext) {
+  await settle();
+  return context().chains.map(chainStages);
+}
+
+const stageNamesOf = (
+  trackId: string,
+  spanId: string | undefined,
+  from: ArmedAuditionSession,
+) =>
+  auditionStackOf(trackId, spanId, from, 0)?.settings.stages.map(
+    (stage) => stage.effectName,
+  );
+
+const synthInstrument: MidiInstrument = {
+  kind: "synth",
+  params: DEFAULT_SYNTH_PARAMS,
+};
+
+// Tracks "a" and "b" play synths through a Compressor and a Delay, "c" has no
+// instrument, and the clip "ma" on "a" has a Gain of its own.
+function playedSession(
+  overrides: Partial<ArmedAuditionSession> = {},
+): ArmedAuditionSession {
+  return {
+    clips: [],
+    lanes: [],
+    mediaItems: [],
+    sourceTracks: [{ id: "a" }, { id: "b" }, { id: "c" }],
+    sourceSpans: [span("ma", "a", 0), span("mb", "b", 0)],
+    effects: [
+      synth("a", 100),
+      createEffect(sourceTrackEffectTrackId("a"), "Compressor"),
+      createEffect(sourceClipEffectTrackId("ma"), GAIN_EFFECT_NAME),
+      synth("b", 200),
+      createEffect(sourceTrackEffectTrackId("b"), "Delay"),
+    ],
+    bpm: 120,
+    signatureId: "4/4",
+    ...overrides,
+  } as unknown as ArmedAuditionSession;
+}
+
+describe("auditioning the armed tracks' session", () => {
+  let played: ArmedAuditionSession;
+  let context: () => FakeContext;
+
+  beforeEach(() => {
+    played = playedSession();
+    setArmedAuditionSource(played, () => 0);
+    context = freshContext();
+  });
+
+  afterEach(() => {
+    disarmAllTracks();
+  });
+
+  it("plays a key through every track's own stack, summed into one voice", async () => {
+    const voice = auditionTracks(new Set(["a", "b", "c"]), 60, undefined);
+    assert.ok(voice);
+    assert.deepEqual(await builtChains(context), [
+      stageNamesOf("a", undefined, played),
+      stageNamesOf("b", undefined, played),
+    ]);
+    assert.deepEqual(stageNamesOf("a", undefined, played), ["Compressor"]);
+    voice.release();
+  });
+
+  it("leaves out the track owning the excepted clip, and plays nothing with no track", async () => {
+    auditionTracks(new Set(["a", "b"]), 60, undefined, "ma", 90)?.release();
+    assert.deepEqual(await builtChains(context), [
+      stageNamesOf("b", undefined, played),
+    ]);
+    assert.equal(auditionTracks(new Set(), 60, undefined), undefined);
+    assert.equal(auditionTracks(new Set(["c"]), 60, undefined), undefined);
+  });
+
+  it("plays the armed tracks", async () => {
+    assert.equal(auditionArmedTracks(60, undefined), undefined);
+    setTrackArmed("b", true);
+    auditionArmedTracks(60, undefined)?.release();
+    assert.deepEqual(await builtChains(context), [["Delay"]]);
+  });
+
+  it("places the chains at the session's playhead", async () => {
+    setArmedAuditionSource(played, () => 8);
+    auditionTracks(new Set(["a"]), 60, undefined)?.release();
+    await settle();
+    // 8 quarters at 120 BPM.
+    assert.equal(
+      context().chains[0]?.options.processorOptions.transport.timelineSeconds,
+      4,
+    );
+  });
+
+  it("has open chains follow an edit to the session, and takes apart a removed track's", async () => {
+    auditionTracks(new Set(["a", "b"]), 60, undefined)?.release();
+    await settle();
+    const [chainA, chainB] = context().chains;
+    assert.ok(chainA && chainB);
+    setArmedAuditionSource(
+      playedSession({
+        sourceTracks: [{ id: "a" }],
+        effects: [
+          synth("a", 100),
+          createEffect(sourceTrackEffectTrackId("a"), "Phaser"),
+        ],
+      } as Partial<ArmedAuditionSession>),
+      () => 0,
+    );
+    const configured = chainA.messages.at(-1);
+    assert.ok(configured);
+    assert.equal(configured.type, "configure");
+    assert.deepEqual(
+      (configured.settings as { stages: { effectName: string }[] }).stages.map(
+        (stage) => stage.effectName,
+      ),
+      ["Phaser"],
+    );
+    assert.equal(chainA.disconnected, false);
+    assert.equal(chainB.disconnected, true);
+  });
+
+  it("plays a clip's note through the clip's stack and its track's", async () => {
+    const voice = auditionClipNote("ma", 60, synthInstrument, undefined, true);
+    assert.ok(voice);
+    voice.release();
+    assert.deepEqual(await builtChains(context), [
+      stageNamesOf("a", "ma", played),
+    ]);
+    assert.deepEqual(stageNamesOf("a", "ma", played), [
+      GAIN_EFFECT_NAME,
+      "Compressor",
+    ]);
+  });
+
+  it("plays a note of a clip no track owns dry", async () => {
+    assert.ok(auditionClipNote("missing", 60, synthInstrument));
+    assert.deepEqual(await builtChains(context), []);
+  });
+
+  describe("auditionRackPad", () => {
+    const params = { samples: ["/kick.wav"] };
+
+    beforeEach(() => {
+      mock.method(globalThis, "fetch", async () => {
+        throw new Error("offline");
+      });
+      mock.method(console, "warn", () => {});
+    });
+
+    afterEach(() => {
+      mock.restoreAll();
+    });
+
+    const withRack = (stackId: string) => {
+      const rack = createEffect(stackId, DRUM_RACK_EFFECT_NAME, "rack");
+      setArmedAuditionSource(
+        playedSession({ effects: [...played.effects, rack] }),
+        () => 0,
+      );
+      return rack.id as string;
+    };
+
+    it("plays a pad of a rack on a track through the track's stack", async () => {
+      const played = auditionRackPad(
+        withRack(sourceTrackEffectTrackId("b")),
+        0,
+        params,
+      );
+      assert.deepEqual(await builtChains(context), [["Delay"]]);
+      // The sample can't be fetched here, so nothing plays in the end.
+      assert.equal(await played, false);
+    });
+
+    it("plays a pad of a rack on a clip through the clip's and its track's stacks", async () => {
+      auditionRackPad(withRack(sourceClipEffectTrackId("ma")), 0, params);
+      assert.deepEqual(await builtChains(context), [
+        [GAIN_EFFECT_NAME, "Compressor"],
+      ]);
+    });
+
+    it("plays a pad dry on a rack no source track owns", async () => {
+      auditionRackPad(withRack(GLOBAL_EFFECT_TRACK_ID), 0, params);
+      auditionRackPad(withRack(sourceClipEffectTrackId("missing")), 0, params);
+      auditionRackPad("no-such-rack", 0, params);
+      assert.deepEqual(await builtChains(context), []);
+    });
+  });
+});
+
+function stubContainer() {
+  const listeners = { addEventListener() {}, removeEventListener() {} };
+  return {
+    ...listeners,
+    nodeType: 1,
+    nodeName: "DIV",
+    tagName: "DIV",
+    namespaceURI: "http://www.w3.org/1999/xhtml",
+    textContent: "",
+    ownerDocument: { ...listeners, activeElement: null },
+  } as unknown as HTMLElement;
+}
+
+describe("piano roll keys", () => {
+  let root: Root | undefined;
+  let claimed: boolean | undefined;
+  let addArmed: ReturnType<typeof useArmedRollKeys> | undefined;
+
+  function Roll({ takesKeys, spanId }: { takesKeys: boolean; spanId: string }) {
+    claimed = useRollKeysClaimed();
+    addArmed = useArmedRollKeys(takesKeys, spanId);
+    return null;
+  }
+
+  async function render(takesKeys: boolean, spanId = "ma") {
+    root ??= createRoot(stubContainer());
+    await act(async () =>
+      root?.render(createElement(Roll, { takesKeys, spanId })),
+    );
+  }
+
+  beforeEach(() => {
+    setArmedAuditionSource(playedSession(), () => 0);
+    freshContext();
+  });
+
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+    root = undefined;
+    disarmAllTracks();
+  });
+
+  it("are claimed while a roll takes them, and until a claim is handed back", async () => {
+    await render(false);
+    assert.equal(claimed, false);
+    await render(true);
+    assert.equal(claimed, true);
+    await render(false);
+    assert.equal(claimed, false);
+    let release: () => void = () => {};
+    await act(async () => {
+      release = claimRollKeys();
+    });
+    assert.equal(claimed, true);
+    await act(async () => release());
+    assert.equal(claimed, false);
+  });
+
+  it("hand back the roll's claim when it closes", async () => {
+    await render(true);
+    await act(async () => root?.unmount());
+    root = undefined;
+    await render(false);
+    assert.equal(claimed, false);
+  });
+
+  it("add the other armed tracks to the roll's own voice", async () => {
+    await render(true);
+    const calls: string[] = [];
+    const voice: AuditionVoice = {
+      update: () => calls.push("update"),
+      hold: () => calls.push("hold"),
+      release: () => calls.push("release"),
+    };
+    // Nothing else armed: the roll's voice alone.
+    assert.equal(addArmed?.(voice, 60, undefined, 100), voice);
+    // The roll's own track is left to the roll's voice.
+    setTrackArmed("a", true);
+    assert.equal(addArmed?.(voice, 60, undefined, 100), voice);
+    setTrackArmed("b", true);
+    const both = addArmed?.(voice, 60, undefined, 100);
+    assert.notEqual(both, voice);
+    both?.release();
+    assert.deepEqual(calls, ["release"]);
+  });
+
+  it("keep the same function while the roll's clip stays the same", async () => {
+    await render(true);
+    const first = addArmed;
+    await render(false);
+    assert.equal(addArmed, first);
+    await render(false, "mb");
+    assert.notEqual(addArmed, first);
   });
 });
