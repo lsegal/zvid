@@ -6,12 +6,47 @@ export type MeterSignature = {
   denominator: number;
 };
 
+// Fraction of a frame a time may fall short by and still count as it.
+// Seconds converted from quarter notes carry float error well past
+// `Number.EPSILON`, so frame 98 at 24 fps can arrive as 97.999999999.
+const FRAME_EPSILON = 1e-6;
+
+// The frame a time falls in at `fps`, counted from 0.
+export function timecodeFrame(seconds: number, fps: number) {
+  return Math.max(0, Math.floor(seconds * Math.max(1, fps) + FRAME_EPSILON));
+}
+
+// The first frame that starts at or after wall-clock second `second`. At
+// whole rates that is `second * fps`; at NTSC rates (29.97) it rounds up.
+function firstFrameOfSecond(second: number, fps: number) {
+  return Math.ceil(second * fps - FRAME_EPSILON);
+}
+
+/**
+ * Splits frame `frame` into the wall-clock second it falls in and its frame
+ * within that second, the labels `mm:ss:ff` shows. The inverse of
+ * `timecodeLabelFrame`.
+ */
+export function timecodeLabel(frame: number, fps: number) {
+  const rate = Math.max(1, fps);
+  const second = Math.floor((frame + FRAME_EPSILON) / rate);
+  return { second, frames: frame - firstFrameOfSecond(second, rate) };
+}
+
+/** The frame labelled `second` and `frames`, as `timecodeLabel` splits it. */
+export function timecodeLabelFrame(
+  second: number,
+  frames: number,
+  fps: number,
+) {
+  return firstFrameOfSecond(second, Math.max(1, fps)) + frames;
+}
+
 // `72.5` seconds at 30 fps -> `01:12:15` (minutes:seconds:frames).
 export function formatTimecode(seconds: number, fps = 30) {
-  const minutes = Math.floor(seconds / 60);
-  const remainderSeconds = Math.floor(seconds % 60);
-  const frames = Math.floor(((seconds % 1) + Number.EPSILON) * fps);
-  return `${minutes.toString().padStart(2, "0")}:${remainderSeconds
+  const { second, frames } = timecodeLabel(timecodeFrame(seconds, fps), fps);
+  const minutes = Math.floor(second / 60);
+  return `${minutes.toString().padStart(2, "0")}:${(second % 60)
     .toString()
     .padStart(2, "0")}:${frames.toString().padStart(2, "0")}`;
 }
