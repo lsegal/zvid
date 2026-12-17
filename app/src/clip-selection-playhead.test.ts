@@ -17,18 +17,24 @@ const usePreviewEditingTs = readFileSync(
   new URL("./hooks/usePreviewEditing.ts", import.meta.url),
   "utf8",
 );
-const clipCardTsx = readFileSync(
-  new URL("./components/timeline/ClipCard.tsx", import.meta.url),
-  "utf8",
-);
+// ClipCard.tsx and the press handlers it runs.
+const clipCardTsx = [
+  "./components/timeline/ClipCard.tsx",
+  "./components/timeline/use-clip-card-presses.ts",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 const useTimelineSelectionTs = readFileSync(
   new URL("./hooks/useTimelineSelection.ts", import.meta.url),
   "utf8",
 );
-const sourceSpanTsx = readFileSync(
-  new URL("./components/timeline/SourceSpan.tsx", import.meta.url),
-  "utf8",
-);
+// SourceSpan.tsx and the press handlers it runs.
+const sourceSpanTsx = [
+  "./components/timeline/SourceSpan.tsx",
+  "./components/timeline/use-source-span-presses.ts",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 const source = `${appTsx}
 ${clipCardTsx}
 ${useTimelineSelectionTs}
@@ -51,10 +57,7 @@ function assertNoSeek(body: string) {
 
 describe("clip selection keeps the playhead", () => {
   it("clicking an arrangement clip body only selects it", () => {
-    const onClick = sliceFrom(
-      'className="clip-card__body"\n',
-      "onDoubleClick=",
-    );
+    const onClick = sliceFrom("const clickBody = ", "\n  return {");
     assert.match(onClick, /setSelectedClipId\(clip\.id\);/);
     assertNoSeek(onClick);
   });
@@ -65,7 +68,7 @@ describe("clip selection keeps the playhead", () => {
     assertNoSeek(body);
     const onClick = sliceFrom(
       "// Ctrl-click on macOS opens the menu instead.",
-      "onContextMenu=",
+      "\n  return {",
     );
     assert.match(onClick, /selectSourceSpan\(\s*clip,/);
     assertNoSeek(onClick);

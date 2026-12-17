@@ -106,7 +106,7 @@ describe("selected clip ring", () => {
 
   it("does not ring the selected clip in its accent color", () => {
     assert.doesNotMatch(clipCardTsx, /0 0 0 2px \$\{clip\.accent\}/);
-    assert.match(clipCardTsx, /selected \? "clip-card--selected" : ""/);
+    assert.match(clipCardTsx, /"clip-card--selected": selected,/);
   });
 });
 
