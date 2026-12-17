@@ -27,18 +27,26 @@ const DROPDOWNS = [
   "Audio sample rate",
 ];
 
-const body = (dialog: Locator) => dialog.locator(".export-dialog__body");
+// An open list hides the dialog from the accessibility tree, so its state is
+// read through CSS rather than the dialog role.
+const content = (dialog: Locator) => dialog.page().locator(".export-dialog");
+const body = (dialog: Locator) =>
+  content(dialog).locator(".export-dialog__body");
 const readout = (dialog: Locator, name: string) =>
-  dialog.locator(`[data-export-readout="${name}"]`);
+  content(dialog).locator(`[data-export-readout="${name}"]`);
 const marker = (dialog: Locator, kind: "in" | "out") =>
-  dialog.locator(`[data-export-marker="${kind}"]`);
+  content(dialog).locator(`[data-export-marker="${kind}"]`);
 
 async function markerQ(dialog: Locator, kind: "in" | "out") {
   return Number(await marker(dialog, kind).getAttribute("aria-valuenow"));
 }
 
 // Types a timecode and commits it with Enter.
-async function typeTimecode(dialog: Locator, which: "In" | "Out", text: string) {
+async function typeTimecode(
+  dialog: Locator,
+  which: "In" | "Out",
+  text: string,
+) {
   const field = dialog.getByLabel(`${which} timecode`);
   await field.fill(text);
   await field.press("Enter");
@@ -99,7 +107,10 @@ test.describe("shortcuts from the output dropdowns (#1976)", () => {
   }) => {
     const dialog = await openWithRange(openExportDialog(page));
     await expect(body(dialog)).toHaveAttribute("data-playing", "false");
-    const codec = dialog.getByRole("combobox", { name: "Video codec" });
+    const codec = content(dialog).getByRole("combobox", {
+      name: "Video codec",
+      includeHidden: true,
+    });
     await codec.focus();
     await page.keyboard.press("Space");
     await expect(body(dialog)).toHaveAttribute("data-playing", "true");
@@ -146,9 +157,7 @@ test.describe("range markers", () => {
     const outQ = await markerQ(dialog, "out");
     // In typed past the end stops one frame before Out.
     await typeTimecode(dialog, "In", "99");
-    await expect
-      .poll(() => markerQ(dialog, "in"))
-      .toBeCloseTo(outQ - FRAME_Q);
+    await expect.poll(() => markerQ(dialog, "in")).toBeCloseTo(outQ - FRAME_Q);
 
     const box = await marker(dialog, "in").boundingBox();
     if (!box) throw new Error("In marker has no box");
@@ -166,7 +175,8 @@ test.describe("range markers", () => {
     const before = await markerQ(dialog, "in");
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x - 150, y, { steps: 5 });
+    // Drags snap to beats, about 130 px apart here.
+    await page.mouse.move(x - 300, y, { steps: 5 });
     await page.mouse.up();
     await expect.poll(() => markerQ(dialog, "in")).toBeLessThan(before - 1);
     expect(await markerQ(dialog, "out")).toBeCloseTo(outQ);
