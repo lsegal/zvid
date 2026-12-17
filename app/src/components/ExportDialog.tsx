@@ -41,6 +41,24 @@ function isFieldTarget(target: EventTarget | null) {
   );
 }
 
+// A dropdown's trigger, and its open list, which React bubbles to the dialog
+// body even though it is portaled. Their keys belong to the dropdown, such as
+// type-ahead letters, so the dialog's shortcuts skip them (#1976).
+const DROPDOWN_SELECTOR =
+  '[role="combobox"], [role="listbox"], [data-radix-popper-content-wrapper]';
+
+function closestMatch(target: EventTarget | null, selector: string) {
+  return target instanceof Element ? target.closest(selector) : null;
+}
+
+function isDropdownTarget(target: EventTarget | null) {
+  return Boolean(closestMatch(target, DROPDOWN_SELECTOR));
+}
+
+function isComboboxTarget(target: EventTarget | null) {
+  return Boolean(closestMatch(target, '[role="combobox"]'));
+}
+
 export function ExportDialog({ model }: { model: ExportDialogModel }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -163,15 +181,38 @@ function ExportDialogBody({
     playback.seek(Math.min(totalQ, Math.max(0, q + direction * minimumQ)));
   }
 
+  function isModified(event: ReactKeyboardEvent<HTMLDivElement>) {
+    return event.metaKey || event.ctrlKey || event.altKey;
+  }
+
+  // Runs before a focused dropdown's own handler, so Space toggles playback
+  // without opening the list (#745).
+  function onKeyDownCapture(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (
+      event.code === "Space" &&
+      editing &&
+      !isModified(event) &&
+      isComboboxTarget(event.target)
+    ) {
+      event.preventDefault();
+    }
+  }
+
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     // The editor's shortcuts stay out of the dialog.
     event.stopPropagation();
-    const modified = event.metaKey || event.ctrlKey || event.altKey;
-    if (modified || isTextEntryTarget(event.target) || !editing) {
+    if (isModified(event) || isTextEntryTarget(event.target) || !editing) {
+      return;
+    }
+    const space = event.code === "Space";
+    if (
+      isDropdownTarget(event.target) &&
+      !(space && isComboboxTarget(event.target))
+    ) {
       return;
     }
     const key = event.key.toLowerCase();
-    if (event.code === "Space") {
+    if (space) {
       event.preventDefault();
       playback.toggle();
     } else if (key === "i") {
@@ -215,6 +256,7 @@ function ExportDialogBody({
       data-playhead-q={playback.playheadQ}
       data-playing={playback.isPlaying ? "true" : "false"}
       onKeyDown={onKeyDown}
+      onKeyDownCapture={onKeyDownCapture}
       onKeyUp={onKeyUp}
       tabIndex={-1}
     >
