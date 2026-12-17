@@ -5,8 +5,8 @@ import {
   createOpfsMediaBackend,
   createOpfsMediaWorkerClient,
   type OpfsDirectoryHandle,
-  type OpfsMediaSupport,
   type OpfsFileHandle,
+  type OpfsMediaSupport,
   type OpfsMediaWorkerPort,
   type OpfsWritable,
   openOpfsMediaBackend,
@@ -337,7 +337,10 @@ function createWritableDirectory(
       }
       return {
         async getFile() {
-          return new File([(files.get(name) ?? new Uint8Array()).slice()], name);
+          return new File(
+            [(files.get(name) ?? new Uint8Array()).slice()],
+            name,
+          );
         },
         async createWritable() {
           const chunks: Uint8Array[] = [];
@@ -676,7 +679,10 @@ describe("opening the OPFS media backend", () => {
 
   for (const [label, Worker] of [
     ["without Worker", undefined],
-    ["when the worker cannot start", fakeWorkerClass({ throwOnCreate: true }).FakeWorker],
+    [
+      "when the worker cannot start",
+      fakeWorkerClass({ throwOnCreate: true }).FakeWorker,
+    ],
   ] as const) {
     it(`falls back ${label}`, async () => {
       const { directory } = createWritableDirectory();
