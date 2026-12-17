@@ -68,7 +68,12 @@ export class LimiterDelay {
     this.required[this.frame & this.mask] = need;
     const gain = current.next(this.frame, need, pole);
     if (this.fading) {
-      this.crossfade(output, index, gain, this.fading.next(this.frame, need, pole));
+      this.crossfade(
+        output,
+        index,
+        gain,
+        this.fading.next(this.frame, need, pole),
+      );
     } else {
       for (let channel = 0; channel < output.length; channel++) {
         output[channel][index] = this.tap(channel, current.lookahead, gain);

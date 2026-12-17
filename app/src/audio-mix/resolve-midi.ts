@@ -10,12 +10,11 @@ import {
 import type { MidiChain } from "../midi-effects.ts";
 import { applyNoteGenerators } from "../note-generators.ts";
 import type { TrackContentSpan } from "../source-track-content.ts";
-import type { AudioTimeSignature } from "./processor.ts";
+import type { AudioTempo, AudioTimeSignature } from "./processor.ts";
 import { type SynthClip, synthMediaId } from "./synth.ts";
 
-// A MIDI clip with notes, and the timeline that loops them.
+// A MIDI clip, and the timeline that loops its notes.
 export type MidiSourceSpan = TrackContentSpan & {
-  notes: readonly MidiNote[];
   midiTimeline?: MidiClipTimeline;
 };
 
@@ -45,12 +44,13 @@ function modulationClockOf(
   };
 }
 
-// What `span` plays through `chain` at `bpm`, and the media id it plays as.
+// What `span` plays, its `notes` through `chain` at `tempo`, and the media
+// id it plays as.
 export function midiClipSound(
   span: MidiSourceSpan,
+  notes: readonly MidiNote[],
   chain: MidiChain,
-  bpm: number,
-  signature: AudioTimeSignature,
+  { bpm, signature }: AudioTempo,
 ) {
   const durationSeconds = span.trimStartSeconds + span.durationSeconds;
   const modulationClock = modulationClockOf(span, chain, bpm, signature);
@@ -58,9 +58,9 @@ export function midiClipSound(
   // midi-clip-timeline.ts). Generators step on the track's beat grid,
   // where the clip's quarter 0 falls trimmed-start quarters before the
   // clip.
-  const notes = applyNoteGenerators(
+  const performed = applyNoteGenerators(
     performMidiNotes(
-      span.notes,
+      notes,
       span.midiTimeline,
       secondsToQuarters(durationSeconds, bpm),
     ),
@@ -69,7 +69,7 @@ export function midiClipSound(
     modulationClock && { ...modulationClock, bpm },
   );
   const synth: SynthClip = {
-    notes,
+    notes: performed,
     instrument: chain.instrument,
     durationSeconds,
     ...(modulationClock ? { modulationClock } : {}),

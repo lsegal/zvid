@@ -10,9 +10,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
-  BASE_QUARTER_PX,
-  TIMELINE_PLAYBACK_SCRUB_AUDIO_IDLE_MS,
-  TIMELINE_SCRUB_AUDIO_TAIL_MS,
 } from "../app/constants.ts";
 import { halfBarTarget } from "../app/half-bar-jump.ts";
 import {
@@ -47,6 +44,8 @@ import {
   type PlayheadSignal,
 } from "../playhead-signal";
 import { scrubScrollLeft } from "../scrub-scroll.ts";
+import { usePlaybackLoop } from "./usePlayback-loop.ts";
+import { useAudibleScrub, useRulerScrub } from "./usePlayback-scrub.ts";
 
 export type PlaybackInputs = {
   playbackOriginRef: { current: number };
@@ -108,8 +107,6 @@ export function usePlayback({
   setSelectedClipId,
   setStatus,
 }: PlaybackInputs) {
-  const [isTimelineAudibleScrubbing, setIsTimelineAudibleScrubbing] =
-    useState(false);
   const playbackStopRef = useRef(0);
   // Open-ended playback, as while recording, ignores the loop.
   const playbackOpenRef = useRef(false);
@@ -118,19 +115,6 @@ export function usePlayback({
   // playback takes effect right away.
   const loopRegionRef = useRef(loopRegion);
   loopRegionRef.current = loopRegion;
-  // Read by the playback loop, so a timeline growing during playback (as a
-  // recording does) doesn't restart it.
-  const totalQuartersRef = useRef(totalQuarters);
-  totalQuartersRef.current = totalQuarters;
-  const timelineScrubAudioTimeoutRef = useRef<number | null>(null);
-  // The clips the compositor draws, whose edges the playback loop commits
-  // the playhead at.
-  const renderClipsRef = useRef(timelineClips);
-  renderClipsRef.current = timelineClips;
-  // Read by the playback loop, so a tempo change during playback carries on
-  // from where the playhead is instead of restarting the loop (#1897).
-  const bpmRef = useRef(bpm);
-  bpmRef.current = bpm;
 
   // Playback stops after the last playable clip, or with `open`, as when
   // recording, only when stopped; `open` during playback lets it run on from
@@ -278,226 +262,43 @@ export function usePlayback({
     [jumpPlayheadTo, setPendingSelection, setSelectedClipId, timelineClipsRef],
   );
 
-  const stopTimelineAudibleScrub = useCallback(() => {
-    if (timelineScrubAudioTimeoutRef.current !== null) {
-      window.clearTimeout(timelineScrubAudioTimeoutRef.current);
-      timelineScrubAudioTimeoutRef.current = null;
-    }
+  const {
+    isTimelineAudibleScrubbing,
+    stopTimelineAudibleScrub,
+    pulseTimelineAudibleScrub,
+  } = useAudibleScrub();
 
-    setIsTimelineAudibleScrubbing(false);
-  }, []);
-
-  const pulseTimelineAudibleScrub = useCallback(
-    (durationMs: number = TIMELINE_SCRUB_AUDIO_TAIL_MS) => {
-      if (timelineScrubAudioTimeoutRef.current !== null) {
-        window.clearTimeout(timelineScrubAudioTimeoutRef.current);
-      }
-
-      setIsTimelineAudibleScrubbing(true);
-      timelineScrubAudioTimeoutRef.current = window.setTimeout(() => {
-        timelineScrubAudioTimeoutRef.current = null;
-        setIsTimelineAudibleScrubbing(false);
-      }, durationMs);
-    },
-    [],
-  );
-
-  useEffect(
-    () => () => {
-      stopTimelineAudibleScrub();
-    },
-    [stopTimelineAudibleScrub],
-  );
-
-  useEffect(() => {
-    if (!timelineDragState) {
-      return;
-    }
-
-    let lastClientX = timelineDragState.pointerStartX;
-    let committedAt = performance.now();
-    const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerId !== timelineDragState.pointerId) {
-        return;
-      }
-
-      const timelineScroll = timelineScrollRef.current;
-      if (!timelineScroll) {
-        return;
-      }
-
-      // A left drag only scrubs; zooming is a right-drag on the ruler.
-      const nextQuarterPx = BASE_QUARTER_PX * timelineDragState.originZoom;
-      const deltaX = event.clientX - timelineDragState.pointerStartX;
-      const nextPlayheadQ = clamp(
-        timelineDragState.originPlayheadQ + deltaX / nextQuarterPx,
-        0,
-        totalQuarters,
-      );
-      const timelineBounds = timelineScroll.getBoundingClientRect();
-      const maxScrollLeft = Math.max(
-        0,
-        labelWidth + totalQuarters * nextQuarterPx - timelineScroll.clientWidth,
-      );
-
-      timelineScroll.scrollLeft = scrubScrollLeft({
-        playheadPx: labelWidth + nextPlayheadQ * nextQuarterPx,
-        pointerX: event.clientX - timelineBounds.left,
-        deltaX: event.clientX - lastClientX,
-        scrollLeft: timelineScroll.scrollLeft,
-        viewportWidth: timelineScroll.clientWidth,
-        labelWidth,
-        maxScrollLeft,
-      });
-      lastClientX = event.clientX;
-      pulseTimelineAudibleScrub(
-        timelineDragState.wasPlaying
-          ? TIMELINE_PLAYBACK_SCRUB_AUDIO_IDLE_MS
-          : TIMELINE_SCRUB_AUDIO_TAIL_MS,
-      );
-      // Scrubbing moves the live playhead, which the preview and readouts
-      // follow, and commits it to state only now and then.
-      playheadQRef.current = nextPlayheadQ;
-      playheadSignal.set(nextPlayheadQ);
-      playbackOriginRef.current = nextPlayheadQ;
-      if (performance.now() - committedAt >= PLAYBACK_COMMIT_INTERVAL_MS) {
-        setPlayheadQState(nextPlayheadQ);
-        committedAt = performance.now();
-      }
-    };
-
-    const onPointerUp = (event: PointerEvent) => {
-      if (event.pointerId !== timelineDragState.pointerId) {
-        return;
-      }
-
-      stopTimelineAudibleScrub();
-      setTimelineDragState(null);
-      if (event.type === "pointerup" && timelineDragState.wasPlaying) {
-        // Batched with stopTimelineAudibleScrub so the player hands the audible
-        // scrub straight over to playback without pausing the media. Playback
-        // that was open-ended, as while recording, stays open, so a scrub that
-        // ends a recording keeps playing from the new spot (#1762).
-        startPlayback(playbackOriginRef.current, {
-          open: playbackOpenRef.current,
-        });
-      }
-    };
-
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", onPointerUp);
-
-    return () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", onPointerUp);
-      setPlayheadQState(playheadQRef.current);
-    };
-  }, [
+  useRulerScrub({
+    timelineDragState,
+    setTimelineDragState,
+    timelineScrollRef,
     labelWidth,
+    totalQuarters,
     playbackOriginRef,
+    playbackOpenRef,
     playheadQRef,
     playheadSignal,
-    pulseTimelineAudibleScrub,
     setPlayheadQState,
-    setTimelineDragState,
     startPlayback,
     stopTimelineAudibleScrub,
-    timelineDragState,
-    timelineScrollRef,
-    totalQuarters,
-  ]);
+    pulseTimelineAudibleScrub,
+  });
 
-  useEffect(() => {
-    if (!isPlaying) {
-      return;
-    }
-
-    let animationFrame = 0;
-    // A loop wrap or a tempo change restarts the clock from where the
-    // playhead is.
-    let startedAt = performance.now();
-    let originQ = playbackOriginRef.current;
-    let previousQ = originQ;
-    let playbackBpm = bpmRef.current;
-    const findNextEdgeQ = (fromQ: number) =>
-      findNextClipEdgeQ(
-        renderClipsRef.current.map((clip) => ({
-          startQ: clip.startQ,
-          endQ: getClipEndQ(clip, playbackBpm),
-        })),
-        fromQ,
-      );
-    let nextEdgeQ = findNextEdgeQ(originQ);
-
-    const step = (timestamp: number) => {
-      // A frame's timestamp can predate `startedAt`, which would step back
-      // into a loop from playback started at its out marker.
-      let elapsed = Math.max(0, timestamp - startedAt) / 1000;
-      if (bpmRef.current !== playbackBpm) {
-        // The old tempo got the playhead this far; the new one carries on
-        // from there.
-        originQ += secondsToQuarters(elapsed, playbackBpm);
-        startedAt = Math.max(startedAt, timestamp);
-        elapsed = 0;
-        playbackOriginRef.current = originQ;
-        playbackBpm = bpmRef.current;
-        nextEdgeQ = findNextEdgeQ(previousQ);
-      }
-      let nextQ = originQ + secondsToQuarters(elapsed, playbackBpm);
-      const stopQ = playbackStopRef.current || totalQuartersRef.current;
-      const loop = playbackOpenRef.current ? null : loopRegionRef.current;
-
-      // Reaching the out marker jumps back to the in marker. The player and
-      // the audio mix take a playhead that far off as a seek, as when the
-      // playhead is moved during playback.
-      const wrappedQ = wrapLoopPlaybackQ(previousQ, nextQ, loop);
-      if (wrappedQ !== undefined) {
-        nextQ = wrappedQ;
-        originQ = wrappedQ;
-        startedAt = timestamp;
-        playbackOriginRef.current = wrappedQ;
-        setPlayheadQ(wrappedQ);
-        nextEdgeQ = findNextEdgeQ(wrappedQ);
-      } else if (nextQ >= stopQ && !isBeforeLoopEnd(nextQ, loop)) {
-        // A loop deleted past the last clip stops where the playhead is.
-        const endQ = Math.max(stopQ, previousQ);
-        setPlayheadQ(endQ);
-        playbackOriginRef.current = endQ;
-        setIsPlaying(false);
-        return;
-      }
-      previousQ = nextQ;
-
-      // Everything drawn per frame follows the signal; state only has to
-      // keep up with the clips under the playhead, so it is committed only
-      // when they change, at a clip edge.
-      playheadQRef.current = nextQ;
-      playheadSignal.set(nextQ);
-      if (nextQ >= nextEdgeQ) {
-        setPlayheadQState(nextQ);
-        nextEdgeQ = findNextEdgeQ(nextQ);
-      }
-      animationFrame = window.requestAnimationFrame(step);
-    };
-
-    animationFrame = window.requestAnimationFrame(step);
-    return () => {
-      window.cancelAnimationFrame(animationFrame);
-      // Leave state where playback stopped, or where a seek batched with the
-      // pause moved the live playhead.
-      setPlayheadQState(playheadQRef.current);
-    };
-  }, [
+  usePlaybackLoop({
     isPlaying,
+    setIsPlaying,
+    bpm,
+    timelineClips,
+    totalQuarters,
     playbackOriginRef,
+    playbackStopRef,
+    playbackOpenRef,
+    loopRegionRef,
     playheadQRef,
     playheadSignal,
-    setIsPlaying,
     setPlayheadQ,
     setPlayheadQState,
-  ]);
+  });
 
   async function handleTransportToggle() {
     // Playback with nothing to play, as while recording, can still stop.

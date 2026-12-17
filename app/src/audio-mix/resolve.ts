@@ -30,7 +30,6 @@ import {
   sourceClipEffectTrackId,
   sourceTrackEffectTrackId,
 } from "../fx/stack/clip-stacks.ts";
-import { isAudioEffectName, isMidiEffectName } from "../fx-registry.ts";
 import type { MidiNote } from "../midi-clip.ts";
 import type { MidiClipTimeline } from "../midi-clip-timeline.ts";
 import { clipMidiStack, midiChainOf } from "../midi-effects.ts";
@@ -46,12 +45,13 @@ import {
   type AudioTimeSignature,
   DEFAULT_TIME_SIGNATURE,
 } from "./processor.ts";
+import { midiClipSound } from "./resolve-midi.ts";
+import { effectStacks } from "./resolve-stacks.ts";
 import {
   type AudioStageEffect,
   audioStageOf,
   withLfoTimeOffset,
 } from "./stages.ts";
-import { midiClipSound } from "./resolve-midi.ts";
 import type { SynthClip } from "./synth.ts";
 
 type AudioEffect = AudioStageEffect;
@@ -199,24 +199,7 @@ export function resolveAudioClips<Effect extends AudioEffect>({
   bpm,
   signature = DEFAULT_TIME_SIGNATURE,
 }: AudioMixInputs<Effect>): AudioMix<Effect> {
-  const audioEffects = new Map<string, Effect[]>();
-  const midiEffects = new Map<string, Effect[]>();
-  for (const effect of effects) {
-    const stacks = isAudioEffectName(effect.effectName)
-      ? audioEffects
-      : isMidiEffectName(effect.effectName)
-        ? midiEffects
-        : undefined;
-    if (!stacks) {
-      continue;
-    }
-    const stack = stacks.get(effect.trackId);
-    if (stack) {
-      stack.push(effect);
-    } else {
-      stacks.set(effect.trackId, [effect]);
-    }
-  }
+  const { audioEffects, midiEffects } = effectStacks(effects);
   const stackOf = (trackId: string) => audioEffects.get(trackId) ?? [];
   const global = stackOf(GLOBAL_EFFECT_TRACK_ID);
   const bypassed = new Set(
@@ -303,12 +286,8 @@ export function resolveAudioClips<Effect extends AudioEffect>({
       if (!span.notes?.length || !chain) {
         return [];
       }
-      return [
-        [
-          span.id,
-          midiClipSound({ ...span, notes: span.notes }, chain, bpm, signature),
-        ] as const,
-      ];
+      const sound = midiClipSound(span, span.notes, chain, { bpm, signature });
+      return [[span.id, sound] as const];
     }),
   );
   // The media fields a piece of `spanId` plays from: a MIDI clip's

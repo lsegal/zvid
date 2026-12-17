@@ -13,6 +13,8 @@ import {
   type MidiNote,
 } from "../midi-clip.ts";
 import type { GranularWorkerMessage } from "./granular.worker.ts";
+import { type Grain, mixGrains } from "./granular-mix.ts";
+import { seededRandom } from "./granular-source.ts";
 import {
   controlCurve,
   type MidiModulator,
@@ -26,92 +28,19 @@ import {
   TIMBRE_CENTER,
 } from "./note-expression.ts";
 
+export { type Grain, mixGrains } from "./granular-mix.ts";
+export {
+  GRANULAR_SOURCE_PITCH,
+  granularSource,
+  seededRandom,
+} from "./granular-source.ts";
+
 // A cloud's peak level at full velocity, leaving headroom for chords.
 export const GRANULAR_VOICE_LEVEL = 0.25;
-// The pitch the source sounds at when read at its own rate: middle C.
-export const GRANULAR_SOURCE_PITCH = 60;
 // The shortest attack and release, so a cloud never clicks on or off.
 const MIN_RAMP_SECONDS = 0.002;
-// How long the source lasts. A grain reading past either end reads back
-// the other way, so it never jumps (see mirror).
-const SOURCE_SECONDS = 2;
-const SOURCE_PARTIALS = 12;
 // The shortest a looped cloud lasts before it repeats.
 const LOOP_SECONDS = 1;
-
-/** A grain, in seconds from the clip's content start. */
-export type Grain = {
-  startSeconds: number;
-  durationSeconds: number;
-  // Where in the source it starts reading, from 0 to 1.
-  offset: number;
-  // How fast it reads the source: 2 is an octave up.
-  rate: number;
-  level: number;
-};
-
-/** A seeded random generator (mulberry32) returning numbers in [0, 1). */
-export function seededRandom(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = Math.imul(state ^ (state >>> 15), 1 | state);
-    value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const sources = new Map<number, Float32Array>();
-
-/**
- * The source sound grains read, at `sampleRate`: a tone at middle C whose
- * harmonics brighten, and whose partials beat more, from its start
- * (Position 0) to its end (Position 1). It is the same every time for a
- * sample rate.
- */
-export function granularSource(sampleRate: number): Float32Array {
-  const cached = sources.get(sampleRate);
-  if (cached) {
-    return cached;
-  }
-  const fundamental = 440 * 2 ** ((GRANULAR_SOURCE_PITCH - 69) / 12);
-  const length = Math.round(SOURCE_SECONDS * sampleRate);
-  const random = seededRandom(0x6a7d);
-  const phases = Array.from(
-    { length: SOURCE_PARTIALS },
-    () => random() * 2 * Math.PI,
-  );
-  // How many times each partial swells over the source.
-  const swells = Array.from(
-    { length: SOURCE_PARTIALS },
-    () => 1 + Math.floor(random() * 6),
-  );
-  const data = new Float32Array(length);
-  let peak = 0;
-  for (let index = 0; index < length; index++) {
-    const along = index / length;
-    const cycles = (fundamental * index) / sampleRate;
-    let sample = 0;
-    for (let partial = 1; partial <= SOURCE_PARTIALS; partial++) {
-      const swell =
-        1 -
-        0.6 *
-          along *
-          (0.5 + 0.5 * Math.cos(2 * Math.PI * swells[partial - 1] * along));
-      sample +=
-        partial ** -(2.2 - 1.4 * along) *
-        swell *
-        Math.sin(2 * Math.PI * partial * cycles + phases[partial - 1]);
-    }
-    data[index] = sample;
-    peak = Math.max(peak, Math.abs(sample));
-  }
-  for (let index = 0; index < length; index++) {
-    data[index] /= peak;
-  }
-  sources.set(sampleRate, data);
-  return data;
-}
 
 // `at` folded back into 0 to `length`, as a read bouncing off each end.
 function mirror(at: number, length: number) {
@@ -238,70 +167,6 @@ export function granularLoop(
     loop[index % length] += mixed[index];
   }
   return loop;
-}
-
-// The Hann window over `count` samples, kept for the last count asked for,
-// since every grain of a clip lasts as long.
-let hann = new Float64Array(0);
-
-function hannWindow(count: number) {
-  if (hann.length !== count) {
-    hann = new Float64Array(count);
-    for (let step = 0; step < count; step++) {
-      hann[step] = 0.5 - 0.5 * Math.cos((2 * Math.PI * step) / (count - 1));
-    }
-  }
-  return hann;
-}
-
-/**
- * `grains` mixed into `length` samples at `sampleRate`, each a
- * Hann-windowed read of `source`, reading back the other way past its end.
- * Long, dense grains overlap by the dozen, so this does as little per
- * sample as it can: the window is looked up, and each grain reads one way
- * at a time between the source's ends rather than folding every read back
- * with mirror.
- */
-export function mixGrains(
-  grains: readonly Grain[],
-  sampleRate: number,
-  length: number,
-  source = granularSource(sampleRate),
-): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(length);
-  const last = source.length - 1;
-  // A read past the end comes back by the start, so it repeats this often.
-  const period = 2 * last;
-  for (const grain of grains) {
-    const first = Math.round(grain.startSeconds * sampleRate);
-    const count = Math.max(2, Math.round(grain.durationSeconds * sampleRate));
-    const window = hannWindow(count);
-    const end = Math.min(length, first + count);
-    const { level, rate } = grain;
-    const from = Math.abs(grain.offset * last);
-    let index = Math.max(0, first);
-    // Each pass reads one way through the source until it reaches an end.
-    while (index < end) {
-      const step = index - first;
-      const at = (from + step * rate) % period;
-      const forward = at <= last;
-      // Where this pass's read reaches the end it is heading to.
-      const turn = forward ? last : period;
-      const steps = Math.max(1, Math.ceil((turn - at) / rate));
-      const stop = Math.min(end, index + steps);
-      const sign = forward ? rate : -rate;
-      let read = forward ? at : period - at;
-      for (; index < stop; index++, read += sign) {
-        const clamped = read < 0 ? 0 : read;
-        const whole = clamped < last ? clamped | 0 : last - 1;
-        const before = source[whole];
-        const sample =
-          before + (source[whole + 1] - before) * (clamped - whole);
-        out[index] += level * window[index - first] * sample;
-      }
-    }
-  }
-  return out;
 }
 
 /**

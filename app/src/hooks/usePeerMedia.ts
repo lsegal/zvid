@@ -6,11 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  MAX_PEER_MEDIA_TRANSFERS,
-  PEER_MEDIA_REVEAL_MS,
-  PEER_MEDIA_STATUS_INTERVAL_MS,
-} from "../app/constants.ts";
+import { MAX_PEER_MEDIA_TRANSFERS } from "../app/constants.ts";
 import type {
   CollaborationMode,
   LocalMediaOverride,
@@ -23,10 +19,9 @@ import { getCachedMediaBlob } from "../media-cache";
 import {
   formatPeerMediaSyncStatus,
   type RemoteMediaProgressMap,
-  withoutRemoteMediaProgress,
   withQueuedRemoteMedia,
-  withRemoteMediaProgress,
 } from "../remote-media-sync.ts";
+import { startPeerMediaTransfer } from "./usePeerMedia-transfer.ts";
 
 export type PeerMediaStateInputs = {
   localMediaOverridesRef: { current: Record<string, LocalMediaOverride> };
@@ -195,6 +190,16 @@ export function usePeerMedia({
     syncPeerMediaMissIds();
 
     const transfers = peerMediaTransfersRef.current;
+    const transferDeps = {
+      transfers,
+      mediaHydrationInFlightRef,
+      setLocalMediaOverride,
+      adoptMediaBlob,
+      setMediaHydrationTick,
+      setStatus,
+      setRemoteMediaProgress,
+      setRevealedMediaIds,
+    };
     const offlineIds = JSON.parse(offlineSessionMediaIdsKey) as string[];
     // Media a peer may have that is waiting for a free transfer slot.
     const queuedIds: string[] = [];
@@ -210,101 +215,28 @@ export function usePeerMedia({
         continue;
       }
 
-      const name =
-        projectSnapshotRef.current.mediaItems.find(
-          (item) => item.id === mediaId,
-        )?.name ?? mediaId;
-      const abortController = new AbortController();
-      const recordMiss = () => {
-        // Only remember the miss if the peer set is unchanged since the request.
-        if (
-          misses.controller === controller &&
-          misses.mediaPeerCount === mediaPeerCount
-        ) {
-          misses.ids.add(mediaId);
-          syncPeerMediaMissIds();
-        }
-      };
-      transfers.set(mediaId, abortController);
-      mediaHydrationInFlightRef.current.add(mediaId);
-      setLocalMediaOverride(mediaId, { availability: "hydrating" });
-      setRemoteMediaProgress((map) =>
-        withRemoteMediaProgress(map, mediaId, {
-          source: "peer",
-          phase: "receiving",
-          received: 0,
-          total: 0,
-        }),
-      );
-
-      void (async () => {
-        let receiving = false;
-        let progressAt = 0;
-        try {
-          const blob = await controller.requestMedia(mediaId, {
-            signal: abortController.signal,
-            onProgress(received, total) {
-              const now = performance.now();
-              if (
-                receiving &&
-                now - progressAt < PEER_MEDIA_STATUS_INTERVAL_MS
-              ) {
-                return;
-              }
-              receiving = true;
-              progressAt = now;
-              setRemoteMediaProgress((map) =>
-                transfers.get(mediaId) === abortController
-                  ? withRemoteMediaProgress(map, mediaId, {
-                      source: "peer",
-                      phase: "receiving",
-                      received,
-                      total,
-                    })
-                  : map,
-              );
-            },
-          });
-          if (!blob) {
-            recordMiss();
-            setLocalMediaOverride(mediaId, { availability: "offline" });
-            if (receiving && !abortController.signal.aborted) {
-              setStatus(`Receiving ${name} from peer was interrupted.`);
+      startPeerMediaTransfer(
+        {
+          controller,
+          mediaId,
+          name:
+            projectSnapshotRef.current.mediaItems.find(
+              (item) => item.id === mediaId,
+            )?.name ?? mediaId,
+          recordMiss: () => {
+            // Only remember the miss if the peer set is unchanged since the
+            // request.
+            if (
+              misses.controller === controller &&
+              misses.mediaPeerCount === mediaPeerCount
+            ) {
+              misses.ids.add(mediaId);
+              syncPeerMediaMissIds();
             }
-            return;
-          }
-
-          await adoptMediaBlob(mediaId, blob);
-          setStatus(`Received ${name} from peer.`);
-          setRevealedMediaIds((ids) => new Set(ids).add(mediaId));
-          window.setTimeout(() => {
-            setRevealedMediaIds((ids) => {
-              if (!ids.has(mediaId)) {
-                return ids;
-              }
-              const next = new Set(ids);
-              next.delete(mediaId);
-              return next;
-            });
-          }, PEER_MEDIA_REVEAL_MS);
-        } catch (error) {
-          if (!abortController.signal.aborted) {
-            const message =
-              error instanceof Error ? error.message : String(error);
-            logClient("media:peer:request:error", { mediaId, message });
-            setStatus(`Failed to receive ${name} from peer: ${message}`);
-            recordMiss();
-          }
-          setLocalMediaOverride(mediaId, { availability: "offline" });
-        } finally {
-          transfers.delete(mediaId);
-          mediaHydrationInFlightRef.current.delete(mediaId);
-          setRemoteMediaProgress((map) =>
-            withoutRemoteMediaProgress(map, mediaId),
-          );
-          setMediaHydrationTick((tick) => tick + 1);
-        }
-      })();
+          },
+        },
+        transferDeps,
+      );
     }
     setRemoteMediaProgress((map) =>
       withQueuedRemoteMedia(map, "peer", queuedIds),

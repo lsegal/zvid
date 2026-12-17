@@ -1,12 +1,5 @@
-import {
-  type Dispatch,
-  memo,
-  type PointerEvent as ReactPointerEvent,
-  type SetStateAction,
-  useRef,
-} from "react";
+import { type Dispatch, memo, type SetStateAction } from "react";
 import { type Filmstrip, getClipPieceKey } from "../../app/filmstrip.ts";
-import { formatDuration } from "../../app/format.ts";
 import type { getShortcutLabels } from "../../app/shortcut-labels.ts";
 import { getClipDurationQ } from "../../app/timeline-math.ts";
 import type {
@@ -15,42 +8,31 @@ import type {
   TimelineSelection,
   TimeSignature,
 } from "../../app/types.ts";
-import { isClipJumpPress } from "../../clip-jump.ts";
-import {
-  describeClipMediaState,
-  formatClipMediaState,
-} from "../../clip-media-state";
+import { describeClipMediaState } from "../../clip-media-state";
 import { getClipWaveformKind } from "../../clip-waveform.ts";
 import { isContextMenuPress } from "../../context-menu.ts";
-import { isFillClip } from "../../fill-clip.ts";
-import {
-  formatCssColor,
-  formatFillPaintCss,
-  resolveFillPaint,
-} from "../../fill-paint.ts";
-import { describeFxClip, isFxClip } from "../../fx-clip.ts";
-import { clipEffectTrackId, type SessionEffect } from "../../fx-stack";
+import type { SessionEffect } from "../../fx-stack";
 import { useAudioClipPeaks } from "../../hooks/useAudioClipPeaks.ts";
 import type { usePreviewEditing } from "../../hooks/usePreviewEditing.ts";
-import { type MediaItem, showsPicture } from "../../media";
+import type { MediaItem } from "../../media";
 import type { useMenus } from "../../menus/useMenus.ts";
 import {
   describeMediaSync,
-  formatMediaSyncLabel,
   getMediaSyncClassName,
   type RemoteMediaProgressMap,
 } from "../../remote-media-sync.ts";
-import { isTextClip } from "../../text-clip.ts";
-import { getTextPreview, resolveTextStyle } from "../../text-style.ts";
-import {
-  getClipThumbnailTimeSeconds,
-  getThumbnailCacheKey,
-  type ThumbnailSnapshot,
-} from "../../thumbnail-cache.ts";
-import { formatMusicalPosition } from "../../timeline-format.ts";
+import type { ThumbnailSnapshot } from "../../thumbnail-cache.ts";
 import { getVisibleClipSlice } from "../../waveform-range.ts";
 import { MediaSyncSkeleton } from "../MediaSyncSkeleton";
+import { ClipCardLabel } from "./ClipCardLabel";
 import { ClipPieceMedia } from "./ClipPieceMedia";
+import {
+  clipCardClassName,
+  getClipBadges,
+  getClipThumbnailUrl,
+  getTrimmedEdge,
+} from "./clip-card-look.ts";
+import { useClipCardPresses } from "./use-clip-card-presses.ts";
 import "./clip-card.css";
 
 // What every clip card in the arrangement shares.
@@ -96,26 +78,6 @@ type ClipCardProps = {
   collapsed?: boolean;
 } & ClipCardContext;
 
-// The first piece of a clip, and its media, when the card shows that piece's
-// first frame: the piece starts where the clip does and shows an online
-// picture.
-function getFirstFrame(
-  clip: ArrangementClip,
-  piece: ArrangementClip | undefined,
-  mediaItemsById: ReadonlyMap<string, MediaItem>,
-) {
-  const media =
-    piece?.mediaId && piece.startQ === clip.startQ
-      ? mediaItemsById.get(piece.mediaId)
-      : undefined;
-  const online =
-    piece !== undefined &&
-    media !== undefined &&
-    showsPicture(media) &&
-    describeClipMediaState(piece, media.availability) === "online";
-  return online ? { piece, media } : undefined;
-}
-
 // An arrangement clip: its body, which selects, moves or Ctrl/Cmd-drags a
 // duplicate, the trim handles either side, and its fill, text or FX badge,
 // media sync skeleton, and the filmstrip and waveform of each piece of its
@@ -154,43 +116,31 @@ export const ClipCard = memo(function ClipCard({
   // together (#1470, #1483).
   const inGroup =
     selected && selectedClipIds.size + (selectedSourceSpanIds?.size ?? 0) > 1;
-  // The pointer that last pressed the body, whose click it already handled.
-  const pressRef = useRef<number | null>(null);
   // Keeps the trimmed edge's handle shown while the pointer
   // strays off it mid-drag.
-  const trimming =
-    (dragState?.kind === "resize-start" || dragState?.kind === "resize-end") &&
-    dragState.clipId === clip.id;
+  const trimmedEdge = getTrimmedEdge(dragState, clip.id);
+  const trimmingStart = trimmedEdge === "resize-start";
+  const trimmingEnd = trimmedEdge === "resize-end";
   const lifted =
     dragState?.kind === "move" &&
     dragState.lifted === true &&
     dragState.clipId === clip.id;
-  const trimmingStart = trimming && dragState?.kind === "resize-start";
-  const trimmingEnd = trimming && dragState?.kind === "resize-end";
   const durationQ = getClipDurationQ(clip, bpm);
   // The clip's media fields describe its first source clip, which the card
   // reports the state of.
   const media = clip.mediaId ? mediaItemsById.get(clip.mediaId) : undefined;
   const mediaState = describeClipMediaState(clip, media?.availability);
   const pieces = clipPieces.get(clip.id) ?? [];
+  const shownPieces = collapsed ? [] : pieces;
   // The first frame it shows, when it starts with one and has no filmstrip.
-  const firstFrame = collapsed
+  const thumbnailUrl = collapsed
     ? undefined
-    : getFirstFrame(clip, pieces[0], mediaItemsById);
-  const thumbnailUrl = firstFrame
-    ? (thumbnails.get(
-        getThumbnailCacheKey(
-          firstFrame.media.id,
-          getClipThumbnailTimeSeconds(
-            firstFrame.piece,
-            firstFrame.media.durationSeconds,
-            bpm,
-          ),
-          clipFilmstrips.get(getClipPieceKey(clip.id, 0))?.size,
-        ),
-        `clip:${getClipPieceKey(clip.id, 0)}`,
-      ) ?? firstFrame.media.thumbnailUrl)
-    : undefined;
+    : getClipThumbnailUrl(clip, pieces[0], {
+        bpm,
+        mediaItemsById,
+        thumbnails,
+        clipFilmstrips,
+      });
   const filmstrip = pieces.some((_, index) =>
     clipFilmstrips.has(getClipPieceKey(clip.id, index)),
   );
@@ -203,7 +153,7 @@ export const ClipCard = memo(function ClipCard({
   // draws its own (ClipPieceMedia); the card takes its look from its first
   // source clip's.
   const waveformKind =
-    pieces.length && !collapsed
+    shownPieces.length > 0
       ? getClipWaveformKind(clip, media, mediaState)
       : "none";
   const inView = getVisibleClipSlice(
@@ -216,56 +166,52 @@ export const ClipCard = memo(function ClipCard({
     media,
     waveformKind === "overlay" && !inView ? "none" : waveformKind,
   );
-  const audio =
-    !mediaSync && waveformKind === "audio" && audioPeaks.status !== "none";
+  const shownWaveform = mediaSync ? "none" : waveformKind;
+  const audio = shownWaveform === "audio" && audioPeaks.status !== "none";
   const waveformOverlay =
-    !mediaSync && waveformKind === "overlay" && audioPeaks.status === "ready";
-  // As the compositor draws it: the clip's own
-  // Color or Text first, else its layer's.
-  const fillBackground = isFillClip(clip)
-    ? formatFillPaintCss(
-        resolveFillPaint(
-          timelineEffects,
-          clip.laneId,
-          clipEffectTrackId(clip.id),
-        ),
-      )
-    : undefined;
-  const textStyle = isTextClip(clip)
-    ? resolveTextStyle(timelineEffects, clip.laneId, clipEffectTrackId(clip.id))
-    : undefined;
-  const fxLabel = isFxClip(clip) ? describeFxClip(effects, clip.id) : undefined;
-
-  // Pressing a trim handle selects the clip and starts trimming that edge.
-  const startTrim = (
-    event: ReactPointerEvent<HTMLButtonElement>,
-    kind: "resize-start" | "resize-end",
-  ) => {
-    if (isContextMenuPress(event, shortcutLabels.mac)) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    setPendingSelection(null);
-    setDragPreviewClips(null);
-    setSelectedClipId(clip.id);
-    setDragState({
-      kind,
-      pointerId: event.pointerId,
-      clipId: clip.id,
-      pointerStartX: event.clientX,
-      originStartQ: clip.startQ,
-      originDurationQ: durationQ,
-    });
-  };
+    shownWaveform === "overlay" && audioPeaks.status === "ready";
+  const { fillBackground, textStyle, fxLabel } = getClipBadges(
+    clip,
+    timelineEffects,
+    effects,
+  );
+  // Frames and fills are content, so their labels keep the dark theme.
+  const darkContent = Boolean(filmstrip || fillBackground);
+  const { startTrim, pressBody, clickBody } = useClipCardPresses({
+    clip,
+    durationQ,
+    selected,
+    inGroup,
+    selectedClipIds,
+    selectedSourceSpanIds,
+    shortcutLabels,
+    setPendingSelection,
+    setDragPreviewClips,
+    setSelectedClipId,
+    setDragState,
+  });
+  const className = clipCardClassName({
+    "clip-card--selected": selected,
+    "clip-card--trimming": trimmingStart || trimmingEnd,
+    "clip-card--lifted": lifted,
+    "clip-card--filmstrip": darkContent,
+    "clip-card--fill": fillBackground,
+    "clip-card--text": textStyle,
+    "clip-card--fx": fxLabel,
+    "clip-card--audio": audio,
+    "clip-card--waveform-overlay": waveformOverlay,
+    "is-syncing--animated":
+      audio && audioPeaks.status === "loading" && !prefersReducedMotion,
+    [mediaSync ? getMediaSyncClassName(mediaSync, prefersReducedMotion) : ""]:
+      mediaSync,
+    "is-sync-revealed": media && revealedMediaIds.has(media.id),
+  });
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: right-click is a pointer shortcut; the context-menu key and Shift+F10 open the same menu on the selected clip
     <div
-      className={`clip-card ${selected ? "clip-card--selected" : ""} ${trimming ? "clip-card--trimming" : ""} ${lifted ? "clip-card--lifted" : ""} ${filmstrip || fillBackground ? "clip-card--filmstrip" : ""} ${fillBackground ? "clip-card--fill" : ""} ${textStyle ? "clip-card--text" : ""} ${fxLabel ? "clip-card--fx" : ""} ${audio ? "clip-card--audio" : ""} ${waveformOverlay ? "clip-card--waveform-overlay" : ""} ${audio && audioPeaks.status === "loading" && !prefersReducedMotion ? "is-syncing--animated" : ""} ${mediaSync ? getMediaSyncClassName(mediaSync, prefersReducedMotion) : ""} ${media && revealedMediaIds.has(media.id) ? "is-sync-revealed" : ""}`}
+      className={className}
       data-clip-id={clip.id}
-      // Frames and fills are content, so their labels keep the dark theme.
-      data-theme={filmstrip || fillBackground ? "dark" : undefined}
+      data-theme={darkContent ? "dark" : undefined}
       onContextMenu={(event) => openArrangementClipMenu(event, clip)}
       onPointerDown={(event) => {
         // Right-click, or Ctrl-click on macOS, selects through the
@@ -292,7 +238,7 @@ export const ClipCard = memo(function ClipCard({
           style={{ background: fillBackground }}
         />
       ) : null}
-      {(collapsed ? [] : pieces).map((piece, index) => (
+      {shownPieces.map((piece, index) => (
         <ClipPieceMedia
           key={getClipPieceKey(clip.id, index)}
           piece={piece}
@@ -315,144 +261,23 @@ export const ClipCard = memo(function ClipCard({
       />
       <button
         className="clip-card__body"
-        onClick={(event) => {
-          // A press on the body already selected or toggled the clip on
-          // release (useClipDrag). Touch taps, which the touch gestures
-          // keep from pressing it, and the keyboard select it here.
-          const native: Partial<PointerEvent> = event.nativeEvent;
-          const pressed =
-            pressRef.current !== null &&
-            (native.pointerId !== undefined
-              ? native.pointerId === pressRef.current
-              : event.detail > 0);
-          pressRef.current = null;
-          if (pressed) {
-            return;
-          }
-          // A Shift-click toggles the clip on release instead (useClipDrag).
-          if (event.shiftKey) {
-            return;
-          }
-          // One of several selected clips keeps the selection.
-          if (inGroup) {
-            return;
-          }
-          setPendingSelection(null);
-          // Selecting never moves the playhead.
-          setSelectedClipId(clip.id);
-        }}
+        onClick={clickBody}
         // Double-clicking a text clip types on it in
         // the preview.
         title={`${shortcutLabels.clipJump} to jump to start, ${shortcutLabels.selectionToggle} to add to or remove from the selection`}
         onDoubleClick={textStyle ? () => startTextEdit(clip.id) : undefined}
-        onPointerDown={(event) => {
-          if (isContextMenuPress(event, shortcutLabels.mac)) {
-            return;
-          }
-
-          event.preventDefault();
-          event.stopPropagation();
-          pressRef.current = event.pointerId;
-          setPendingSelection(null);
-          setDragPreviewClips(null);
-          const duplicateOnDrag = event.ctrlKey || event.metaKey;
-          const dragClipId = duplicateOnDrag
-            ? `window-${crypto.randomUUID()}`
-            : clip.id;
-          // A Shift-click adds the clip to the selection or takes it out
-          // on release, and a click on a selected clip takes it out;
-          // dragging still moves it, or the whole selection (#1481).
-          const toggleOnClick =
-            (event.shiftKey || selected) && !duplicateOnDrag;
-          // Selected source clips move with it, but are not duplicated.
-          const spanGroup =
-            inGroup && !duplicateOnDrag && selectedSourceSpanIds?.size
-              ? [...selectedSourceSpanIds]
-              : undefined;
-          // The other selected clips move, or duplicate, along with it.
-          const group =
-            inGroup && (selectedClipIds.size > 1 || spanGroup)
-              ? [...selectedClipIds]
-                  .filter((id) => id !== clip.id)
-                  .map((id) => ({
-                    sourceClipId: id,
-                    clipId: duplicateOnDrag
-                      ? `window-${crypto.randomUUID()}`
-                      : id,
-                  }))
-              : undefined;
-          if (!toggleOnClick && !group) {
-            setSelectedClipId(dragClipId);
-          }
-          setDragState({
-            kind: "move",
-            pointerId: event.pointerId,
-            clipId: dragClipId,
-            sourceClipId: clip.id,
-            pointerStartX: event.clientX,
-            originStartQ: clip.startQ,
-            originDurationQ: durationQ,
-            originLaneId: clip.laneId,
-            duplicateOnDrag,
-            jumpOnClick: isClipJumpPress(event, shortcutLabels.mac),
-            toggleOnClick,
-            group,
-            spanGroup,
-          });
-        }}
+        onPointerDown={pressBody}
         type="button"
       >
-        {thumbnailUrl && !filmstrip ? (
-          <span
-            aria-hidden="true"
-            className="clip-card__thumb"
-            style={{
-              backgroundImage: `url(${thumbnailUrl})`,
-            }}
-          />
-        ) : null}
-        {textStyle ? (
-          <span
-            aria-hidden="true"
-            className="clip-card__glyph"
-            style={{
-              color:
-                textStyle.paint.kind === "solid"
-                  ? formatCssColor(textStyle.paint.color)
-                  : undefined,
-            }}
-          >
-            T
-          </span>
-        ) : null}
-        {fxLabel ? (
-          <span
-            aria-hidden="true"
-            className="clip-card__glyph clip-card__glyph--fx"
-          >
-            FX
-          </span>
-        ) : null}
-        <span className="clip-card__text">
-          <strong>
-            {textStyle
-              ? getTextPreview(textStyle) || clip.label
-              : (fxLabel ?? clip.label)}
-          </strong>
-          <span className="clip-card__meta">
-            {mediaSync ? (
-              formatMediaSyncLabel(mediaSync)
-            ) : (
-              <>
-                {formatMusicalPosition(clip.startQ, signature)} /{" "}
-                {formatDuration(clip.durationSeconds)}
-                {mediaState === "online"
-                  ? ""
-                  : ` / ${formatClipMediaState(mediaState)}`}
-              </>
-            )}
-          </span>
-        </span>
+        <ClipCardLabel
+          clip={clip}
+          signature={signature}
+          thumbnailUrl={filmstrip ? undefined : thumbnailUrl}
+          textStyle={textStyle}
+          fxLabel={fxLabel}
+          mediaState={mediaState}
+          mediaSync={mediaSync}
+        />
       </button>
       <button
         className={`clip-card__handle clip-card__handle--end${trimmingEnd ? " clip-card__handle--trimming" : ""}`}

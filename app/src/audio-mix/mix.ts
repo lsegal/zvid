@@ -11,13 +11,13 @@ import {
   chainTailSeconds,
   createBuffers,
 } from "./chain.ts";
+import { ClipReader } from "./clip-reader.ts";
 import type {
   AudioProcessorRegistry,
   AudioStage,
   AudioTempo,
 } from "./processor.ts";
 import { AUDIO_PROCESSORS } from "./processors.ts";
-import { ClipReader } from "./clip-reader.ts";
 import type { AudioMix } from "./resolve.ts";
 
 export {

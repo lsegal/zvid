@@ -15,8 +15,8 @@ import {
   type MidiNote,
   type NoteExpression,
 } from "../midi-clip.ts";
-import type { DecodedAudio } from "./mix.ts";
 import { loadDrumSample } from "./drum-samples.ts";
+import type { DecodedAudio } from "./mix.ts";
 import { bendRate, pressureLevel } from "./note-expression.ts";
 
 export { loadDrumSample } from "./drum-samples.ts";

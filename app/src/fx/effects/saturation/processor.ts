@@ -25,10 +25,7 @@ import {
   TYPE_KEY,
 } from "./saturation.ts";
 import { SaturationChannel } from "./saturation-channel.ts";
-import {
-  SATURATION_LATENCY_FRAMES,
-  ToneFilter,
-} from "./saturation-filters.ts";
+import { SATURATION_LATENCY_FRAMES, ToneFilter } from "./saturation-filters.ts";
 
 export {
   OVERSAMPLING,

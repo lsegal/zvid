@@ -4,27 +4,31 @@
 
 import type {
   Camera,
-  EventBatch,
   LiveInfo,
   Status,
   TakeInfo,
   UiError,
-  UiEvent,
-  VideoFormat,
 } from "../ipc/types.ts";
+import {
+  BUSY_CAMERA,
+  DENIED_CAMERA,
+  defaultCameras,
+  formatOf,
+} from "./mock-cameras.ts";
+import { EventLog, PreviewSlot } from "./mock-channels.ts";
+import { type FrameRenderer, svgTestPattern } from "./mock-test-pattern.ts";
 
-export const DENIED_CAMERA = "mock-denied";
-export const BUSY_CAMERA = "mock-busy";
-/**
- * A camera mounted on its side: its device format is landscape, but it
- * reports a quarter turn, so it shows and records portrait.
- */
-export const ROTATED_CAMERA = "mock-rotated";
+export { BUSY_CAMERA, DENIED_CAMERA, ROTATED_CAMERA } from "./mock-cameras.ts";
+export {
+  EVENT_BACKLOG,
+  EventLog,
+  type PreviewFrame,
+  PreviewSlot,
+} from "./mock-channels.ts";
+export { type FrameRenderer, svgTestPattern } from "./mock-test-pattern.ts";
 
 /** Song tempo the mock transport runs at. */
 const TEMPO = 120;
-/** Events kept for pollers that fall behind, as in channels.rs. */
-export const EVENT_BACKLOG = 256;
 
 /** A rejected backend command. */
 export class BackendError extends Error {
@@ -36,139 +40,6 @@ export class BackendError extends Error {
     this.error = { code, message };
   }
 }
-
-/** Wakes async waiters, like the Condvars behind the Rust long-polls. */
-class Changed {
-  private readonly waiters = new Set<() => void>();
-
-  notify(): void {
-    for (const wake of [...this.waiters]) wake();
-  }
-
-  /** Resolves on the next notify or after `ms`; rejects when `signal` aborts. */
-  wait(ms: number, signal?: AbortSignal | null): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if (signal?.aborted) {
-        reject(signal.reason);
-        return;
-      }
-      const done = () => {
-        clearTimeout(timer);
-        this.waiters.delete(done);
-        signal?.removeEventListener("abort", abort);
-        resolve();
-      };
-      const abort = () => {
-        done();
-        reject(signal?.reason);
-      };
-      const timer = setTimeout(done, ms);
-      this.waiters.add(done);
-      signal?.addEventListener("abort", abort, { once: true });
-    });
-  }
-}
-
-/** A bounded, sequence-numbered log of events. */
-export class EventLog {
-  private readonly events: Array<{ seq: number; event: UiEvent }> = [];
-  private readonly changed = new Changed();
-  /** Sequence number of the most recent event; 0 before the first. */
-  private head = 0;
-
-  emit(event: UiEvent): void {
-    this.head += 1;
-    this.events.push({ seq: this.head, event: structuredClone(event) });
-    while (this.events.length > EVENT_BACKLOG) this.events.shift();
-    this.changed.notify();
-  }
-
-  /**
-   * Events after `after`, waiting up to `timeoutMs` for one to arrive. With
-   * no cursor it answers at once with the current head.
-   */
-  async poll(
-    after: number | undefined,
-    timeoutMs: number,
-    signal?: AbortSignal | null,
-  ): Promise<EventBatch> {
-    if (after === undefined) {
-      return { cursor: this.head, resync: false, events: [] };
-    }
-    const deadline = Date.now() + timeoutMs;
-    while (this.head === after && Date.now() < deadline) {
-      await this.changed.wait(deadline - Date.now(), signal);
-    }
-    // A cursor from the future (the backend restarted) or one older than
-    // the backlog can't be served incrementally.
-    const oldest = this.events[0]?.seq ?? this.head + 1;
-    const resync =
-      after > this.head || (this.head > after && after + 1 < oldest);
-    return {
-      cursor: this.head,
-      resync,
-      events: resync
-        ? []
-        : this.events
-            .filter(({ seq }) => seq > after)
-            .map(({ event }) => event),
-    };
-  }
-}
-
-export type PreviewFrame = { seq: number; frame: Blob };
-
-/** The latest preview frame; pollers only ever see the newest one. */
-export class PreviewSlot {
-  private seq = 0;
-  private frame: Blob | null = null;
-  private readonly changed = new Changed();
-
-  publish(frame: Blob): void {
-    this.set(frame);
-  }
-
-  /** Drops the current frame, e.g. when the camera goes away. */
-  clear(): void {
-    this.set(null);
-  }
-
-  private set(frame: Blob | null): void {
-    this.seq += 1;
-    this.frame = frame;
-    this.changed.notify();
-  }
-
-  latest(): PreviewFrame | null {
-    return this.frame ? { seq: this.seq, frame: this.frame } : null;
-  }
-
-  /**
-   * The first frame newer than `after`, waiting up to `timeoutMs`. `null` on
-   * timeout or when the newest state is "no frame".
-   */
-  async poll(
-    after: number,
-    timeoutMs: number,
-    signal?: AbortSignal | null,
-  ): Promise<PreviewFrame | null> {
-    const deadline = Date.now() + timeoutMs;
-    while (this.seq === after || (this.seq > after && !this.frame)) {
-      if (Date.now() >= deadline) return null;
-      await this.changed.wait(deadline - Date.now(), signal);
-    }
-    return this.latest();
-  }
-}
-
-/** Draws one preview frame of the test pattern. */
-export type FrameRenderer = (pattern: {
-  width: number;
-  height: number;
-  frame: number;
-  capturing: boolean;
-}) => Blob;
-
 type Capture = {
   armedAt: number;
   takes: number;
@@ -418,73 +289,6 @@ export class MockBackend {
     this.events.emit({ event: "status", payload: this.status() });
   }
 }
-
-function defaultCameras(): Camera[] {
-  return [
-    { id: "mock-builtin", name: "FaceTime HD Camera", transport: "builtIn" },
-    { id: "mock-iphone", name: "iPhone Camera", transport: "continuity" },
-    { id: "mock-usb", name: "Logitech BRIO", transport: "usb" },
-    {
-      id: ROTATED_CAMERA,
-      name: "Elgato Facecam (portrait)",
-      transport: "usb",
-    },
-    { id: DENIED_CAMERA, name: "Studio Display Camera", transport: "usb" },
-    { id: BUSY_CAMERA, name: "OBS Virtual Camera", transport: "virtual" },
-  ];
-}
-
-/**
- * The format shown for `camera`: its device format, turned the way its
- * frames are displayed.
- */
-function formatOf(camera: string | null): VideoFormat | null {
-  if (camera === null) return null;
-  const format = deviceFormatOf(camera);
-  return camera === ROTATED_CAMERA
-    ? { ...format, width: format.height, height: format.width }
-    : format;
-}
-
-function deviceFormatOf(camera: string): VideoFormat {
-  switch (camera) {
-    case "mock-iphone":
-    case "mock-phone":
-      return { width: 1080, height: 1920, fps: [30, 1] };
-    case "mock-usb":
-      return { width: 3840, height: 2160, fps: [30000, 1001] };
-    default:
-      return { width: 1920, height: 1080, fps: [30, 1] };
-  }
-}
-
-const BARS = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000"];
-
-/**
- * The color-bar test pattern with a sweep line, as SVG. The Rust mock sends
- * JPEG; the editor draws either, and SVG needs no canvas, so it works in
- * Node too.
- */
-export const svgTestPattern: FrameRenderer = ({
-  width,
-  height,
-  frame,
-  capturing,
-}) => {
-  const bars = [...BARS, "#0000c0"]
-    .map(
-      (fill, index) =>
-        `<rect x="${(index * width) / 7}" width="${width / 7 + 1}" height="${(height * 3) / 4}" fill="${fill}"/>`,
-    )
-    .join("");
-  const sweep = (frame * 4) % width;
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
-    `<defs><linearGradient id="g"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>` +
-    `${bars}<rect y="${(height * 3) / 4}" width="${width}" height="${height / 4}" fill="url(#g)"/>` +
-    `<rect x="${sweep - 2}" width="4" height="${height}" fill="${capturing ? "#ff6f9d" : "#eef2ff"}"/></svg>`;
-  return new Blob([svg], { type: "image/svg+xml" });
-};
 
 /** Formats milliseconds since the epoch as RFC 3339 UTC, to the second. */
 export function rfc3339Utc(ms: number): string {

@@ -8,30 +8,18 @@ import {
 import type { AuditionVoice } from "../../midi-audition.ts";
 import type { ExpressionSample, MidiNote } from "../../midi-clip.ts";
 import type { MidiInputHub } from "../../midi-input/input-hub.ts";
-import { midiKeyEvent } from "../../midi-input/keyboard-layout.ts";
 import { mpeInputFor } from "../../midi-input/mpe.ts";
 import {
   type CaptureClip,
   captureNote,
-  createExpressionRecorder,
-  type ExpressionRecorder,
   type HeldNote,
   pressNote,
 } from "../../midi-input/note-capture.ts";
 import type { FxModulationClock } from "../fx/modulation-clock";
+import { createCaptureListener, type PressedKey } from "./midi-capture-listener.ts";
 
 const NOT_HELD: readonly HeldNote[] = [];
 const NOT_PLAYED: ReadonlySet<number> = new Set();
-
-// A key that is down, as its device's expression reaches it.
-type PressedKey = {
-  pitch: number;
-  inputId: string;
-  channel: number;
-  pressedAtQ: number;
-  recorder: ExpressionRecorder;
-  voice: AuditionVoice | undefined;
-};
 
 // Plays the piano roll from MIDI keys while `enabled`: every key auditions
 // its pitch at its velocity, and while the transport plays inside `clip` it also writes a
@@ -162,97 +150,18 @@ export function useMidiNoteCapture({
     if (!enabled) {
       return undefined;
     }
-    const holdPressedKeys = (inputId: string) => {
-      const mpe = mpeInputFor(hub, inputId);
-      for (const press of pressed.current.values()) {
-        if (press.inputId === inputId) {
-          press.voice?.hold();
-          const sample = mpe.sampleOf(press.channel);
-          if (sample) {
-            press.voice?.update(sample);
-          }
-        }
-      }
-    };
-    const stopListening = hub.listen({
-      message(input, message) {
-        const mpe = mpeInputFor(hub, input.id);
-        const { clock, onAudition } = latest.current;
-        const playheadQ = clock?.signal.get() ?? lastQ.current;
-        const key = midiKeyEvent(message, input.mapping);
-        if (!key) {
-          if (message.type === "note-on" || message.type === "note-off") {
-            return;
-          }
-          const wasActive = mpe.isActive();
-          mpe.receive(message);
-          if (!wasActive && mpe.isActive()) {
-            holdPressedKeys(input.id);
-          }
-          for (const press of pressed.current.values()) {
-            const sample =
-              press.inputId === input.id && mpe.sampleOf(press.channel);
-            if (sample) {
-              press.recorder.add(playheadQ - press.pressedAtQ, sample);
-              if (mpe.isActive()) {
-                press.voice?.update(sample);
-              }
-            }
-          }
-          return;
-        }
-        const heldKey = `${input.id}:${key.channel}:${key.pitch}`;
-        if (!key.down) {
-          finish(heldKey, playheadQ);
-          pressed.current.get(heldKey)?.voice?.release();
-          pressed.current.delete(heldKey);
-          syncPlayedPitches();
-          mpe.released(key.channel, key.pitch);
-          return;
-        }
-        finish(heldKey, playheadQ);
-        pressed.current.get(heldKey)?.voice?.release();
-        pressed.current.delete(heldKey);
-        const wasActive = mpe.isActive();
-        mpe.pressed(key.channel, key.pitch);
-        if (!wasActive && mpe.isActive()) {
-          holdPressedKeys(input.id);
-        }
-        const sample = mpe.sampleOf(key.channel);
-        const voice = mpe.isActive()
-          ? onAudition(key.pitch, key.velocity, sample, true)
-          : onAudition(key.pitch, key.velocity, undefined, false);
-        const recorder = createExpressionRecorder();
-        if (sample) {
-          recorder.add(0, sample);
-        }
-        pressed.current.set(heldKey, {
-          pitch: key.pitch,
-          inputId: input.id,
-          channel: key.channel,
-          pressedAtQ: playheadQ,
-          recorder,
-          voice,
-        });
-        syncPlayedPitches();
-        holdNote(heldKey, key.pitch, key.velocity, playheadQ);
-      },
-      disconnected(input) {
-        for (const key of [...held.current.keys()]) {
-          if (key.startsWith(`${input.id}:`)) {
-            finish(key, lastQ.current);
-          }
-        }
-        for (const [key, press] of [...pressed.current]) {
-          if (press.inputId === input.id) {
-            press.voice?.release();
-            pressed.current.delete(key);
-          }
-        }
-        syncPlayedPitches();
-        mpeInputFor(hub, input.id).releaseAll();
-      },
-    });
+    const stopListening = hub.listen(
+      createCaptureListener({
+        hub,
+        held,
+        pressed,
+        lastQ,
+        latest,
+        finish,
+        holdNote,
+        syncPlayedPitches,
+      }),
+    );
     return () => {
       stopListening();
       finishAll(lastQ.current);
