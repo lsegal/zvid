@@ -1,6 +1,6 @@
 import { patchProjectState } from "../app/session-project.ts";
 import { getClipDurationQ } from "../app/timeline-math.ts";
-import type { SourceSpan } from "../app/types.ts";
+import type { ArrangementClip, SourceSpan } from "../app/types.ts";
 import { getNextLaneNumber } from "../app/util.ts";
 import { type CopyToLayerTarget, copyClipToLayer } from "../clip-menu.ts";
 import { addDefaultGain } from "../default-gain.ts";
@@ -45,29 +45,21 @@ export function createSourceSpanCopyActions({
   function copySourceSpan(span: SourceSpan) {
     if (multi.covers({ kind: "span", id: span.id })) {
       multi.copy();
-      return;
+    } else {
+      const stackId = sourceClipEffectTrackId(span.id);
+      clipClipboardRef.current = {
+        fragments: [],
+        durationQ: getClipDurationQ(span, bpm),
+        sourceSpan: { ...span },
+        effects: effects.filter((effect) => effect.trackId === stackId),
+      };
+      setStatus(`Copied ${span.label}.`);
     }
-    const stackId = sourceClipEffectTrackId(span.id);
-    clipClipboardRef.current = {
-      fragments: [],
-      durationQ: getClipDurationQ(span, bpm),
-      sourceSpan: { ...span },
-      effects: effects.filter((effect) => effect.trackId === stackId),
-    };
-    setStatus(`Copied ${span.label}.`);
   }
 
-  function copySourceSpanToLayer(span: SourceSpan, target: CopyToLayerTarget) {
-    if (target.kind === "auto") {
-      addSourceSpanToArrangement(span);
-      return;
-    }
-
-    const clip = createSourceSpanClip(span, "");
-    if (!clip) {
-      return;
-    }
-
+  // Copies `clip`, the whole source clip, onto the target layer, or a new
+  // one.
+  function placeOnLayer(clip: ArrangementClip, target: CopyToLayerTarget) {
     const result = copyClipToLayer(
       target,
       lanes,
@@ -98,12 +90,23 @@ export function createSourceSpanCopyActions({
         ),
       }),
     );
-    if (!committed) {
+    if (committed) {
+      setPendingSelection(null);
+      setSelectedClipId(result.clip.id);
+      setStatus(`Copied ${clip.label} to ${result.lane.name}.`);
+    }
+  }
+
+  function copySourceSpanToLayer(span: SourceSpan, target: CopyToLayerTarget) {
+    if (target.kind === "auto") {
+      addSourceSpanToArrangement(span);
       return;
     }
-    setPendingSelection(null);
-    setSelectedClipId(result.clip.id);
-    setStatus(`Copied ${clip.label} to ${result.lane.name}.`);
+
+    const clip = createSourceSpanClip(span, "");
+    if (clip) {
+      placeOnLayer(clip, target);
+    }
   }
 
   return { copySourceSpan, copySourceSpanToLayer };

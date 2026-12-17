@@ -183,7 +183,12 @@ export function saveLayerClips(
     .map<ProjectLayerClip>((clip) => ({
       id: clip.id,
       mainTrackId: clip.laneId,
-      ...saveClipTime(clip.startQ, clip.durationSeconds, project.bpm, project.fps),
+      ...saveClipTime(
+        clip.startQ,
+        clip.durationSeconds,
+        project.bpm,
+        project.fps,
+      ),
       ...(clip.id === view.selectedClipId ? { selected: true } : {}),
     }));
 }

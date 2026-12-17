@@ -10,6 +10,7 @@ import type {
 } from "../../midi-input/input-hub.ts";
 import type { MidiKeyEvent } from "../../midi-input/keyboard-layout.ts";
 import { midiKeyEvent } from "../../midi-input/keyboard-layout.ts";
+import type { MidiMessage } from "../../midi-input/messages.ts";
 import { type MpeInput, mpeInputFor } from "../../midi-input/mpe.ts";
 import {
   type CaptureClip,
@@ -17,7 +18,6 @@ import {
   type ExpressionRecorder,
   type HeldNote,
 } from "../../midi-input/note-capture.ts";
-import type { MidiMessage } from "../../midi-input/messages.ts";
 import type { FxModulationClock } from "../fx/modulation-clock";
 
 // A key that is down, as its device's expression reaches it.
@@ -112,7 +112,7 @@ function receiveExpression(
 function pressKey(
   state: CaptureListenerState,
   input: MidiInputInfo,
-  key: MidiKeyEvent,
+  key: Extract<MidiKeyEvent, { down: true }>,
   heldKey: string,
   playheadQ: number,
 ) {

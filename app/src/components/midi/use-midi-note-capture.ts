@@ -16,7 +16,10 @@ import {
   pressNote,
 } from "../../midi-input/note-capture.ts";
 import type { FxModulationClock } from "../fx/modulation-clock";
-import { createCaptureListener, type PressedKey } from "./midi-capture-listener.ts";
+import {
+  createCaptureListener,
+  type PressedKey,
+} from "./midi-capture-listener.ts";
 
 const NOT_HELD: readonly HeldNote[] = [];
 const NOT_PLAYED: ReadonlySet<number> = new Set();

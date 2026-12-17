@@ -33,7 +33,10 @@ export function prunedFailedIds(
   return new Set([...failed].filter((id) => presentIds.has(id)));
 }
 
-function isMediaLoaded(item: MediaItem, override: LocalMediaOverride | undefined) {
+function isMediaLoaded(
+  item: MediaItem,
+  override: LocalMediaOverride | undefined,
+) {
   return Boolean(
     override?.previewUrl ||
       item.previewUrl ||

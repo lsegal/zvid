@@ -6,7 +6,6 @@
 import { formatCssColor } from "./fill-paint.ts";
 import { type FontFace, formatFontSpec } from "./text-fonts.ts";
 import { layoutText, type TextLayout } from "./text-layout.ts";
-import { MIN_FONT_SIZE, type TextStyle } from "./text-style.ts";
 import {
   type Context2D,
   createPaintStyle,
@@ -18,6 +17,7 @@ import {
   supportsLetterSpacing,
 } from "./text-render-canvas.ts";
 import { drawCircleText } from "./text-render-circle.ts";
+import { MIN_FONT_SIZE, type TextStyle } from "./text-style.ts";
 
 export type TextCanvas = OffscreenCanvas | HTMLCanvasElement;
 
@@ -119,11 +119,7 @@ function lineDecorations(
 }
 
 // The runs of text to draw and the lines to decorate them with.
-function layoutRuns(
-  context: Context2D,
-  layout: TextLayout,
-  style: TextStyle,
-) {
+function layoutRuns(context: Context2D, layout: TextLayout, style: TextStyle) {
   const { fontSize, lineHeight } = layout;
   // Lines sit centered in their line box on the font's own ascent and descent.
   const { ascent, descent } = measureFontBox(context, fontSize);

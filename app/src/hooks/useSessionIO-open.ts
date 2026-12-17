@@ -1,5 +1,4 @@
 import { AlsImportError, isAlsFilename } from "../als-import";
-import { readSessionMediaRanges } from "../session-save.ts";
 import { sessionToProject } from "../app/session-project.ts";
 import { secondsToQuarters } from "../app/timeline-math.ts";
 import { logClient } from "../app/util.ts";
@@ -11,6 +10,7 @@ import { resolveSampleMediaRefs } from "../sample/sample-manifest.ts";
 import { SAMPLE_MANIFESTS } from "../sample/samples.ts";
 import { normalizeSession, type SessionOpenResponse } from "../session";
 import { createSessionLibraryId } from "../session-library.ts";
+import { readSessionMediaRanges } from "../session-save.ts";
 import type { SessionIOInputs } from "./useSessionIO-context.ts";
 import { loadOpenedSessionMedia } from "./useSessionIO-open-media.ts";
 import {

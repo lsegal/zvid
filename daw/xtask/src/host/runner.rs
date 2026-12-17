@@ -21,7 +21,6 @@ const INFO_LINES: &[(&str, &str)] = &[
     ("dropped ", " transport snapshots"),
 ];
 
-
 pub(super) struct Host {
     pub(super) binary: PathBuf,
     pub(super) work: PathBuf,

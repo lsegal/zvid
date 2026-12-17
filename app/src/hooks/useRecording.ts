@@ -245,7 +245,13 @@ export function useRecording({
         ].join(" "),
       );
     },
-    [playheadQRef, setSourceTracksCollapsed, setStatus, startPlayback, trackName],
+    [
+      playheadQRef,
+      setSourceTracksCollapsed,
+      setStatus,
+      startPlayback,
+      trackName,
+    ],
   );
 
   const startRecording = useCallback(async () => {

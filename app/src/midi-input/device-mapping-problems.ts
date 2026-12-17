@@ -65,7 +65,11 @@ function entryProblems(entry: MidiControlEntry): string[] {
   if (!MIDI_CONTROL_TYPES.includes(entry.type)) {
     problem(`unknown type ${entry.type}`);
   }
-  if (!Number.isInteger(entry.channel) || entry.channel < 1 || entry.channel > 16) {
+  if (
+    !Number.isInteger(entry.channel) ||
+    entry.channel < 1 ||
+    entry.channel > 16
+  ) {
     problem("channel must be 1 to 16");
   }
   const count = entry.count ?? 1;

@@ -2,6 +2,15 @@
 // connection summary shown in the header, and the rows of the diagnostics
 // dialog. Plain data so both can be tested without a browser.
 
+import { hasTurnServer } from "./collaboration-ice-servers.ts";
+
+export {
+  DEFAULT_ICE_SERVERS,
+  hasTurnServer,
+  isIceServer,
+  parseIceServers,
+} from "./collaboration-ice-servers.ts";
+
 export type CollaborationRole = "host" | "guest";
 
 export type SignalingStatus = {
@@ -53,68 +62,8 @@ export const EMPTY_COLLABORATION_DIAGNOSTICS: CollaborationDiagnostics = {
   lastError: null,
 };
 
-// simple-peer's own defaults. Without TURN, peers behind symmetric NAT, CGNAT
-// or strict firewalls cannot connect.
-export const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
-  {
-    urls: ["stun:stun.l.google.com:19302", "stun:global.stun.twilio.com:3478"],
-  },
-];
-
 export const PEER_UNREACHABLE_MESSAGE =
   "Can't reach peers, check network (TURN may be required)";
-
-export function isIceServer(value: unknown): value is RTCIceServer {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const { urls, username, credential } = value as Record<string, unknown>;
-  const validUrls =
-    (typeof urls === "string" && urls.trim() !== "") ||
-    (Array.isArray(urls) &&
-      urls.length > 0 &&
-      urls.every((url) => typeof url === "string" && url.trim() !== ""));
-  return (
-    validUrls &&
-    (username === undefined || typeof username === "string") &&
-    (credential === undefined || typeof credential === "string")
-  );
-}
-
-/**
- * Parses `VITE_ICE_SERVERS`: a JSON array of RTCIceServer objects, or a single
- * object. Returns the STUN defaults when unset, and throws when it is set but
- * invalid so a broken TURN config is not silently ignored.
- */
-export function parseIceServers(value: string | undefined): RTCIceServer[] {
-  const raw = value?.trim();
-  if (!raw) {
-    return DEFAULT_ICE_SERVERS;
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("VITE_ICE_SERVERS is not valid JSON.");
-  }
-
-  const servers = Array.isArray(parsed) ? parsed : [parsed];
-  if (servers.length === 0 || !servers.every(isIceServer)) {
-    throw new Error(
-      'VITE_ICE_SERVERS must be a JSON array of { "urls": ..., "username"?, "credential"? } objects.',
-    );
-  }
-  return servers;
-}
-
-export function hasTurnServer(servers: RTCIceServer[]) {
-  return servers.some((server) =>
-    (Array.isArray(server.urls) ? server.urls : [server.urls]).some((url) =>
-      /^turns?:/i.test(url),
-    ),
-  );
-}
 
 function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
@@ -178,37 +127,52 @@ export type DiagnosticsRow = {
   tone?: "ok" | "error";
 };
 
+function signalingRow(
+  entry: SignalingStatus,
+  timedOut: boolean,
+): DiagnosticsRow {
+  if (entry.connected) {
+    return { label: `Signaling ${entry.url}`, value: "Connected", tone: "ok" };
+  }
+  return {
+    label: `Signaling ${entry.url}`,
+    value: timedOut ? "Unreachable" : "Connecting...",
+    tone: timedOut ? "error" : undefined,
+  };
+}
+
+function peersConnectedTone(diagnostics: CollaborationDiagnostics) {
+  if (diagnostics.peersConnected > 0) {
+    return "ok";
+  }
+  return diagnostics.peersStalled > 0 ? "error" : undefined;
+}
+
+// The Project state row's value, by role and whether the state has synced.
+const PROJECT_STATE_VALUES: Record<
+  CollaborationRole,
+  { synced: string; pending: string }
+> = {
+  host: { synced: "Published", pending: "Publishing..." },
+  guest: { synced: "Received from host", pending: "Waiting for host" },
+};
+
 /** The rows of the connection diagnostics dialog. */
 export function buildDiagnosticsRows(
   role: CollaborationRole,
   diagnostics: CollaborationDiagnostics,
   iceServers: RTCIceServer[],
 ): DiagnosticsRow[] {
-  const rows: DiagnosticsRow[] = diagnostics.signaling.map((entry) => ({
-    label: `Signaling ${entry.url}`,
-    value: entry.connected
-      ? "Connected"
-      : diagnostics.signalingTimedOut
-        ? "Unreachable"
-        : "Connecting...",
-    tone: entry.connected
-      ? "ok"
-      : diagnostics.signalingTimedOut
-        ? "error"
-        : undefined,
-  }));
+  const rows = diagnostics.signaling.map((entry) =>
+    signalingRow(entry, diagnostics.signalingTimedOut),
+  );
 
   rows.push(
     { label: "Peers found", value: String(diagnostics.peersFound) },
     {
       label: "Peers connected (WebRTC)",
       value: String(diagnostics.peersConnected),
-      tone:
-        diagnostics.peersConnected > 0
-          ? "ok"
-          : diagnostics.peersStalled > 0
-            ? "error"
-            : undefined,
+      tone: peersConnectedTone(diagnostics),
     },
   );
 
@@ -222,13 +186,8 @@ export function buildDiagnosticsRows(
   rows.push(
     {
       label: "Project state",
-      value: diagnostics.synced
-        ? role === "host"
-          ? "Published"
-          : "Received from host"
-        : role === "host"
-          ? "Publishing..."
-          : "Waiting for host",
+      value:
+        PROJECT_STATE_VALUES[role][diagnostics.synced ? "synced" : "pending"],
       tone: diagnostics.synced ? "ok" : undefined,
     },
     {

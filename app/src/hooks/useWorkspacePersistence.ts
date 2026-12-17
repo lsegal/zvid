@@ -96,49 +96,35 @@ export type WorkspacePersistenceInputs = {
 // Keeps the session in this browser: autosaves it, flushes it when the tab
 // hides or the lock asks, and restores, takes over or closes it. Also
 // reports the media check that follows opening a session.
-export function useWorkspacePersistence({
-  boot,
-  restoredSession,
-  projectHistory,
-  dispatchProjectHistory,
-  playheadQ,
-  playheadQRef,
-  setPlayheadQ,
-  playbackOriginRef,
-  selectedClipId,
-  setSelectedClipId,
-  selectedLaneId,
-  setSelectedLaneId,
-  sourceSelection,
-  setSourceSelection,
-  timelineScrollRef,
-  timelineViewport,
-  sessionSource,
-  setSessionSource,
-  importNotice,
-  setImportNotice,
-  isPlaying,
-  setIsPlaying,
-  dragState,
-  setDragState,
-  timelineDragState,
-  setTimelineDragState,
-  isTimelineAudibleScrubbing,
-  stopTimelineAudibleScrub,
-  setDragPreviewClips,
-  setPendingSelection,
-  setArrangementEmptyStateDismissed,
-  workspaceAccess,
-  setWorkspaceAccess,
-  setIsTakeOverPromptOpen,
-  refuseReadOnlyEdit,
-  hasUnsavedChanges,
-  setHasUnsavedChanges,
-  collaborationMode,
-  viewingSharedSessionRef,
-  sessionMediaCheckRef,
-  setStatus,
-}: WorkspacePersistenceInputs) {
+export function useWorkspacePersistence(inputs: WorkspacePersistenceInputs) {
+  const {
+    boot,
+    restoredSession,
+    projectHistory,
+    playheadQ,
+    playheadQRef,
+    selectedClipId,
+    selectedLaneId,
+    sourceSelection,
+    timelineScrollRef,
+    timelineViewport,
+    sessionSource,
+    importNotice,
+    setImportNotice,
+    isPlaying,
+    dragState,
+    timelineDragState,
+    isTimelineAudibleScrubbing,
+    workspaceAccess,
+    setWorkspaceAccess,
+    setIsTakeOverPromptOpen,
+    refuseReadOnlyEdit,
+    hasUnsavedChanges,
+    collaborationMode,
+    viewingSharedSessionRef,
+    sessionMediaCheckRef,
+    setStatus,
+  } = inputs;
   // Everything a refresh brings back, read when an autosave serializes.
   const readWorkspaceSession = (): SavedWorkspaceSession => ({
     history: {
@@ -297,26 +283,7 @@ export function useWorkspacePersistence({
     }
   }, [restoredSession, timelineScrollRef]);
 
-  const applyWorkspaceSession = useApplyWorkspaceSession({
-    dispatchProjectHistory,
-    playbackOriginRef,
-    sessionMediaCheckRef,
-    setArrangementEmptyStateDismissed,
-    setDragPreviewClips,
-    setDragState,
-    setHasUnsavedChanges,
-    setImportNotice,
-    setIsPlaying,
-    setPendingSelection,
-    setPlayheadQ,
-    setSelectedClipId,
-    setSelectedLaneId,
-    setSessionSource,
-    setSourceSelection,
-    setTimelineDragState,
-    stopTimelineAudibleScrub,
-    timelineScrollRef,
-  });
+  const applyWorkspaceSession = useApplyWorkspaceSession(inputs);
 
   // A session this tab opens or closes itself is its own again, so it is
   // saved once this tab owns the saved session.

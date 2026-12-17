@@ -15,26 +15,12 @@ export function useTakePlayback(start: number, duration: number) {
   const [playing, setPlaying] = useState(true);
   const [position, setPosition] = useState(0);
 
-  const clock = useRef({ fromSec: 0, atMs: 0 });
-  const restartClock = (fromSec: number) => {
-    clock.current = { fromSec, atMs: performance.now() };
-  };
-
-  // Host frames: advance the playhead on a clock while playing.
-  useEffect(() => {
-    if (source !== "host" || !playing) return;
-    let frame = requestAnimationFrame(function tick(now) {
-      const next = clockPosition(
-        clock.current.fromSec,
-        now - clock.current.atMs,
-        duration,
-      );
-      setPosition(next);
-      if (next >= duration) setPlaying(false);
-      else frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [source, playing, duration]);
+  const restartClock = useHostClock(
+    source === "host" && playing,
+    duration,
+    setPosition,
+    setPlaying,
+  );
 
   /** The `<video>` element while it drives playback. */
   const playingVideo = () => (source === "video" ? video.current : null);
@@ -85,5 +71,37 @@ export function useTakePlayback(start: number, duration: number) {
     toggle,
     switchToHostFrames,
     seek,
+  };
+}
+
+/**
+ * Host frames: advances the playhead on a clock while `running`. Returns a
+ * function that restarts the clock from a position.
+ */
+function useHostClock(
+  running: boolean,
+  duration: number,
+  setPosition: (positionSec: number) => void,
+  setPlaying: (playing: boolean) => void,
+) {
+  const clock = useRef({ fromSec: 0, atMs: 0 });
+
+  useEffect(() => {
+    if (!running) return;
+    let frame = requestAnimationFrame(function tick(now) {
+      const next = clockPosition(
+        clock.current.fromSec,
+        now - clock.current.atMs,
+        duration,
+      );
+      setPosition(next);
+      if (next >= duration) setPlaying(false);
+      else frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [running, duration, setPosition, setPlaying]);
+
+  return (fromSec: number) => {
+    clock.current = { fromSec, atMs: performance.now() };
   };
 }

@@ -2,7 +2,7 @@
 // with (see session-save.ts). Session files are unchecked JSON, so every
 // reader skips malformed fields and entries.
 
-import { type SavedMediaRange } from "./media-range.ts";
+import type { SavedMediaRange } from "./media-range.ts";
 import type { ProjectLayerClip, ProjectSession } from "./session.ts";
 import { readClipTime } from "./session-clip-time.ts";
 import {

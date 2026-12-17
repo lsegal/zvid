@@ -5,8 +5,8 @@ import { logClient, pluralize } from "../app/util.ts";
 import { getHarness } from "../harness";
 import { toShareableMediaItem } from "../media";
 import type { ServerMediaRef } from "../session";
-import { fallbackMediaItem } from "./useSessionIO-open-state.ts";
 import type { SessionIOInputs } from "./useSessionIO-context.ts";
+import { fallbackMediaItem } from "./useSessionIO-open-state.ts";
 
 type OpenedMedia = {
   sessionName: string;

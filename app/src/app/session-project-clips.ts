@@ -111,8 +111,7 @@ export function readSessionSourceTracks(session: ProjectSession) {
 
 function trackSwatch(context: SessionReadContext, trackId: string) {
   return getSwatch(
-    context.sourceTracks.find((track) => track.id === trackId)?.colorIndex ??
-      0,
+    context.sourceTracks.find((track) => track.id === trackId)?.colorIndex ?? 0,
   );
 }
 
@@ -186,7 +185,11 @@ export function readSessionSourceSpans(
 // it shows, or else the one under its window.
 function selectionSourceSpan(
   selection: SessionSelection,
-  window: { startQ: number; durationSeconds: number; trackOffsetSeconds: number },
+  window: {
+    startQ: number;
+    durationSeconds: number;
+    trackOffsetSeconds: number;
+  },
   sourceSpans: SourceSpan[],
   bpm: number,
 ) {

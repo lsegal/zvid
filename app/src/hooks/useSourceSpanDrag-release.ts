@@ -90,7 +90,10 @@ export function handleSpanDragUp(ctx: SpanDragContext, event: PointerEvent) {
   } else if (preview) {
     const { bpm } = ctx.inputs;
     // Only a group move previews the layer clips it carries.
-    const moved = { spans: preview.spans, clips: ctx.group ? preview.clips : null };
+    const moved = {
+      spans: preview.spans,
+      clips: ctx.group ? preview.clips : null,
+    };
     ctx.inputs.commitProjectChange(moveLabel(ctx), (current) =>
       applyMovedSpans(current, moved, bpm),
     );

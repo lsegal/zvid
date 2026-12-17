@@ -3,27 +3,15 @@ import {
   type RefObject,
   type SetStateAction,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import {
-} from "../app/constants.ts";
 import { halfBarTarget } from "../app/half-bar-jump.ts";
-import {
-  isBeforeLoopEnd,
-  loopPlaybackStartQ,
-  wrapLoopPlaybackQ,
-} from "../app/loop-playback.ts";
+import { isBeforeLoopEnd, loopPlaybackStartQ } from "../app/loop-playback.ts";
 import type { LoopRegion } from "../app/loop-region.ts";
-import {
-  getClipEndQ,
-  getPlaybackRange,
-  getPlaybackStopQ,
-  secondsToQuarters,
-} from "../app/timeline-math.ts";
+import { getPlaybackRange, getPlaybackStopQ } from "../app/timeline-math.ts";
 import {
   playFromLoopStart,
   type SkipDirection,
@@ -35,15 +23,9 @@ import type {
   TimelineDragState,
   TimelineSelection,
 } from "../app/types.ts";
-import { clamp } from "../app/util.ts";
 import { revealScrollLeft } from "../clip-jump.ts";
 import type { MediaItem } from "../media";
-import {
-  findNextClipEdgeQ,
-  PLAYBACK_COMMIT_INTERVAL_MS,
-  type PlayheadSignal,
-} from "../playhead-signal";
-import { scrubScrollLeft } from "../scrub-scroll.ts";
+import type { PlayheadSignal } from "../playhead-signal";
 import { usePlaybackLoop } from "./usePlayback-loop.ts";
 import { useAudibleScrub, useRulerScrub } from "./usePlayback-scrub.ts";
 

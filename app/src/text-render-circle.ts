@@ -3,7 +3,6 @@
 import { formatCssColor } from "./fill-paint.ts";
 import { type FontFace, formatFontSpec } from "./text-fonts.ts";
 import { type CircleTextLayout, layoutCircleText } from "./text-path.ts";
-import { MIN_FONT_SIZE, type TextStyle } from "./text-style.ts";
 import {
   type Context2D,
   createPaintStyle,
@@ -13,6 +12,7 @@ import {
   setStrokeDash,
   type TextBox,
 } from "./text-render-canvas.ts";
+import { MIN_FONT_SIZE, type TextStyle } from "./text-style.ts";
 
 // Draws the text round a circle centered in the box, each character upright
 // to the circle. Vertical places it against the circle: Top sits on it,

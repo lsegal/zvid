@@ -18,7 +18,12 @@ export function useSessionIO(inputs: SessionIOInputs) {
     payload: SessionOpenResponse,
     record = true,
   ) {
-    await applyOpenedSessionPayload(inputs, payload, { kind: "sample" }, record);
+    await applyOpenedSessionPayload(
+      inputs,
+      payload,
+      { kind: "sample" },
+      record,
+    );
   }
 
   return {

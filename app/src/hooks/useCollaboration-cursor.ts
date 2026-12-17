@@ -10,6 +10,28 @@ export type CollaborationCursorInputs = Pick<
   appShellRef: { current: HTMLDivElement | null };
 };
 
+type Cursor = { x: number; y: number };
+
+// Where the pointer is within `bounds`, as a fraction of their size, or
+// null outside them.
+function getCursorWithin(event: PointerEvent, bounds: DOMRect): Cursor | null {
+  if (bounds.width <= 0 || bounds.height <= 0) {
+    return null;
+  }
+
+  const insideBounds =
+    event.clientX >= bounds.left &&
+    event.clientX <= bounds.right &&
+    event.clientY >= bounds.top &&
+    event.clientY <= bounds.bottom;
+  return insideBounds
+    ? {
+        x: (event.clientX - bounds.left) / bounds.width,
+        y: (event.clientY - bounds.top) / bounds.height,
+      }
+    : null;
+}
+
 // Sends where this tab's pointer is over the app, as a fraction of its size,
 // while collaborating, and clears it when the pointer leaves.
 export function useCollaborationCursor({
@@ -23,16 +45,14 @@ export function useCollaborationCursor({
       return;
     }
 
-    const pushCursor = (cursor: { x: number; y: number } | null) => {
+    const pushCursor = (cursor: Cursor | null) => {
       const nextKey = cursor
         ? `${cursor.x.toFixed(3)}:${cursor.y.toFixed(3)}`
         : "";
-      if (lastCollaborationCursorRef.current === nextKey) {
-        return;
+      if (lastCollaborationCursorRef.current !== nextKey) {
+        lastCollaborationCursorRef.current = nextKey;
+        collaborationControllerRef.current?.updateCursor(cursor);
       }
-
-      lastCollaborationCursorRef.current = nextKey;
-      collaborationControllerRef.current?.updateCursor(cursor);
     };
 
     if (collaborationMode === "idle") {
@@ -42,31 +62,9 @@ export function useCollaborationCursor({
 
     const handlePointerMove = (event: PointerEvent) => {
       const appShell = appShellRef.current;
-      if (!appShell) {
-        return;
+      if (appShell) {
+        pushCursor(getCursorWithin(event, appShell.getBoundingClientRect()));
       }
-
-      const bounds = appShell.getBoundingClientRect();
-      if (bounds.width <= 0 || bounds.height <= 0) {
-        pushCursor(null);
-        return;
-      }
-
-      const insideBounds =
-        event.clientX >= bounds.left &&
-        event.clientX <= bounds.right &&
-        event.clientY >= bounds.top &&
-        event.clientY <= bounds.bottom;
-
-      if (!insideBounds) {
-        pushCursor(null);
-        return;
-      }
-
-      pushCursor({
-        x: (event.clientX - bounds.left) / bounds.width,
-        y: (event.clientY - bounds.top) / bounds.height,
-      });
     };
 
     const clearCursor = () => {

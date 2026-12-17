@@ -1,6 +1,9 @@
 import { formatAlsImportSummary } from "../als-import";
 import { DEFAULT_LANES, PALETTE } from "../app/constants.ts";
-import { patchProjectState, sessionToProject } from "../app/session-project.ts";
+import {
+  patchProjectState,
+  type sessionToProject,
+} from "../app/session-project.ts";
 import type { ProjectState } from "../app/types.ts";
 import type { ImportNoticeContent } from "../components/ImportNotice";
 import type { SessionSelection } from "../harness";

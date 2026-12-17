@@ -6,28 +6,6 @@ import { isArrangementEmptyStateDismissedOnOpen } from "../arrangement-empty-sta
 import { toProjectHistoryState } from "../workspace-session.ts";
 import type { WorkspacePersistenceInputs } from "./useWorkspacePersistence.ts";
 
-export type ApplyWorkspaceSessionInputs = Pick<
-  WorkspacePersistenceInputs,
-  | "dispatchProjectHistory"
-  | "playbackOriginRef"
-  | "sessionMediaCheckRef"
-  | "setArrangementEmptyStateDismissed"
-  | "setDragPreviewClips"
-  | "setDragState"
-  | "setHasUnsavedChanges"
-  | "setImportNotice"
-  | "setIsPlaying"
-  | "setPendingSelection"
-  | "setPlayheadQ"
-  | "setSelectedClipId"
-  | "setSelectedLaneId"
-  | "setSessionSource"
-  | "setSourceSelection"
-  | "setTimelineDragState"
-  | "stopTimelineAudibleScrub"
-  | "timelineScrollRef"
->;
-
 // Puts a saved session, or a blank one for null, in place of the current
 // one: stops playback and gestures and restores its history, selection,
 // playhead and scroll position.
@@ -50,7 +28,7 @@ export function useApplyWorkspaceSession({
   setTimelineDragState,
   stopTimelineAudibleScrub,
   timelineScrollRef,
-}: ApplyWorkspaceSessionInputs) {
+}: WorkspacePersistenceInputs) {
   return useCallback(
     (session: SavedWorkspaceSession | null) => {
       stopTimelineAudibleScrub();

@@ -24,20 +24,18 @@ export type RecordingPassEffectsInputs = {
   stopRecording: () => Promise<void>;
 };
 
-// Advances the live clips of the running pass, and ends the pass when
-// playback stops, its tracks are deleted, or the editor closes.
-export function useRecordingPassEffects({
+// Clips grow while their tracks record, without re-rendering the app; the
+// timeline makes room a bar at a time.
+function useLiveTakeTick({
   phase,
-  isPlaying,
   bpm,
   barQuarters,
-  sourceTracks,
   passRef,
   setRecordingEndQ,
-  stopRecording,
-}: RecordingPassEffectsInputs) {
-  // Clips grow while their tracks record, without re-rendering the app; the
-  // timeline makes room a bar at a time.
+}: Pick<
+  RecordingPassEffectsInputs,
+  "phase" | "bpm" | "barQuarters" | "passRef" | "setRecordingEndQ"
+>) {
   useEffect(() => {
     if (phase !== "recording") return;
     const tick = () => {
@@ -59,6 +57,21 @@ export function useRecordingPassEffects({
     const timer = window.setInterval(tick, LIVE_TICK_MS);
     return () => window.clearInterval(timer);
   }, [barQuarters, bpm, passRef, phase, setRecordingEndQ]);
+}
+
+// Advances the live clips of the running pass, and ends the pass when
+// playback stops, its tracks are deleted, or the editor closes.
+export function useRecordingPassEffects({
+  phase,
+  isPlaying,
+  bpm,
+  barQuarters,
+  sourceTracks,
+  passRef,
+  setRecordingEndQ,
+  stopRecording,
+}: RecordingPassEffectsInputs) {
+  useLiveTakeTick({ phase, bpm, barQuarters, passRef, setRecordingEndQ });
 
   // Stopping playback ends the recording too.
   useEffect(() => {

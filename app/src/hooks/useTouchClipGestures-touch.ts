@@ -99,10 +99,7 @@ export function handlePressTouchEnd(
   ctx.suppressClick = false;
 }
 
-export function handlePressContextMenu(
-  ctx: TouchGestureContext,
-  event: Event,
-) {
+export function handlePressContextMenu(ctx: TouchGestureContext, event: Event) {
   if (ctx.press || ctx.suppressContextMenu) {
     event.preventDefault();
     event.stopPropagation();

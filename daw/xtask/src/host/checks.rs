@@ -46,7 +46,11 @@ impl Host {
 
     /// Saves the state of a fresh instance through the host, checks it is
     /// the default state and returns the file the host saved it to.
-    pub(super) fn save_default_state(&self, format: Format, plugin: &Path) -> Result<PathBuf, String> {
+    pub(super) fn save_default_state(
+        &self,
+        format: Format,
+        plugin: &Path,
+    ) -> Result<PathBuf, String> {
         let name = format!("{}-default-state", format.name().to_lowercase());
         let path = self.work.join(format!("{name}.bin"));
         self.run(
@@ -76,7 +80,12 @@ impl Host {
 
     /// Puts the fixture state into the state the host `saved`, restores it
     /// into a fresh instance and checks the plugin read every take back.
-    pub(super) fn restore_fixture(&self, format: Format, plugin: &Path, saved: &Path) -> Result<(), String> {
+    pub(super) fn restore_fixture(
+        &self,
+        format: Format,
+        plugin: &Path,
+        saved: &Path,
+    ) -> Result<(), String> {
         let fixture = State::from_hex(FIXTURE_HEX).map_err(|error| error.to_string())?;
         let json = fixture.to_json();
         let name = format!("{}-fixture-state", format.name().to_lowercase());
