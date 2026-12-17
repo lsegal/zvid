@@ -5,10 +5,14 @@ import { describe, it } from "node:test";
 // Selecting a clip only selects it: the playhead and playback origin stay put
 // whether playing or stopped. Only entering text editing moves to the clip.
 const appTsx = readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
-const usePlaybackTs = readFileSync(
-  new URL("./hooks/usePlayback.ts", import.meta.url),
-  "utf8",
-);
+// usePlayback.ts and the playback loop and ruler scrub hooks it runs.
+const usePlaybackTs = [
+  "./hooks/usePlayback.ts",
+  "./hooks/usePlayback-loop.ts",
+  "./hooks/usePlayback-scrub.ts",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 const usePreviewEditingTs = readFileSync(
   new URL("./hooks/usePreviewEditing.ts", import.meta.url),
   "utf8",

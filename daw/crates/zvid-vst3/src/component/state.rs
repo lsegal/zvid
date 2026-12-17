@@ -1,31 +1,15 @@
 //! Saving and restoring the state through host `IBStream`s, and the
 //! host's component handler.
 
-use std::cell::UnsafeCell;
 use std::ffi::c_void;
-use std::mem::offset_of;
-use std::ptr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
 
-use zvid_daw_core::{
-    AudioTap, Command, Consumer, ProcessSnapshot, Producer, RecordRoot, SharedLiveStatus, State,
-    TakeChange, TakeFeed, TapWriter, TransportFollower, audio_tap, clock, ring,
-};
+use zvid_daw_core::State;
 
-use zvid_daw_ui::{Backend, HostLink, LiveControl, instance_backend};
-
-use crate::CLASS_ID;
-use crate::abi::result::{FALSE, INVALID_ARGUMENT, NO_INTERFACE, NOT_IMPLEMENTED, OK};
+use crate::abi::result::{FALSE, INVALID_ARGUMENT, OK};
 use crate::abi::*;
 use crate::log::log;
-use crate::transport::snapshot;
-use crate::view::View;
 
-use super::{AUDIO_TAP_FRAMES, AudioThread, COMPONENT, CONTROL_INTERVAL, CONTROLLER, Component, Control, ControlInputs, Lifecycle, MAX_STATE_BYTES, PROCESSOR, REQUIREMENTS, STREAM_CHUNK, TRANSPORT_CAPACITY, lock, this};
+use super::{Component, MAX_STATE_BYTES, STREAM_CHUNK, lock};
 
 impl Component {
     pub(super) unsafe fn set_state(&self, stream: *mut c_void) -> TResult {

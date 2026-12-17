@@ -19,10 +19,14 @@ const timelineSource = `${appTsx}
 ${timelineToolbarTsx}
 ${timelineTsx}
 ${rulerTsx}`;
-const usePlaybackTs = readFileSync(
-  new URL("./hooks/usePlayback.ts", import.meta.url),
-  "utf8",
-);
+// usePlayback.ts and the playback loop and ruler scrub hooks it runs.
+const usePlaybackTs = [
+  "./hooks/usePlayback.ts",
+  "./hooks/usePlayback-loop.ts",
+  "./hooks/usePlayback-scrub.ts",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 const playerTsx = readFileSync(
   new URL("./CompositionPlayer.tsx", import.meta.url),
   "utf8",

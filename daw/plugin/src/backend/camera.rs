@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use zvid_capture::{Device, DeviceEvent};
 use zvid_daw_core::CameraChoice;
-use zvid_daw_ui::{ErrorCode, UiError, UiEvent};
+use zvid_daw_ui::{ErrorCode, LiveInfo, UiError, UiEvent};
 
 use super::{CaptureBackend, FrameSink, Inner, OpenCamera, PreviewSink, lock, log, map};
 

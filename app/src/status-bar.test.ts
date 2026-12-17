@@ -14,10 +14,14 @@ const appStatusBarTsx = readFileSync(
   new URL("./components/AppStatusBar.tsx", import.meta.url),
   "utf8",
 );
-const usePlaybackTs = readFileSync(
-  new URL("./hooks/usePlayback.ts", import.meta.url),
-  "utf8",
-);
+// usePlayback.ts and the playback loop and ruler scrub hooks it runs.
+const usePlaybackTs = [
+  "./hooks/usePlayback.ts",
+  "./hooks/usePlayback-loop.ts",
+  "./hooks/usePlayback-scrub.ts",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 const useStatusBarItemsTsx = readFileSync(
   new URL("./status-bar/useStatusBarItems.tsx", import.meta.url),
   "utf8",

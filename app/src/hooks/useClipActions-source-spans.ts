@@ -59,7 +59,10 @@ export function createSourceSpanCopyActions({
 
   // Copies `clip`, the whole source clip, onto the target layer, or a new
   // one.
-  function placeOnLayer(clip: ArrangementClip, target: CopyToLayerTarget) {
+  function placeOnLayer(
+    clip: ArrangementClip,
+    target: Exclude<CopyToLayerTarget, { kind: "auto" }>,
+  ) {
     const result = copyClipToLayer(
       target,
       lanes,

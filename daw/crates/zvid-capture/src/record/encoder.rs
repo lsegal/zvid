@@ -16,7 +16,6 @@
 //! macOS, Media Foundation on Windows). Input at a rate the encoder doesn't
 //! take, like 88.2 or 96 kHz on Windows, is resampled to one it does.
 
-
 mod audio;
 mod convert;
 mod rgb;

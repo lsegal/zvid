@@ -49,22 +49,26 @@ mod platform;
 mod ui;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
-use zvid_capture::record::{AudioFormat, FrameClock, RecordConfig, VideoEncoderChoice};
-use zvid_capture::{Device, DeviceEvent, FormatPreference, Rational};
+use zvid_capture::record::{AudioFormat, FrameClock};
+use zvid_capture::{Device, Rational};
 use zvid_daw_core::{
-    AudioTap, CameraChoice, Capture, Command, RecordRoot, RecordRootKind, Recording,
-    SharedLiveStatus, State, TakeChange,
+    AudioTap, CameraChoice, Command, RecordRoot, RecordRootKind, Recording, SharedLiveStatus, State,
 };
 pub use zvid_daw_ui::HostLink;
-use zvid_daw_ui::mock::rfc3339_utc;
-use zvid_daw_ui::{
-    Backend, Camera, CaptureInfo, Channels, ErrorCode, LiveInfo, Status, TakeFile, TakeInfo,
-    UiError, UiEvent, VideoFormat, takes_from_state,
+use zvid_daw_ui::{Backend, Channels, ErrorCode, LiveInfo, UiError, UiEvent, VideoFormat};
+// Names the tests reach through `use super::*`.
+#[cfg(test)]
+use {
+    std::sync::mpsc::{self, Receiver},
+    zvid_capture::DeviceEvent,
+    zvid_capture::record::RecordConfig,
+    zvid_daw_core::TakeChange,
+    zvid_daw_ui::Status,
 };
 
 pub use platform::{

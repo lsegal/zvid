@@ -43,21 +43,15 @@ fn plist_state_range(xml: &str) -> Result<std::ops::Range<usize>, String> {
     Ok(after_key + data.start..after_key + data.end)
 }
 
-/// Where the base64 of the ZVID state sits in an XML ClassInfo plist.
-pub(super) fn plist_state_range(xml: &str) -> Result<std::ops::Range<usize>, String> {
-    let key = format!("<key>{STATE_KEY}</key>");
-    let after_key = xml
-        .find(&key)
-        .map(|at| at + key.len())
-        .ok_or_else(|| format!("the host's ClassInfo has no {STATE_KEY} key"))?;
-    let data = element_text(&xml[after_key..], "data")?;
-    if !xml[after_key..after_key + data.start - "<data>".len()]
-        .trim()
-        .is_empty()
-    {
-        return Err(format!("{STATE_KEY} in the host's ClassInfo is not data"));
-    }
-    Ok(after_key + data.start..after_key + data.end)
+/// The ZVID state in an XML ClassInfo plist.
+pub(super) fn plist_state(xml: &str) -> Result<Vec<u8>, String> {
+    let text: String = xml[plist_state_range(xml)?]
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    BASE64
+        .decode(text)
+        .map_err(|error| format!("{STATE_KEY} is not base64: {error}"))
 }
 
 /// The XML ClassInfo plist `xml` with its ZVID state replaced by `state`.

@@ -1,31 +1,14 @@
 //! Vtable thunks. Each receives the interface pointer the host holds and
 //! finds the component from the interface's field offset.
 
-use std::cell::UnsafeCell;
 use std::ffi::c_void;
-use std::mem::offset_of;
-use std::ptr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
-
-use zvid_daw_core::{
-    AudioTap, Command, Consumer, ProcessSnapshot, Producer, RecordRoot, SharedLiveStatus, State,
-    TakeChange, TakeFeed, TapWriter, TransportFollower, audio_tap, clock, ring,
-};
-
-use zvid_daw_ui::{Backend, HostLink, LiveControl, instance_backend};
+use std::sync::atomic::Ordering;
 
 use crate::CLASS_ID;
-use crate::abi::result::{FALSE, INVALID_ARGUMENT, NO_INTERFACE, NOT_IMPLEMENTED, OK};
+use crate::abi::result::{FALSE, INVALID_ARGUMENT, NOT_IMPLEMENTED, OK};
 use crate::abi::*;
-use crate::log::log;
-use crate::transport::snapshot;
-use crate::view::View;
 
-use super::{AUDIO_TAP_FRAMES, AudioThread, COMPONENT, CONTROL_INTERVAL, CONTROLLER, Component, Control, ControlInputs, Lifecycle, MAX_STATE_BYTES, PROCESSOR, REQUIREMENTS, STREAM_CHUNK, TRANSPORT_CAPACITY, lock, this};
+use super::{COMPONENT, Component, PROCESSOR, REQUIREMENTS, this};
 
 unsafe extern "system" fn query_interface<const OFFSET: usize>(
     this_: *mut c_void,
@@ -222,10 +205,11 @@ unsafe extern "system" fn processor_process(this_: *mut c_void, data: *mut Proce
     unsafe { this::<PROCESSOR>(this_).process(data) }
 }
 
-pub(super) static REQUIREMENTS_VTBL: IProcessContextRequirementsVtbl = IProcessContextRequirementsVtbl {
-    unknown: unknown::<REQUIREMENTS>(),
-    get_process_context_requirements: requirements_get,
-};
+pub(super) static REQUIREMENTS_VTBL: IProcessContextRequirementsVtbl =
+    IProcessContextRequirementsVtbl {
+        unknown: unknown::<REQUIREMENTS>(),
+        get_process_context_requirements: requirements_get,
+    };
 
 unsafe extern "system" fn requirements_get(_this: *mut c_void) -> u32 {
     requirements::SYSTEM_TIME

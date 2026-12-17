@@ -30,7 +30,10 @@ pub(super) fn app(path: &str) -> Response<Vec<u8>> {
     }
 }
 
-pub(super) fn serve_file(path: &Path, range_header: Option<&header::HeaderValue>) -> Response<Vec<u8>> {
+pub(super) fn serve_file(
+    path: &Path,
+    range_header: Option<&header::HeaderValue>,
+) -> Response<Vec<u8>> {
     let Ok(mut file) = File::open(path) else {
         return plain(StatusCode::NOT_FOUND, "the take's file is missing");
     };

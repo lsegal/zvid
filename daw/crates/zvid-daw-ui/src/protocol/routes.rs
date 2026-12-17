@@ -11,7 +11,12 @@ use crate::model::{ErrorCode, UiError};
 use crate::poster::{FRAME_EDGE, TakeFrames};
 
 impl Protocol {
-    pub(super) fn route(&self, host: &str, path: &str, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    pub(super) fn route(
+        &self,
+        host: &str,
+        path: &str,
+        request: &Request<Vec<u8>>,
+    ) -> Response<Vec<u8>> {
         let query = request.uri().query().unwrap_or("");
         match (host, request.method(), path) {
             ("ipc", &Method::GET, "events") => {

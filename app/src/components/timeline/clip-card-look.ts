@@ -1,5 +1,5 @@
 // How an arrangement clip card (ClipCard.tsx) looks: the first frame it
-// shows, its fill, text or FX badge, and its class names.
+// shows, its fill, text or FX badge, and the edge it is trimming.
 
 import { type Filmstrip, getClipPieceKey } from "../../app/filmstrip.ts";
 import type { ArrangementClip, DragState } from "../../app/types.ts";
@@ -90,16 +90,6 @@ export function getClipBadges(
       : undefined,
     fxLabel: isFxClip(clip) ? describeFxClip(effects, clip.id) : undefined,
   };
-}
-
-/** The class names of a clip card, from the modifiers that apply. */
-export function clipCardClassName(modifiers: Record<string, unknown>) {
-  return [
-    "clip-card",
-    ...Object.entries(modifiers)
-      .filter(([, applies]) => applies)
-      .map(([name]) => name),
-  ].join(" ");
 }
 
 // The edge of the clip a drag is trimming, if any.

@@ -27,11 +27,11 @@ import { MediaSyncSkeleton } from "../MediaSyncSkeleton";
 import { ClipCardLabel } from "./ClipCardLabel";
 import { ClipPieceMedia } from "./ClipPieceMedia";
 import {
-  clipCardClassName,
   getClipBadges,
   getClipThumbnailUrl,
   getTrimmedEdge,
 } from "./clip-card-look.ts";
+import { modifierClassNames } from "./modifier-class-names.ts";
 import { useClipCardPresses } from "./use-clip-card-presses.ts";
 import "./clip-card.css";
 
@@ -190,7 +190,7 @@ export const ClipCard = memo(function ClipCard({
     setSelectedClipId,
     setDragState,
   });
-  const className = clipCardClassName({
+  const className = modifierClassNames("clip-card", {
     "clip-card--selected": selected,
     "clip-card--trimming": trimmingStart || trimmingEnd,
     "clip-card--lifted": lifted,

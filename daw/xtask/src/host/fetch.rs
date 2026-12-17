@@ -35,8 +35,6 @@ const HOST_ASSETS: &[HostAsset] = &[
     },
 ];
 
-/// Test signal: 48 kHz stereo, 96 × 1024 frames (about 2 s), so every tested
-
 /// Downloads the pinned host into `target/test-host`, unless a verified copy
 /// is already there, and returns the path of its binary.
 pub fn fetch_test_host(target: &Path) -> Result<PathBuf, String> {
