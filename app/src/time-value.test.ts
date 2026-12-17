@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { FRAME_RATES } from "./session-settings.ts";
 import {
   clampTimeValue,
   formatTimeValue,
@@ -16,7 +17,6 @@ import {
   timeValueForKey,
   timeValueStep,
 } from "./time-value.ts";
-import { FRAME_RATES } from "./session-settings.ts";
 
 const fourFour = { numerator: 4, denominator: 4 };
 const musical: TimeValueFormat = {
