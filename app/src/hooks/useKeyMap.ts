@@ -1,83 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { patchProjectState } from "../app/session-project.ts";
 import type { ProjectState } from "../app/types.ts";
-import { isEditableEventTarget } from "../app/util.ts";
 import {
   INACTIVE_KEY_MAP,
   type KeyMapButtonProps,
   type KeyMapControls,
 } from "../components/fx/key-map-context.ts";
-import { drumRackParams } from "../fx/effects/drum-rack/drum-media.ts";
-import { parseDrumRack } from "../fx/effects/drum-rack/drum-rack.ts";
 import type { SessionEffect } from "../fx-stack.ts";
-import {
-  assignKeyMapping,
-  findKeyMapping,
-  type KeyMapTarget,
-  keyLabel,
-  keyMapTargetId,
-  mappableKey,
-  pressKeyMapTarget,
-  removeKeyMapping,
-} from "../key-map.ts";
-import { computerKeyboardEntry } from "../midi-input/computer-keyboard.ts";
-import { auditionRackPad } from "../recording/armed-audition.ts";
-import { hasOpenPopup } from "../space-shortcut.ts";
+import { type KeyMapTarget, keyMapTargetId } from "../key-map.ts";
+import { mappingButtonProps } from "./useKeyMap-buttons.ts";
+import { createKeyMapListeners, type KeyMapLatest } from "./useKeyMap-keys.ts";
+import { type EditEffects, padId } from "./useKeyMap-press.ts";
+
+export {
+  fireMappedButtons,
+  isKeyForPopup,
+  padId,
+} from "./useKeyMap-press.ts";
 
 const NO_PADS: ReadonlySet<string> = new Set();
 const NOT_MAPPING: KeyMapButtonProps = {};
-
-export function padId(effectId: string, pad: number) {
-  return `${effectId}:${pad}`;
-}
-
-type EditEffects = (
-  label: string,
-  updater: (effects: SessionEffect[]) => SessionEffect[],
-) => void;
-
-/**
- * Does what clicking each of `targets` does, skipping buttons that are gone.
- * Returns whether any was there, and the Drum Rack pads this holds down.
- */
-export function fireMappedButtons(
-  targets: readonly KeyMapTarget[],
-  effects: SessionEffect[],
-  editEffects: EditEffects,
-) {
-  const pads: string[] = [];
-  let fired = false;
-  for (const target of targets) {
-    const press = pressKeyMapTarget(effects, target);
-    if (!press) {
-      continue;
-    }
-    fired = true;
-    if (press.kind === "pad") {
-      pads.push(padId(target.effectId, press.pad));
-      void auditionRackPad(
-        target.effectId,
-        press.pad,
-        drumRackParams(parseDrumRack(press.settings)),
-      );
-    } else {
-      // Each works from the edit before it, as separate clicks would.
-      editEffects(press.label, (effects) => {
-        const next = pressKeyMapTarget(effects, target);
-        return next?.kind === "edit" ? next.effects : effects;
-      });
-    }
-  }
-  return { fired, pads };
-}
-
-// A key press a menu or dialog should get, not a mapping.
-export function isKeyForPopup() {
-  return (
-    hasOpenPopup(document) ||
-    Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'))
-  );
-}
 
 export type KeyMapInputs = {
   effects: SessionEffect[];
@@ -112,15 +53,7 @@ export function useKeyMap({
       ? selected
       : null;
 
-  const latestRef = useRef({
-    active,
-    selected: selectedTarget,
-    effects,
-    keyMappings,
-    commitProjectChange,
-    editEffects,
-  });
-  latestRef.current = {
+  const latest: KeyMapLatest = {
     active,
     selected: selectedTarget,
     effects,
@@ -128,6 +61,8 @@ export function useKeyMap({
     commitProjectChange,
     editEffects,
   };
+  const latestRef = useRef(latest);
+  latestRef.current = latest;
 
   const releaseHeldKeys = useCallback(() => {
     heldKeysRef.current.clear();
@@ -135,122 +70,12 @@ export function useKeyMap({
   }, []);
 
   useEffect(() => {
-    const commitMappings = (
-      label: string,
-      update: (mappings: ProjectState["keyMappings"]) => typeof mappings,
-    ) =>
-      latestRef.current.commitProjectChange(label, (current) =>
-        patchProjectState(current, {
-          keyMappings: update(current.keyMappings),
-        }),
-      );
-
-    const handleMappingKey = (event: KeyboardEvent, target: KeyMapTarget) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setSelected(null);
-        return;
-      }
-      if (event.key === "Delete" || event.key === "Backspace") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) {
-          commitMappings("Remove Key Mapping", (mappings) =>
-            removeKeyMapping(mappings, target),
-          );
-        }
-        return;
-      }
-      const key = mappableKey(event);
-      if (key === undefined) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      if (!event.repeat) {
-        commitMappings("Map Key", (mappings) =>
-          assignKeyMapping(mappings, target, key),
-        );
-      }
-    };
-
-    const pressMappedKey = (event: KeyboardEvent) => {
-      // Key input is off, or the piano roll is playing notes from the
-      // keyboard's letters.
-      if (
-        !computerKeyboardEntry.getState().enabled ||
-        computerKeyboardEntry.claimsKey(event)
-      ) {
-        return;
-      }
-      const { effects: current, keyMappings: mappings } = latestRef.current;
-      const key = mappableKey(event);
-      const targets =
-        key === undefined
-          ? []
-          : (mappings ?? []).flatMap(({ key: mapped, target }) =>
-              mapped === key && pressKeyMapTarget(current, target)
-                ? [target]
-                : [],
-            );
-      if (!targets.length) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      // A held key doesn't retrigger through key repeat.
-      const code = event.code || event.key;
-      if (event.repeat || heldKeysRef.current.has(code)) {
-        return;
-      }
-
-      const { pads } = fireMappedButtons(
-        targets,
-        current,
-        latestRef.current.editEffects,
-      );
-      heldKeysRef.current.set(code, pads);
-      if (pads.length) {
-        setHeldPads((held) => new Set([...held, ...pads]));
-      }
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isEditableEventTarget(event.target) || isKeyForPopup()) {
-        return;
-      }
-      const { active: mapping, selected: target } = latestRef.current;
-      if (!mapping) {
-        pressMappedKey(event);
-      } else if (target) {
-        handleMappingKey(event, target);
-      }
-    };
-
-    const onKeyUp = (event: KeyboardEvent) => {
-      const code = event.code || event.key;
-      const pads = heldKeysRef.current.get(code);
-      if (!pads) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      heldKeysRef.current.delete(code);
-      if (pads.length) {
-        const stillHeld = new Set([...heldKeysRef.current.values()].flat());
-        setHeldPads((held) => {
-          const next = new Set(held);
-          for (const pad of pads) {
-            if (!stillHeld.has(pad)) {
-              next.delete(pad);
-            }
-          }
-          return next;
-        });
-      }
-    };
-
+    const { onKeyDown, onKeyUp } = createKeyMapListeners({
+      latestRef,
+      heldKeysRef,
+      setSelected,
+      setHeldPads,
+    });
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("blur", releaseHeldKeys);
@@ -278,28 +103,14 @@ export function useKeyMap({
     return {
       active,
       toggle,
-      buttonProps: (target) => {
-        if (!active) {
-          return NOT_MAPPING;
-        }
-        const key = findKeyMapping(keyMappings, target)?.key;
-        // Stops the press in the capture phase, so the button neither
-        // activates nor starts a drag of its device.
-        const swallow = (event: { stopPropagation: () => void }) =>
-          event.stopPropagation();
-        return {
-          ...(key === undefined
-            ? {}
-            : { "aria-keyshortcuts": key, "data-key-map-key": keyLabel(key) }),
-          "data-key-map":
-            keyMapTargetId(target) === selectedId ? "selected" : "mappable",
-          onClickCapture: (event) => {
-            swallow(event);
-            setSelected(target);
-          },
-          onPointerDownCapture: swallow,
-        };
-      },
+      buttonProps: (target) =>
+        active
+          ? mappingButtonProps(target, {
+              keyMappings,
+              selectedId,
+              select: setSelected,
+            })
+          : NOT_MAPPING,
       knobProps: INACTIVE_KEY_MAP.knobProps,
       isPadHeld: (effectId, pad) => heldPads.has(padId(effectId, pad)),
     };

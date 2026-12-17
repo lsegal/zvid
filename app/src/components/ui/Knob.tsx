@@ -1,19 +1,19 @@
 import {
   type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  useCallback,
-  useEffect,
   useId,
   useRef,
-  useState,
 } from "react";
 import { taperPosition, taperValue } from "../../fx/taper.ts";
 import type { FxNumberTaper } from "../../fx/types.ts";
 import type { KeyMapButtonProps } from "../fx/key-map-context.ts";
 import { automationAccent } from "./automation-accent.ts";
+import { KnobFace } from "./KnobFace";
 import "./knob.css";
 import { knobEditText, parseKnobText } from "./knob-text.ts";
+import { clamp, type SliderNudge } from "./slider-value.ts";
+import { useSliderGesture } from "./use-slider-gesture.ts";
+import { useValueEditor } from "./use-value-editor.ts";
 import { ValueEditorInput } from "./ValueEditorInput";
 
 export type KnobProps = {
@@ -50,52 +50,11 @@ export type KnobProps = {
   mapProps?: KeyMapButtonProps;
 };
 
-const SIZE = 44;
-const CENTER = SIZE / 2;
-const RADIUS = 17;
-const SWEEP_DEGREES = 270;
-const START_ANGLE = -SWEEP_DEGREES / 2;
 const DRAG_PIXELS = 200;
 const FINE_FACTOR = 10;
-const WHEEL_COMMIT_DELAY_MS = 300;
 
 function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
-}
-
-function stepDecimals(step: number) {
-  const [, fraction = ""] = String(step).split(".");
-  return fraction.length;
-}
-
-function quantize(value: number, min: number, max: number, step?: number) {
-  const clamped = clamp(value, min, max);
-  if (!step || step <= 0) {
-    // Trim floating-point noise from accumulated drag deltas.
-    return Number(clamped.toPrecision(12));
-  }
-  const snapped = min + Math.round((clamped - min) / step) * step;
-  return clamp(Number(snapped.toFixed(stepDecimals(step))), min, max);
-}
-
-// Angles are measured in degrees clockwise from 12 o'clock.
-function polar(angle: number, radius: number) {
-  const radians = (angle * Math.PI) / 180;
-  return {
-    x: CENTER + radius * Math.sin(radians),
-    y: CENTER - radius * Math.cos(radians),
-  };
-}
-
-function arcPath(fromAngle: number, toAngle: number, radius: number) {
-  const start = polar(fromAngle, radius);
-  const end = polar(toAngle, radius);
-  const largeArc = toAngle - fromAngle > 180 ? 1 : 0;
-  return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y}`;
 }
 
 const defaultFormat = (value: number) => String(value);
@@ -139,224 +98,55 @@ export function Knob({
       ? from + Math.sign(fraction) * step
       : next;
   };
-
-  // The live value used by gestures, so rapid events do not wait for the
-  // parent to re-render with the new `value` prop.
-  const currentRef = useRef(value);
-  const pendingCommitRef = useRef(false);
-  const wheelTimerRef = useRef<number | null>(null);
-  const dragRef = useRef<{
-    pointerId: number;
-    lastY: number;
-    raw: number;
-  } | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const [editing, setEditing] = useState(false);
-  // Guards against the input's blur re-applying a value after Enter/Escape.
-  const editingRef = useRef(false);
-  const [draft, setDraft] = useState("");
-
-  if (!dragRef.current && !pendingCommitRef.current) {
-    currentRef.current = value;
-  }
-
-  const propsRef = useRef({ onChange, onCommit });
-  propsRef.current = { onChange, onCommit };
-  const nudgeRef = useRef(nudge);
-  nudgeRef.current = nudge;
-
-  const emit = useCallback(
-    (next: number) => {
-      const quantized = quantize(next, min, max, step);
-      if (quantized === currentRef.current) {
-        return;
+  const notch =
+    (from: number, fine: boolean): SliderNudge =>
+    (direction, page) => {
+      if (page) {
+        return nudge(from, direction * pageStep, direction / 10);
       }
-      currentRef.current = quantized;
-      pendingCommitRef.current = true;
-      propsRef.current.onChange(quantized);
-    },
-    [min, max, step],
-  );
-
-  const flushCommit = useCallback(() => {
-    if (wheelTimerRef.current !== null) {
-      window.clearTimeout(wheelTimerRef.current);
-      wheelTimerRef.current = null;
-    }
-    if (!pendingCommitRef.current) {
-      return;
-    }
-    pendingCommitRef.current = false;
-    propsRef.current.onCommit?.(currentRef.current);
-  }, []);
-
-  const setAndCommit = useCallback(
-    (next: number) => {
-      flushCommit();
-      emit(next);
-      flushCommit();
-    },
-    [emit, flushCommit],
-  );
-
-  useEffect(
-    () => () => {
-      if (wheelTimerRef.current !== null) {
-        window.clearTimeout(wheelTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  // React registers wheel listeners as passive, so preventDefault needs a
-  // native listener to stop the surrounding panel from scrolling.
-  useEffect(() => {
-    const dial = dialRef.current;
-    if (!dial || disabled) {
-      return;
-    }
-    const handleWheel = (event: WheelEvent) => {
-      // Shift+wheel is reported as horizontal scrolling on some platforms.
-      const delta = event.deltaY !== 0 ? event.deltaY : event.deltaX;
-      if (delta === 0) {
-        return;
-      }
-      event.preventDefault();
-      const increment = event.shiftKey ? fineStep : coarseStep;
-      const fraction = event.shiftKey ? 1 / 1000 : 1 / 100;
-      emit(
-        delta < 0
-          ? nudgeRef.current(currentRef.current, increment, fraction)
-          : nudgeRef.current(currentRef.current, -increment, -fraction),
-      );
-      if (wheelTimerRef.current !== null) {
-        window.clearTimeout(wheelTimerRef.current);
-      }
-      wheelTimerRef.current = window.setTimeout(
-        flushCommit,
-        WHEEL_COMMIT_DELAY_MS,
-      );
+      const increment = fine ? fineStep : coarseStep;
+      const fraction = fine ? 1 / 1000 : 1 / 100;
+      return nudge(from, direction * increment, direction * fraction);
     };
-    dial.addEventListener("wheel", handleWheel, { passive: false });
-    return () => dial.removeEventListener("wheel", handleWheel);
-  }, [disabled, coarseStep, fineStep, emit, flushCommit]);
 
+  const gesture = useSliderGesture({
+    value,
+    min,
+    max,
+    step,
+    disabled,
+    onChange,
+    onCommit,
+    targetRef: dialRef,
+    nudge: notch,
+  });
+  const { currentRef, dragging, flushCommit, setAndCommit, endDrag } = gesture;
+  const editor = useValueEditor({
+    disabled,
+    flushCommit,
+    setAndCommit,
+    focusRef: dialRef,
+    text: () => knobEditText(currentRef.current, displayScale),
+    parse: (text) => parseKnobText(text, displayScale),
+  });
+
+  // Drags move along the travel, so a log taper drags by ratio.
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (disabled || event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    flushCommit();
-    event.currentTarget.focus();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    // Drags move along the travel, so a log taper drags by ratio.
-    dragRef.current = {
-      pointerId: event.pointerId,
-      lastY: event.clientY,
-      raw: positionOf(currentRef.current),
-    };
-    setDragging(true);
+    gesture.startDrag(event, () => positionOf(currentRef.current));
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) {
-      return;
-    }
     const pixels = event.shiftKey ? DRAG_PIXELS * FINE_FACTOR : DRAG_PIXELS;
-    drag.raw = clamp(drag.raw + (drag.lastY - event.clientY) / pixels, 0, 1);
-    drag.lastY = event.clientY;
-    emit(taperValue(drag.raw, min, max, taper));
+    gesture.moveDrag(
+      event,
+      (raw, rise) => clamp(raw + rise / pixels, 0, 1),
+      (raw) => taperValue(raw, min, max, taper),
+    );
   };
 
-  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) {
-      return;
-    }
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    dragRef.current = null;
-    setDragging(false);
-    flushCommit();
-  };
-
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (disabled) {
-      return;
-    }
-    const increment = event.shiftKey ? fineStep : coarseStep;
-    const fraction = event.shiftKey ? 1 / 1000 : 1 / 100;
-    const current = currentRef.current;
-    let next: number | null = null;
-    switch (event.key) {
-      case "ArrowUp":
-      case "ArrowRight":
-        next = nudge(current, increment, fraction);
-        break;
-      case "ArrowDown":
-      case "ArrowLeft":
-        next = nudge(current, -increment, -fraction);
-        break;
-      case "PageUp":
-        next = nudge(current, pageStep, 1 / 10);
-        break;
-      case "PageDown":
-        next = nudge(current, -pageStep, -1 / 10);
-        break;
-      case "Home":
-        next = min;
-        break;
-      case "End":
-        next = max;
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    emit(next);
-  };
-
-  const openEditor = () => {
-    if (disabled) {
-      return;
-    }
-    flushCommit();
-    setDraft(knobEditText(currentRef.current, displayScale));
-    editingRef.current = true;
-    setEditing(true);
-  };
-
-  const closeEditor = (apply: boolean) => {
-    if (!editingRef.current) {
-      return;
-    }
-    editingRef.current = false;
-    setEditing(false);
-    const parsed = parseKnobText(draft, displayScale);
-    if (apply && parsed !== undefined) {
-      setAndCommit(parsed);
-    }
-    dialRef.current?.focus();
-  };
-
-  const norm = positionOf(value);
-  const valueAngle = START_ANGLE + norm * SWEEP_DEGREES;
-  const originAngle = bipolar ? 0 : START_ANGLE;
-  const arcFrom = Math.min(originAngle, valueAngle);
-  const arcTo = Math.max(originAngle, valueAngle);
-  const pointerInner = polar(valueAngle, 5);
-  const pointerOuter = polar(valueAngle, RADIUS - 5);
   const valueText = format(value);
-  // Where automation has moved the knob: an arc from the set value and a
-  // second pointer. A drag reads out the value being set.
+  // A drag reads out the value being set rather than the automated one.
   const automated = live !== undefined;
-  const liveAngle = automated
-    ? START_ANGLE + positionOf(live) * SWEEP_DEGREES
-    : valueAngle;
-  const liveInner = polar(liveAngle, 5);
-  const liveOuter = polar(liveAngle, RADIUS - 5);
   const readout = automated && !dragging ? format(live) : valueText;
 
   return (
@@ -395,7 +185,7 @@ export function Knob({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
-        onKeyDown={handleKeyDown}
+        onKeyDown={gesture.handleKeyDown}
         onKeyUp={flushCommit}
         onBlur={flushCommit}
         onDoubleClick={() => {
@@ -404,58 +194,19 @@ export function Knob({
           }
         }}
       >
-        <svg
-          className="knob__svg"
-          width={SIZE}
-          height={SIZE}
-          viewBox={`0 0 ${SIZE} ${SIZE}`}
-          aria-hidden="true"
-        >
-          <path
-            className="knob__track"
-            d={arcPath(START_ANGLE, START_ANGLE + SWEEP_DEGREES, RADIUS)}
-          />
-          {arcTo - arcFrom > 0.01 ? (
-            <path className="knob__value" d={arcPath(arcFrom, arcTo, RADIUS)} />
-          ) : null}
-          <circle className="knob__body" cx={CENTER} cy={CENTER} r={11.5} />
-          <line
-            className="knob__pointer"
-            x1={pointerInner.x}
-            y1={pointerInner.y}
-            x2={pointerOuter.x}
-            y2={pointerOuter.y}
-          />
-          {automated ? (
-            <>
-              {Math.abs(liveAngle - valueAngle) > 0.01 ? (
-                <path
-                  className="knob__live-arc"
-                  d={arcPath(
-                    Math.min(valueAngle, liveAngle),
-                    Math.max(valueAngle, liveAngle),
-                    RADIUS,
-                  )}
-                />
-              ) : null}
-              <line
-                className="knob__live-pointer"
-                x1={liveInner.x}
-                y1={liveInner.y}
-                x2={liveOuter.x}
-                y2={liveOuter.y}
-              />
-            </>
-          ) : null}
-        </svg>
+        <KnobFace
+          position={positionOf(value)}
+          livePosition={automated ? positionOf(live) : undefined}
+          bipolar={bipolar}
+        />
       </div>
-      {editing ? (
+      {editor.editing ? (
         <ValueEditorInput
           className="knob__input"
           label={`${label} value`}
-          onChange={setDraft}
-          onClose={closeEditor}
-          value={draft}
+          onChange={editor.setDraft}
+          onClose={editor.closeEditor}
+          value={editor.draft}
         />
       ) : (
         <button
@@ -464,11 +215,11 @@ export function Knob({
           disabled={disabled}
           title="Double-click or press Enter to type a value"
           aria-label={`${label}: ${valueText}. Edit value`}
-          onDoubleClick={openEditor}
+          onDoubleClick={editor.openEditor}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
-              openEditor();
+              editor.openEditor();
             }
           }}
         >

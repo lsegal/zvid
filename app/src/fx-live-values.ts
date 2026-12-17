@@ -5,20 +5,12 @@
 // modes, and Modulation's Transient and LFO.
 
 import type { AudioStageModulation } from "./audio-mix/modulation.ts";
-import { lfoSwing, modulatedValue } from "./audio-mix/modulation.ts";
-import { DEFAULT_TIME_SIGNATURE } from "./audio-mix/processor.ts";
 import { audioStageOf } from "./audio-mix/stages.ts";
 import type { AnimatedParameter } from "./fx-animation.ts";
 import { reactsToAudio } from "./fx-animation.ts";
-import { resolveClipAnimatedParameters } from "./fx-animation-clip.ts";
-import {
-  DEFAULT_REACTIVE_RANGE_SCALE,
-  type ReactiveOnset,
-  reactiveOffset,
-} from "./fx-animation-impulse.ts";
-import { resolveLfoParameters } from "./fx-animation-lfo.ts";
-import { resolveReactiveParameters } from "./fx-animation-reactive.ts";
+import type { ReactiveOnset } from "./fx-animation-impulse.ts";
 import type { AnimationClipSpan } from "./fx-animation-trace.ts";
+import { animatedKnobValue, modulatedKnobValue } from "./fx-live-knob.ts";
 import type { FxDevice, FxDeviceParameter } from "./fx-stack.ts";
 import type { MeterSignature } from "./timeline-format.ts";
 
@@ -154,71 +146,13 @@ export function liveKnobValue(
     return undefined;
   }
 
-  let value: number | undefined;
-  if (driver.kind === "modulation") {
-    const { modulation } = driver;
-    const parameter = modulation.parameters.find((knob) => knob.key === key);
-    if (!parameter) {
-      return undefined;
-    }
-    const swing =
-      modulation.mode === "lfo"
-        ? lfoSwing(modulation, device.id, key, at.time, {
-            bpm: at.bpm,
-            signature: at.signature ?? DEFAULT_TIME_SIGNATURE,
-          })
-        : at.transient
-          ? reactiveOffset(device.id, key, at.transient.hit) *
-            at.transient.level *
-            DEFAULT_REACTIVE_RANGE_SCALE
-          : 0;
-    value = modulatedValue(base, swing, parameter);
-  } else {
-    const effect = {
-      id: device.id,
-      effectName: device.effectName,
-      parameters,
-      animation: device.animation,
-    };
-    let resolved: AnimatedParameter[] = parameters;
-    if (driver.kind === "clip") {
-      const span = at.clipSpan;
-      const elapsedSeconds = span ? at.time - span.startSeconds : -1;
-      if (
-        span &&
-        elapsedSeconds >= 0 &&
-        elapsedSeconds < span.durationSeconds
-      ) {
-        resolved = resolveClipAnimatedParameters(
-          effect,
-          {
-            clipId: "",
-            laneId: "",
-            progress: elapsedSeconds / span.durationSeconds,
-            elapsedSeconds,
-            durationSeconds: span.durationSeconds,
-            sessionEdges: span.sessionEdges,
-          },
-          { playheadQ: 0, bpm: at.bpm, fps: at.fps },
-        );
-      }
-    } else if (driver.kind === "lfo" && device.animation?.lfo) {
-      resolved = resolveLfoParameters(effect, device.animation.lfo, {
-        time: at.time,
-        bpm: at.bpm,
-        signature: at.signature,
-      });
-    } else if (driver.kind === "reactive" && device.animation?.reactive) {
-      resolved = resolveReactiveParameters(effect, device.animation.reactive, {
-        time: at.time,
-        fps: at.fps,
-        onsets: at.onsets ?? [],
-      });
-    }
-    const moved = resolved.find((parameter) => parameter.key === key);
-    value = moved?.numericValue ?? Number.parseFloat(moved?.value ?? "");
-  }
-  return Number.isFinite(value) && Math.abs(value - base) > 1e-6
+  const value =
+    driver.kind === "modulation"
+      ? modulatedKnobValue(device.id, driver.modulation, key, base, at)
+      : animatedKnobValue(device, driver, parameters, key, at);
+  return value !== undefined &&
+    Number.isFinite(value) &&
+    Math.abs(value - base) > 1e-6
     ? value
     : undefined;
 }

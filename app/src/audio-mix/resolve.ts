@@ -17,7 +17,7 @@
 // notes through the MIDI effects on its track's stack, its Arpeggiators and
 // then its instrument, a Synth or a Granular, unless it has an instrument
 // on its own stack (see midi-effects.ts and synth.ts).
-import { quartersToSeconds, secondsToQuarters } from "../app/timeline-math.ts";
+import { quartersToSeconds } from "../app/timeline-math.ts";
 import type { ClipWarp } from "../clip-warp.ts";
 import {
   gainChainAmplitude,
@@ -30,14 +30,9 @@ import {
   sourceClipEffectTrackId,
   sourceTrackEffectTrackId,
 } from "../fx/stack/clip-stacks.ts";
-import { isAudioEffectName, isMidiEffectName } from "../fx-registry.ts";
 import type { MidiNote } from "../midi-clip.ts";
-import {
-  type MidiClipTimeline,
-  performMidiNotes,
-} from "../midi-clip-timeline.ts";
+import type { MidiClipTimeline } from "../midi-clip-timeline.ts";
 import { clipMidiStack, midiChainOf } from "../midi-effects.ts";
-import { applyNoteGenerators } from "../note-generators.ts";
 import { sourceRenderClipId } from "../render-clips.ts";
 import {
   getClipPieceClips,
@@ -50,12 +45,14 @@ import {
   type AudioTimeSignature,
   DEFAULT_TIME_SIGNATURE,
 } from "./processor.ts";
+import { midiClipSound } from "./resolve-midi.ts";
+import { effectStacks } from "./resolve-stacks.ts";
 import {
   type AudioStageEffect,
   audioStageOf,
   withLfoTimeOffset,
 } from "./stages.ts";
-import { type SynthClip, synthMediaId } from "./synth.ts";
+import type { SynthClip } from "./synth.ts";
 
 type AudioEffect = AudioStageEffect;
 
@@ -202,24 +199,7 @@ export function resolveAudioClips<Effect extends AudioEffect>({
   bpm,
   signature = DEFAULT_TIME_SIGNATURE,
 }: AudioMixInputs<Effect>): AudioMix<Effect> {
-  const audioEffects = new Map<string, Effect[]>();
-  const midiEffects = new Map<string, Effect[]>();
-  for (const effect of effects) {
-    const stacks = isAudioEffectName(effect.effectName)
-      ? audioEffects
-      : isMidiEffectName(effect.effectName)
-        ? midiEffects
-        : undefined;
-    if (!stacks) {
-      continue;
-    }
-    const stack = stacks.get(effect.trackId);
-    if (stack) {
-      stack.push(effect);
-    } else {
-      stacks.set(effect.trackId, [effect]);
-    }
-  }
+  const { audioEffects, midiEffects } = effectStacks(effects);
   const stackOf = (trackId: string) => audioEffects.get(trackId) ?? [];
   const global = stackOf(GLOBAL_EFFECT_TRACK_ID);
   const bypassed = new Set(
@@ -306,39 +286,8 @@ export function resolveAudioClips<Effect extends AudioEffect>({
       if (!span.notes?.length || !chain) {
         return [];
       }
-      const durationSeconds = span.trimStartSeconds + span.durationSeconds;
-      // Only what is modulated renders anew when its clip moves.
-      const modulationClock =
-        (chain.instrument.kind !== "drums" && chain.instrument.modulation) ||
-        chain.generators.some((generator) => generator.modulation)
-          ? {
-              offsetSeconds:
-                quartersToSeconds(span.startQ, bpm) - span.trimStartSeconds,
-              signature,
-            }
-          : undefined;
-      // The notes its timeline plays to its end, its loop repeated (see
-      // midi-clip-timeline.ts). Generators step on the track's beat grid,
-      // where the clip's quarter 0 falls trimmed-start quarters before the
-      // clip.
-      const notes = applyNoteGenerators(
-        performMidiNotes(
-          span.notes,
-          span.midiTimeline,
-          secondsToQuarters(durationSeconds, bpm),
-        ),
-        chain.generators,
-        span.startQ - secondsToQuarters(span.trimStartSeconds, bpm),
-        modulationClock && { ...modulationClock, bpm },
-      );
-      const synth: SynthClip = {
-        notes,
-        instrument: chain.instrument,
-        durationSeconds,
-        ...(modulationClock ? { modulationClock } : {}),
-      };
-      const mediaId = synthMediaId(span.id, synth, bpm);
-      return [[span.id, { synth, mediaId }] as const];
+      const sound = midiClipSound(span, span.notes, chain, { bpm, signature });
+      return [[span.id, sound] as const];
     }),
   );
   // The media fields a piece of `spanId` plays from: a MIDI clip's

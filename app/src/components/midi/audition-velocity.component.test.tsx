@@ -69,15 +69,16 @@ const INSTRUMENTS: [string, MidiInstrument][] = [
   ["Granular", { kind: "granular", params: DEFAULT_GRANULAR_PARAMS }],
 ];
 
-test.each(
-  INSTRUMENTS,
-)("%s sounds softer at a soft velocity", async (_, instrument) => {
+async function playsSofter(_: string, instrument: MidiInstrument) {
   const play = (velocity: number) =>
     auditionNote(60, instrument, undefined, false, undefined, velocity);
   const full = await peakOf(() => play(FULL));
   const soft = await peakOf(() => play(SOFT));
   expectSofter(full, soft);
-});
+}
+
+const SOFTER = "%s sounds softer at a soft velocity";
+test.each(INSTRUMENTS)(SOFTER, playsSofter);
 
 test("a Drum Rack's pad sounds softer at a soft velocity", async () => {
   const params = {

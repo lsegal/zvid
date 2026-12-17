@@ -19,114 +19,27 @@
 //!   through disconnected, connected with Live's record buttons off, and
 //!   connected with one on.
 
+mod args;
+mod demo;
+mod simulation;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant, SystemTime};
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tao::dpi::{LogicalSize, PhysicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Window, WindowBuilder, WindowId};
-use zvid_daw_core::{RecordRoot, State};
-use zvid_daw_ui::mock::{MockBackend, rfc3339_utc};
-use zvid_daw_ui::{DEFAULT_SIZE, Editor, EditorOptions, LiveInfo, MIN_SIZE, ParentWindow};
+use zvid_daw_ui::mock::MockBackend;
+use zvid_daw_ui::{DEFAULT_SIZE, Editor, EditorOptions, MIN_SIZE, ParentWindow};
+
+use args::parse_args;
+use demo::{DEMO_CLIP, demo_root};
+use simulation::spawn_simulation;
 
 /// Sent by the timer behind `--reopen-every`.
 struct Reopen;
-
-const DEFAULT_DEV_URL: &str = "http://localhost:5174/";
-const DEMO_CLIP: &str = "demo-take-v2.mp4";
-
-struct Options {
-    dev_url: Option<String>,
-    instances: usize,
-    reopen_every: Option<Duration>,
-    auto_transport: bool,
-    live: bool,
-}
-
-fn parse_args() -> Options {
-    let mut options = Options {
-        dev_url: None,
-        instances: 1,
-        reopen_every: None,
-        auto_transport: true,
-        live: false,
-    };
-    let mut args = std::env::args().skip(1).peekable();
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--dev" => {
-                let url = args
-                    .next_if(|next| !next.starts_with("--"))
-                    .unwrap_or_else(|| DEFAULT_DEV_URL.to_string());
-                options.dev_url = Some(url);
-            }
-            "--instances" => {
-                options.instances = args
-                    .next()
-                    .and_then(|count| count.parse().ok())
-                    .filter(|&count| count > 0)
-                    .expect("--instances needs a positive number");
-            }
-            "--reopen-every" => {
-                let secs: f64 = args
-                    .next()
-                    .and_then(|secs| secs.parse().ok())
-                    .expect("--reopen-every needs seconds");
-                options.reopen_every = Some(Duration::from_secs_f64(secs));
-            }
-            "--manual-transport" => options.auto_transport = false,
-            "--live" => options.live = true,
-            other => panic!("unknown argument {other}; see the example's docs"),
-        }
-    }
-    options
-}
-
-/// A record root with a demo clip and two saved takes, as in the wireframe.
-fn demo_root() -> (RecordRoot, State) {
-    let dir = std::env::temp_dir().join("zvid-daw-ui-harness");
-    let root = RecordRoot::resolve_with(Some(&dir), None).expect("a record root");
-    std::fs::create_dir_all(&root.dir).expect("the record root is writable");
-    let clip = root.path_of(DEMO_CLIP);
-    if !clip.is_file() {
-        eprintln!("writing {} ...", clip.display());
-        zvid_daw_ui::poster::write_test_clip(&clip, 320, 180, 200, 10)
-            .expect("the demo clip encodes");
-    }
-    let ago = |minutes: u64| rfc3339_utc(SystemTime::now() - Duration::from_secs(minutes * 60));
-    let take = |id: &str, file: &str, created: String, duration: f64, beats: Option<f64>| {
-        serde_json::json!({
-            "id": id,
-            "filename": file,
-            "dimensions": [1920, 1080],
-            "fps": [30, 1],
-            "frameStart": 0,
-            "fileOffsetSec": duration / 6.0,
-            "transportStartSec": beats.map(|beats| beats / 2.0),
-            "transportStartBeats": beats,
-            "durationSec": duration,
-            "tempo": beats.map(|_| 120.0),
-            "timeSignature": beats.map(|_| [4, 4]),
-            "camera": "FaceTime HD Camera",
-            "createdAt": created,
-        })
-    };
-    let state = serde_json::json!({
-        "version": "1",
-        "plugin": "zvid-capture",
-        "recordRoot": "project",
-        "recordings": [
-            take("demo-3", "moved-away.mp4", ago(26 * 60), 12.0, None),
-            take("demo-2", DEMO_CLIP, ago(10), 72.0, Some(0.0)),
-            take("demo-1", DEMO_CLIP, ago(5), 36.0, Some(64.0)),
-        ],
-    });
-    let state = serde_json::from_value(state).expect("the demo state parses");
-    (root, state)
-}
 
 struct Instance {
     window: Window,
@@ -279,43 +192,4 @@ fn find(instances: &[Instance], id: WindowId) -> Option<usize> {
     instances
         .iter()
         .position(|instance| instance.window.id() == id)
-}
-
-/// Publishes preview frames at 15 fps and, when `auto_transport` is set,
-/// plays the transport for 4 s and stops it for 2 s while armed. With
-/// `live`, the Live companion connects, arms, and goes away in turn.
-fn spawn_simulation(
-    backend: Arc<MockBackend>,
-    running: Arc<AtomicBool>,
-    auto_transport: bool,
-    live: bool,
-) {
-    std::thread::spawn(move || {
-        let started = Instant::now();
-        let mut armed_since: Option<Instant> = None;
-        while running.load(Ordering::Acquire) {
-            backend.publish_frame();
-            if live {
-                backend.set_live(match started.elapsed().as_secs() / 4 % 3 {
-                    0 => None,
-                    1 => Some(LiveInfo {
-                        record_armed: false,
-                    }),
-                    _ => Some(LiveInfo { record_armed: true }),
-                });
-            }
-            if auto_transport {
-                armed_since = match (backend.is_armed(), armed_since) {
-                    (true, None) => Some(Instant::now()),
-                    (true, since) => since,
-                    (false, _) => None,
-                };
-                if let Some(since) = armed_since {
-                    let phase = since.elapsed().as_secs_f64() % 6.0;
-                    backend.set_playing((1.0..5.0).contains(&phase));
-                }
-            }
-            std::thread::sleep(Duration::from_millis(66));
-        }
-    });
 }

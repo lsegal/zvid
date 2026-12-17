@@ -8,7 +8,17 @@ import {
   type MidiDeviceMapping,
   matchDeviceMapping,
 } from "./device-mappings.ts";
-import { type MidiMessage, parseMidiMessage } from "./messages.ts";
+import { createPortBindings } from "./input-hub-ports.ts";
+import type {
+  MidiAccessLike,
+  MidiAccessStatus,
+  MidiInputHub,
+  MidiInputInfo,
+  MidiInputListener,
+  MidiInputPort,
+  MidiInputState,
+  MidiInputTap,
+} from "./input-hub-types.ts";
 import { requestDesktopAccess } from "./native-access.ts";
 import {
   browserStorage,
@@ -18,70 +28,16 @@ import {
   writeMidiInputPreferences,
 } from "./preferences.ts";
 
-// The parts of Web MIDI's MIDIAccess and MIDIInput the hub uses.
-export type MidiInputPort = {
-  id: string;
-  name?: string | null;
-  state: string;
-  onmidimessage: ((event: { data: Uint8Array | null }) => void) | null;
-};
-
-export type MidiAccessLike = {
-  inputs: { values: () => Iterable<MidiInputPort> };
-  onstatechange: (() => void) | null;
-};
-
-/** A connected input, and its mapping when the device has one. */
-export type MidiInputInfo = {
-  id: string;
-  name: string;
-  mapping?: MidiDeviceMapping;
-};
-
-export type MidiInputListener = {
-  // Asked before any listener hears a message. One that says yes is the only
-  // one told, as when a key is mapped to a button rather than playing a note.
-  claims?: (input: MidiInputInfo, message: MidiMessage) => boolean;
-  message: (input: MidiInputInfo, message: MidiMessage) => void;
-  disconnected: (input: MidiInputInfo) => void;
-};
-
-// Hears every message from every bound input, before it's parsed, and whether
-// the input is one the hub delivers from (`active`) or one only monitored.
-export type MidiInputTap = (
-  input: MidiInputInfo,
-  data: Uint8Array,
-  active: boolean,
-) => void;
-
-/** Where the hub is in getting Web MIDI: asked for once MIDI is turned on. */
-export type MidiAccessStatus =
-  | "idle"
-  | "requesting"
-  | "ready"
-  | "unavailable"
-  | "denied";
-
-export type MidiInputState = {
-  enabled: boolean;
-  device: MidiDeviceChoice | null;
-  access: MidiAccessStatus;
-  // Every connected input, whichever of them is chosen.
-  inputs: readonly MidiInputInfo[];
-};
-
-export type MidiInputHub = {
-  listen: (listener: MidiInputListener) => () => void;
-  // Taps see what bound inputs send; they don't bind any input themselves.
-  tap: (tap: MidiInputTap) => () => void;
-  // While any monitor is held and MIDI is on, every connected input is bound,
-  // so taps see the devices nothing plays from too (#1693).
-  monitor: () => () => void;
-  subscribe: (listener: () => void) => () => void;
-  getState: () => MidiInputState;
-  setEnabled: (enabled: boolean) => void;
-  chooseDevice: (device: MidiDeviceChoice | null) => void;
-};
+export type {
+  MidiAccessLike,
+  MidiAccessStatus,
+  MidiInputHub,
+  MidiInputInfo,
+  MidiInputListener,
+  MidiInputPort,
+  MidiInputState,
+  MidiInputTap,
+} from "./input-hub-types.ts";
 
 const NO_INPUTS: readonly MidiInputInfo[] = [];
 
@@ -99,6 +55,22 @@ export function findChosenInput(
   return named.find((input) => input.id === device.id) ?? named[0];
 }
 
+// The inputs to take notes from: none while off or while nothing listens.
+function wantedInputs(
+  { enabled, device }: MidiInputState,
+  listening: boolean,
+  inputs: readonly MidiInputInfo[],
+) {
+  if (!enabled || !listening) {
+    return NO_INPUTS;
+  }
+  if (!device) {
+    return inputs;
+  }
+  const chosen = findChosenInput(inputs, device);
+  return chosen ? [chosen] : NO_INPUTS;
+}
+
 export function createMidiInputHub({
   requestAccess = requestPlatformAccess,
   loadMappings = loadDeviceMappings,
@@ -111,10 +83,7 @@ export function createMidiInputHub({
   const listeners = new Set<MidiInputListener>();
   const taps = new Set<MidiInputTap>();
   const stateListeners = new Set<() => void>();
-  const bound = new Map<
-    string,
-    { port: MidiInputPort; info: MidiInputInfo; active: boolean }
-  >();
+  const updateBindings = createPortBindings(listeners, taps);
   let monitors = 0;
   let access: MidiAccessLike | undefined;
   let mappings: readonly MidiDeviceMapping[] = [];
@@ -137,37 +106,6 @@ export function createMidiInputHub({
     return { id: port.id, name, ...(mapping ? { mapping } : {}) };
   }
 
-  function disconnect(info: MidiInputInfo) {
-    for (const listener of listeners) {
-      listener.disconnected(info);
-    }
-  }
-
-  function release(
-    id: string,
-    port: MidiInputPort,
-    info: MidiInputInfo,
-    active: boolean,
-  ) {
-    port.onmidimessage = null;
-    bound.delete(id);
-    if (active) {
-      disconnect(info);
-    }
-  }
-
-  // The inputs to take notes from: none while off or while nothing listens.
-  function wantedInputs(inputs: readonly MidiInputInfo[]) {
-    if (!state.enabled || !listeners.size) {
-      return NO_INPUTS;
-    }
-    if (!state.device) {
-      return inputs;
-    }
-    const chosen = findChosenInput(inputs, state.device);
-    return chosen ? [chosen] : NO_INPUTS;
-  }
-
   // Binds the wanted inputs and lets go of the rest, which lets the browser
   // close the ports while nothing plays them.
   function sync() {
@@ -180,48 +118,10 @@ export function createMidiInputHub({
         .map((port) => [port.id, port]),
     );
     const inputs = [...connected.values()].map(infoOf);
-    const wanted = wantedInputs(inputs);
+    const wanted = wantedInputs(state, listeners.size > 0, inputs);
     const wantedIds = new Set(wanted.map((input) => input.id));
     const monitored = monitors && state.enabled ? inputs : wanted;
-    const boundIds = new Set(monitored.map((input) => input.id));
-    for (const [id, { port, info, active }] of bound) {
-      if (!boundIds.has(id) || connected.get(id) !== port) {
-        release(id, port, info, active);
-      }
-    }
-    for (const info of monitored) {
-      const port = connected.get(info.id);
-      const entry = bound.get(info.id);
-      const active = wantedIds.has(info.id);
-      if (entry) {
-        if (entry.active && !active) {
-          disconnect(entry.info);
-        }
-        entry.info = info;
-        entry.active = active;
-      } else if (port) {
-        const added = { port, info, active };
-        bound.set(info.id, added);
-        port.onmidimessage = (event) => {
-          if (!event.data) {
-            return;
-          }
-          for (const tap of taps) {
-            tap(added.info, event.data, added.active);
-          }
-          const message = added.active && parseMidiMessage(event.data);
-          if (!message) {
-            return;
-          }
-          const claimant = [...listeners].find((listener) =>
-            listener.claims?.(added.info, message),
-          );
-          for (const listener of claimant ? [claimant] : listeners) {
-            listener.message(added.info, message);
-          }
-        };
-      }
-    }
+    updateBindings(connected, monitored, wantedIds);
     publish({ inputs });
   }
 
@@ -230,13 +130,7 @@ export function createMidiInputHub({
     try {
       access = await requestAccess();
     } catch (error) {
-      const name = (error as { name?: string } | undefined)?.name;
-      publish({
-        access:
-          name === "NotAllowedError" || name === "SecurityError"
-            ? "denied"
-            : "unavailable",
-      });
+      publish({ access: refusedStatus(error) });
       return;
     }
     if (!access) {
@@ -338,3 +232,11 @@ function requestPlatformAccess() {
 }
 
 export const midiInputHub = createMidiInputHub();
+
+// Why a request for MIDI access failed: refused, or not to be had at all.
+function refusedStatus(error: unknown): MidiAccessStatus {
+  const name = (error as { name?: string } | undefined)?.name;
+  return name === "NotAllowedError" || name === "SecurityError"
+    ? "denied"
+    : "unavailable";
+}

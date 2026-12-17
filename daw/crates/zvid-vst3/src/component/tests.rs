@@ -1,8 +1,14 @@
 //! Drives the component through its vtables the way a host does.
 
 use std::ffi::CString;
+use std::thread;
+use std::time::Instant;
+
+use zvid_daw_core::clock;
 
 use super::*;
+use crate::CLASS_ID;
+use crate::abi::result::{FALSE, NOT_IMPLEMENTED};
 use crate::plugin_factory;
 
 const FIXTURE_JSON: &str = include_str!("../../../../fixtures/state/zvid-capture-v1.json");

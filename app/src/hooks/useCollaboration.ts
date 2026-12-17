@@ -1,7 +1,6 @@
 import {
   type Dispatch,
   type SetStateAction,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -10,16 +9,13 @@ import {
 import {
   buildCollaborationViewModel,
   forgetJoinedRoom,
-  getCollaborationRole,
   getInitialCollaborationConfig,
-  getSessionIceServers,
   ICE_SERVERS,
   IDLE_COLLABORATION_STATE,
   parseCollaborationInvite,
-  parseSignalingUrls,
   rememberJoinedRoom,
 } from "../app/collaboration-config.ts";
-import { COLLAB_STORAGE_KEY, INITIAL_PROJECT_STATE } from "../app/constants.ts";
+import { COLLAB_STORAGE_KEY } from "../app/constants.ts";
 import type {
   ArrangementClip,
   CollaborationMode,
@@ -29,27 +25,20 @@ import type {
   TimelineSelection,
 } from "../app/types.ts";
 import { logClient } from "../app/util.ts";
-import {
-  type CollaborationConnectionState,
-  type CollaborationController,
-  createCollaborationController,
+import type {
+  CollaborationConnectionState,
+  CollaborationController,
 } from "../collaboration";
 import { buildPersistedCollaborationSettings } from "../collaboration-storage.ts";
 import type { ProjectHistoryAction } from "../project-history";
-import {
-  migrateEffectAnimation,
-  migrateEffectModulation,
-  migrateMainAudio,
-  migrateRenamedEffects,
-  stripClipSelectionFlags,
-  stripLegacySnapMode,
-} from "../project-state-compat.ts";
 import {
   buildPublicShareUrl,
   removeInviteParams,
   withJoinedRoom,
 } from "../share-invite.ts";
 import { shareCopyFailedStatus } from "../share-link";
+import { useCollaborationController } from "./useCollaboration-controller.ts";
+import { useCollaborationCursor } from "./useCollaboration-cursor.ts";
 
 // The collaboration room, mode and connection state, the share and connect
 // dialogs, and the view model that shows them. App calls this first, since
@@ -206,11 +195,9 @@ export function useCollaboration({
 }: CollaborationInputs) {
   const {
     initialCollaborationConfig,
-    collaborationRoom,
     setCollaborationRoom,
     collaborationPassword,
     setCollaborationPassword,
-    collaborationSignaling,
     collaborationName,
     collaborationMode,
     setCollaborationMode,
@@ -225,7 +212,6 @@ export function useCollaboration({
     setHasCopiedShareInvite,
     setShareUrl,
     setCollaborationState,
-    setCollaborationIceServers,
     setHostStoppedSharing,
     collaborationColor,
     collaborationControllerRef,
@@ -256,117 +242,19 @@ export function useCollaboration({
     }
   }, [collaborationColor, collaborationName]);
 
-  const applyRemoteProjectState = useCallback(
-    (remoteSnapshot: ProjectState) => {
-      const migrated = stripLegacySnapMode(
-        stripClipSelectionFlags(migrateMainAudio(remoteSnapshot)),
-      );
-      // A peer on an older build still sends renamed effects' old names,
-      // and animation or modulation settings in an older shape.
-      const snapshot = {
-        ...migrated,
-        effects: migrateEffectModulation(
-          migrateEffectAnimation(migrateRenamedEffects(migrated.effects)),
-        ),
-      };
-      if (
-        JSON.stringify(projectSnapshotRef.current) === JSON.stringify(snapshot)
-      ) {
-        return;
-      }
-
-      setIsPlaying(false);
-      stopTimelineAudibleScrub();
-      setDragPreviewClips(null);
-      setDragState(null);
-      setPendingSelection(null);
-      setTimelineDragState(null);
-      dispatchProjectHistory({ type: "replace", snapshot });
-    },
-    [
-      dispatchProjectHistory,
-      projectSnapshotRef,
-      setDragPreviewClips,
-      setDragState,
-      setIsPlaying,
-      setPendingSelection,
-      setTimelineDragState,
-      stopTimelineAudibleScrub,
-    ],
-  );
-
-  // Set below each render, so the controller effect doesn't restart when the
-  // handler changes.
-  const shareEndedHandlerRef = useRef<() => void>(() => {});
-
-  useEffect(() => {
-    if (collaborationMode === "idle") {
-      abortPeerMediaTransfers();
-      collaborationControllerRef.current?.destroy();
-      collaborationControllerRef.current = null;
-      return;
-    }
-
-    const roomName = collaborationRoom.trim();
-    if (!roomName) {
-      abortPeerMediaTransfers();
-      collaborationControllerRef.current?.destroy();
-      collaborationControllerRef.current = null;
-      return;
-    }
-
-    let canceled = false;
-    let controller: CollaborationController<ProjectState> | null = null;
-    void getSessionIceServers().then((iceServers) => {
-      if (canceled) {
-        return;
-      }
-      setCollaborationIceServers(iceServers);
-      controller = createCollaborationController<ProjectState>({
-        roomName,
-        password: collaborationPassword.trim(),
-        signalingUrls: parseSignalingUrls(collaborationSignaling),
-        role: getCollaborationRole(collaborationMode),
-        iceServers,
-        log: logClient,
-        initialState: INITIAL_PROJECT_STATE,
-        bootstrapState: projectSnapshotRef.current,
-        user: {
-          name: collaborationName.trim() || initialCollaborationConfig.name,
-          color: collaborationColor,
-        },
-        onRemoteState: applyRemoteProjectState,
-        onConnectionState: setCollaborationState,
-        onShareEnded: () => shareEndedHandlerRef.current(),
-        resolveMedia: resolvePeerMedia,
-      });
-      collaborationControllerRef.current = controller;
-    });
-
-    return () => {
-      canceled = true;
-      if (controller && collaborationControllerRef.current === controller) {
-        collaborationControllerRef.current = null;
-      }
-      abortPeerMediaTransfers();
-      controller?.destroy();
-    };
-  }, [
-    abortPeerMediaTransfers,
-    applyRemoteProjectState,
-    collaborationColor,
-    collaborationControllerRef,
-    collaborationName,
-    collaborationPassword,
-    collaborationRoom,
-    collaborationSignaling,
-    initialCollaborationConfig.name,
-    collaborationMode,
+  const shareEndedHandlerRef = useCollaborationController({
+    collaboration,
     projectSnapshotRef,
+    dispatchProjectHistory,
+    setIsPlaying,
+    stopTimelineAudibleScrub,
+    setDragPreviewClips,
+    setDragState,
+    setPendingSelection,
+    setTimelineDragState,
     resolvePeerMedia,
-    setCollaborationIceServers,
-    setCollaborationState,
-  ]);
+    abortPeerMediaTransfers,
+  });
 
   useEffect(() => {
     collaborationControllerRef.current?.updateUser({
@@ -380,75 +268,12 @@ export function useCollaboration({
     initialCollaborationConfig.name,
   ]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const pushCursor = (cursor: { x: number; y: number } | null) => {
-      const nextKey = cursor
-        ? `${cursor.x.toFixed(3)}:${cursor.y.toFixed(3)}`
-        : "";
-      if (lastCollaborationCursorRef.current === nextKey) {
-        return;
-      }
-
-      lastCollaborationCursorRef.current = nextKey;
-      collaborationControllerRef.current?.updateCursor(cursor);
-    };
-
-    if (collaborationMode === "idle") {
-      pushCursor(null);
-      return;
-    }
-
-    const handlePointerMove = (event: PointerEvent) => {
-      const appShell = appShellRef.current;
-      if (!appShell) {
-        return;
-      }
-
-      const bounds = appShell.getBoundingClientRect();
-      if (bounds.width <= 0 || bounds.height <= 0) {
-        pushCursor(null);
-        return;
-      }
-
-      const insideBounds =
-        event.clientX >= bounds.left &&
-        event.clientX <= bounds.right &&
-        event.clientY >= bounds.top &&
-        event.clientY <= bounds.bottom;
-
-      if (!insideBounds) {
-        pushCursor(null);
-        return;
-      }
-
-      pushCursor({
-        x: (event.clientX - bounds.left) / bounds.width,
-        y: (event.clientY - bounds.top) / bounds.height,
-      });
-    };
-
-    const clearCursor = () => {
-      pushCursor(null);
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("blur", clearCursor);
-
-    return () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("blur", clearCursor);
-      clearCursor();
-    };
-  }, [
+  useCollaborationCursor({
     appShellRef,
     collaborationControllerRef,
     collaborationMode,
     lastCollaborationCursorRef,
-  ]);
+  });
 
   useEffect(() => {
     collaborationControllerRef.current?.pushState(projectState);

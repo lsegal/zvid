@@ -15,13 +15,13 @@ import {
 const SAMPLE_RATE = 48_000;
 // At 60 bpm a quarter note lasts a second.
 const BPM = 60;
-const NOTE: MidiNote = { pitch: 60, start: 1, length: 2, velocity: 127 };
+const BASE_NOTE: MidiNote = { pitch: 60, start: 1, length: 2, velocity: 127 };
 
 describe("granularGrains", () => {
   const params = { ...DEFAULT_GRANULAR_PARAMS, attack: 0.001, spray: 0 };
 
   it("spreads a note's grains over it at the density", () => {
-    const grains = granularGrains([NOTE], params, BPM);
+    const grains = granularGrains([BASE_NOTE], params, BPM);
     const held = grains.filter((grain) => grain.startSeconds < 3);
     // 30 grains a second over the note's 2 seconds.
     assert.equal(held.length, 60);
@@ -36,27 +36,31 @@ describe("granularGrains", () => {
   });
 
   it("plays the note's pitch, velocity and length", () => {
-    const [up] = granularGrains([{ ...NOTE, pitch: 72 }], params, BPM);
+    const [up] = granularGrains([{ ...BASE_NOTE, pitch: 72 }], params, BPM);
     assert.equal(up.rate, 2);
     const [transposed] = granularGrains(
-      [NOTE],
+      [BASE_NOTE],
       { ...params, transpose: -12 },
       BPM,
     );
     assert.equal(transposed.rate, 0.5);
-    const [loud] = granularGrains([NOTE], params, BPM);
-    const [quiet] = granularGrains([{ ...NOTE, velocity: 32 }], params, BPM);
+    const [loud] = granularGrains([BASE_NOTE], params, BPM);
+    const [quiet] = granularGrains(
+      [{ ...BASE_NOTE, velocity: 32 }],
+      params,
+      BPM,
+    );
     assert.ok(Math.abs(quiet.level - (loud.level * 32) / 127) < 1e-9);
     assert.ok(loud.level <= GRANULAR_VOICE_LEVEL);
     // A note twice as long plays a cloud about twice as long.
-    const short = granularGrains([{ ...NOTE, length: 1 }], params, BPM);
-    const long = granularGrains([NOTE], params, BPM);
+    const short = granularGrains([{ ...BASE_NOTE, length: 1 }], params, BPM);
+    const long = granularGrains([BASE_NOTE], params, BPM);
     assert.ok(Math.abs(long.length - short.length - 30) <= 1);
   });
 
   it("fades the cloud in over the attack and out over the release", () => {
     const grains = granularGrains(
-      [NOTE],
+      [BASE_NOTE],
       { ...params, attack: 0.5, release: 0.5 },
       BPM,
     );
@@ -74,21 +78,21 @@ describe("granularGrains", () => {
 
   it("strays from the Position and the beat with spray, the same way every time", () => {
     const sprayed = { ...params, spray: 1 };
-    const grains = granularGrains([NOTE], sprayed, BPM);
-    assert.deepEqual(granularGrains([NOTE], sprayed, BPM), grains);
+    const grains = granularGrains([BASE_NOTE], sprayed, BPM);
+    assert.deepEqual(granularGrains([BASE_NOTE], sprayed, BPM), grains);
     const offsets = new Set(grains.map((grain) => grain.offset));
     assert.ok(offsets.size > grains.length / 2);
     for (const grain of grains) {
       assert.ok(grain.offset >= 0 && grain.offset < 1);
-      assert.ok(grain.startSeconds >= NOTE.start);
+      assert.ok(grain.startSeconds >= BASE_NOTE.start);
     }
   });
 
   it("leaves out grains starting after the clip's audio ends", () => {
-    const grains = granularGrains([NOTE], params, BPM, 2);
+    const grains = granularGrains([BASE_NOTE], params, BPM, 2);
     assert.ok(grains.length > 0);
     assert.ok(grains.every((grain) => grain.startSeconds < 2));
-    assert.deepEqual(granularGrains([NOTE], params, BPM, 1), []);
+    assert.deepEqual(granularGrains([BASE_NOTE], params, BPM, 1), []);
   });
 });
 
@@ -174,7 +178,7 @@ describe("mixGrains", () => {
 describe("mixGrainsOffThread", () => {
   it("mixes as mixGrains does where no worker can start", async () => {
     const grains = granularGrains(
-      [NOTE],
+      [BASE_NOTE],
       { ...DEFAULT_GRANULAR_PARAMS, grainSize: 0.5, density: 100 },
       BPM,
       1,
@@ -259,14 +263,14 @@ describe("granularLoop", () => {
 
   it("lasts a whole number of grain starts", () => {
     const seconds = (density: number) =>
-      granularLoop(NOTE, { ...params, density }, SAMPLE_RATE).length /
+      granularLoop(BASE_NOTE, { ...params, density }, SAMPLE_RATE).length /
       SAMPLE_RATE;
     assert.equal(seconds(30), 1);
     assert.ok(Math.abs(seconds(1.5) - 4 / 3) < 0.001);
   });
 
   it("carries the grains still sounding at its end around to its start", () => {
-    const loop = granularLoop(NOTE, params, SAMPLE_RATE);
+    const loop = granularLoop(BASE_NOTE, params, SAMPLE_RATE);
     const steps = Array.from(loop, (sample, index) =>
       Math.abs(sample - loop[index === 0 ? loop.length - 1 : index - 1]),
     );
@@ -277,12 +281,12 @@ describe("granularLoop", () => {
   });
 
   it("holds its level from start to end, the same every time", () => {
-    const loop = granularLoop(NOTE, params, SAMPLE_RATE);
+    const loop = granularLoop(BASE_NOTE, params, SAMPLE_RATE);
     const peak = (from: number, to: number) =>
       loop.subarray(from, to).reduce((p, v) => Math.max(p, Math.abs(v)), 0);
     const half = loop.length >> 1;
     const ratio = peak(0, half) / peak(half, loop.length);
     assert.ok(ratio > 0.5 && ratio < 2, `${ratio}`);
-    assert.deepEqual(granularLoop(NOTE, params, SAMPLE_RATE), loop);
+    assert.deepEqual(granularLoop(BASE_NOTE, params, SAMPLE_RATE), loop);
   });
 });

@@ -13,7 +13,7 @@ const useArrangementEmptyStateTs = readFileSync(
   "utf8",
 );
 const sessionIOTs = readFileSync(
-  new URL("./hooks/useSessionIO.ts", import.meta.url),
+  new URL("./hooks/useSessionIO-open.ts", import.meta.url),
   "utf8",
 );
 const componentTsx = readFileSync(

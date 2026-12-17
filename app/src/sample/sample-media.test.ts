@@ -9,7 +9,13 @@ const read = (path: string) =>
 const appTsx = read("../App.tsx");
 const appDialogsTsx = read("../components/AppDialogs.tsx");
 const useSampleProjectTs = read("../hooks/useSampleProject.ts");
-const useSampleMediaTs = read("../hooks/useSampleMedia.ts");
+const useSampleMediaTs = [
+  "../hooks/useSampleMedia.ts",
+  "../hooks/useSampleMedia-batch.ts",
+  "../hooks/useSampleMedia-events.ts",
+]
+  .map(read)
+  .join("\n");
 const mediaHydrationTs = read("../app/media-hydration.ts");
 const useMediaHydrationTs = read("../hooks/useMediaHydration.ts");
 const useMediaCacheSessionTs = read("../hooks/useMediaCacheSession.ts");

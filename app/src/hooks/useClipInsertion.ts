@@ -6,8 +6,6 @@ import {
 } from "react";
 import { createWindowClip as createWindowClipFor } from "../app/clip-ops.ts";
 import {
-  FILL_CLIP_ACCENT,
-  FILL_CLIP_TINT,
   MAX_WAND_LAYERS,
   RANDOM_SELECTION_BAR_INCREMENT,
   RANDOM_SELECTION_MAX_BARS,
@@ -26,7 +24,7 @@ import type {
   SourceTrack,
   TimelineSelection,
 } from "../app/types.ts";
-import { getNextLaneNumber, getSwatch, randomFloat } from "../app/util.ts";
+import { getNextLaneNumber, randomFloat } from "../app/util.ts";
 import {
   applyWandArrangement,
   createWandLanes,
@@ -35,8 +33,6 @@ import {
   withoutHiddenFootage,
 } from "../arrangement-wand.ts";
 import { addDefaultGain } from "../default-gain.ts";
-import { addFillClip, getDefaultFillColor } from "../fill-clip.ts";
-import { addFxClip } from "../fx-clip.ts";
 import { ensureLayerLayouts, pruneClipEffects } from "../fx-stack";
 import { createLaneId } from "../lanes";
 import type { MediaItem } from "../media";
@@ -47,8 +43,8 @@ import {
 } from "../random-arrangement.ts";
 import { placeClips } from "../range-edit.ts";
 import { dropClipOnFreeLane } from "../source-clip-drop.ts";
-import { addTextClip } from "../text-clip.ts";
 import { isTrackHidden } from "../track-visibility.ts";
+import { useLaneClipInsertion } from "./useClipInsertion-lane-clips.ts";
 
 export type ClipInsertionInputs = {
   barLength: number;
@@ -182,155 +178,15 @@ export function useClipInsertion({
     ],
   );
 
-  // Inserts a fill clip over `durationQ` quarters from `startQ` on layer
-  // `laneId` and selects it. The clip gets its own Color effect, in the
-  // layer's accent color or neutral gray. Returns the new clip's id.
-  const insertFillClip = useCallback(
-    (laneId: string, startQ: number, durationQ: number) => {
-      const lane = lanes.find((candidate) => candidate.id === laneId);
-      if (!lane || !(durationQ > 0)) {
-        return undefined;
-      }
-
-      const accent =
-        lane.colorIndex >= 0 ? getSwatch(lane.colorIndex).accent : undefined;
-      const id = `fill-${crypto.randomUUID()}`;
-      const committed = dispatchProject({
-        type: "commit",
-        label: "Insert fill clip",
-        updater: (current) => {
-          const result = addFillClip(current, {
-            id,
-            laneId,
-            startQ,
-            durationQ,
-            bpm,
-            tint: FILL_CLIP_TINT,
-            accent: accent ?? FILL_CLIP_ACCENT,
-            color: getDefaultFillColor(accent),
-            effectId: crypto.randomUUID(),
-          });
-          return patchProjectState(current, {
-            clips: result.clips,
-            effects: result.effects,
-          });
-        },
-      });
-      if (!committed) {
-        return undefined;
-      }
-      setPendingSelection(null);
-      setSelectedClipId(id);
-      setStatus(`Inserted a fill on ${lane.name}.`);
-      return id;
-    },
-    [
+  const { insertFillClip, insertTextClip, insertFxClip } = useLaneClipInsertion(
+    {
       bpm,
       dispatchProject,
       lanes,
       setPendingSelection,
       setSelectedClipId,
       setStatus,
-    ],
-  );
-
-  // Inserts a text clip over `durationQ` quarters from `startQ` on layer
-  // `laneId` and selects it. The clip gets its own Text effect with its
-  // defaults. Returns the new clip's id.
-  const insertTextClip = useCallback(
-    (laneId: string, startQ: number, durationQ: number) => {
-      const lane = lanes.find((candidate) => candidate.id === laneId);
-      if (!lane || !(durationQ > 0)) {
-        return undefined;
-      }
-
-      const accent =
-        lane.colorIndex >= 0 ? getSwatch(lane.colorIndex).accent : undefined;
-      const id = `text-${crypto.randomUUID()}`;
-      const committed = dispatchProject({
-        type: "commit",
-        label: "Insert text clip",
-        updater: (current) => {
-          const result = addTextClip(current, {
-            id,
-            laneId,
-            startQ,
-            durationQ,
-            bpm,
-            tint: FILL_CLIP_TINT,
-            accent: accent ?? FILL_CLIP_ACCENT,
-            effectId: crypto.randomUUID(),
-          });
-          return patchProjectState(current, {
-            clips: result.clips,
-            effects: result.effects,
-          });
-        },
-      });
-      if (!committed) {
-        return undefined;
-      }
-      setPendingSelection(null);
-      setSelectedClipId(id);
-      setStatus(`Inserted text on ${lane.name}.`);
-      return id;
     },
-    [
-      bpm,
-      dispatchProject,
-      lanes,
-      setPendingSelection,
-      setSelectedClipId,
-      setStatus,
-    ],
-  );
-
-  // Inserts an FX clip over `durationQ` quarters from `startQ` on layer
-  // `laneId` and selects it, so the FX panel's Clip section opens ready for
-  // its first effect. It starts with no effects, so it changes nothing yet.
-  // Returns the new clip's id.
-  const insertFxClip = useCallback(
-    (laneId: string, startQ: number, durationQ: number) => {
-      const lane = lanes.find((candidate) => candidate.id === laneId);
-      if (!lane || !(durationQ > 0)) {
-        return undefined;
-      }
-
-      const accent =
-        lane.colorIndex >= 0 ? getSwatch(lane.colorIndex).accent : undefined;
-      const id = `fx-${crypto.randomUUID()}`;
-      const committed = dispatchProject({
-        type: "commit",
-        label: "Insert FX clip",
-        updater: (current) =>
-          patchProjectState(current, {
-            clips: addFxClip(current, {
-              id,
-              laneId,
-              startQ,
-              durationQ,
-              bpm,
-              tint: FILL_CLIP_TINT,
-              accent: accent ?? FILL_CLIP_ACCENT,
-            }).clips,
-          }),
-      });
-      if (!committed) {
-        return undefined;
-      }
-      setPendingSelection(null);
-      setSelectedClipId(id);
-      setStatus(`Inserted an FX clip on ${lane.name}.`);
-      return id;
-    },
-    [
-      bpm,
-      dispatchProject,
-      lanes,
-      setPendingSelection,
-      setSelectedClipId,
-      setStatus,
-    ],
   );
 
   // The whole source clip as an arrangement clip at its song position.

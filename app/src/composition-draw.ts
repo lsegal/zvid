@@ -3,103 +3,61 @@ import {
   sceneClearColor,
 } from "./composition-clear-color.ts";
 import type { RetimeBlend } from "./composition-clip-timing.ts";
-import {
-  bindCompositeState,
-  type CompositeUniforms,
-  drawQuad,
-} from "./composition-draw-gl.ts";
+import { bindCompositeState, drawQuad } from "./composition-draw-gl.ts";
+import { drawLayer, type StackTarget } from "./composition-draw-layer.ts";
 import { takesCompositeSlot } from "./composition-draw-slots.ts";
 import {
-  frameWholeSource,
-  renderLayerFrame,
-  sourceBounds,
-  transformShrink,
-  visualShrink,
-  wholeSourceFrameSize,
-} from "./composition-framing.ts";
-import {
   applyFxClip,
-  createFxMaskProgram,
   drawFxResult,
   type FxMaskProgram,
   placeArrangement,
 } from "./composition-fx-clip.ts";
 import {
   type CompositeUniformLocations,
-  createMaskedComposite,
-  type DrawnMask,
   drawLayerMask,
-  drawMaskedQuad,
   findMaskTargets,
-  locateCompositeUniforms,
   type MaskDrawing,
   type MaskedComposite,
 } from "./composition-layer-mask.ts";
 import {
-  isSlotScissorEmpty,
   type LayerDrawStep,
   type LayerVisual,
   planHiddenLayerDraws,
   planLayerDraws,
-  resolveLayerPlacement,
-  resolveSlotBounds,
-  resolveSlotScissor,
-  type SlotMotion,
   type TransitionComps,
 } from "./composition-layout.ts";
 import {
   type CompositionOrder,
   DEFAULT_COMPOSITION_ORDER,
 } from "./composition-order.ts";
-import { retimeBlendedTexture } from "./composition-retime-blend.ts";
-import {
-  COMPOSITE_FRAGMENT_SOURCE,
-  COMPOSITE_VERTEX_SOURCE,
-} from "./composition-shaders.ts";
 import {
   beginTextureDraw,
-  createSourceTextures,
-  fitTextureSize,
   type MediaSource,
-  releaseAllTextures,
   type SourceTextures,
-  uploadFillTexture,
-  uploadMediaTexture,
-  uploadTextTexture,
 } from "./composition-textures.ts";
-import {
-  type Box,
-  canvasBoxToFrame,
-  frameBoxInCanvas,
-  isIdentityChain,
-  type Matrix2D,
-  matrixQuadAxes,
-  type QuadAxes,
-  quadAxes,
-  resolveVisualTextBox,
-  visualTransformChain,
-  visualTransformMatrix,
-} from "./composition-transform.ts";
+import { type QuadAxes, quadAxes } from "./composition-transform.ts";
 import { drawTransition } from "./composition-transition-draw.ts";
 import type { FillPaint } from "./fill-paint.ts";
-import { EFFECT_PASSES } from "./fx/effects/index.generated.ts";
 import type { LayerMask } from "./fx/effects/mask/mask.ts";
-import { TransitionRenderer } from "./fx/effects/transition/renderer.ts";
+import type { TransitionRenderer } from "./fx/effects/transition/renderer.ts";
 import type { TransitionSettings } from "./fx/effects/transition/transition.ts";
 import type { AudioBands } from "./fx-shaders/audio-bands.ts";
 import {
-  EffectChainRenderer,
+  type EffectChainRenderer,
   type PreparedEffectStep,
   type TextureRegion,
   wholeTexture,
 } from "./fx-shaders/chain.ts";
 import { PROGRAM_FRAME_ID, publishFrame } from "./fx-shaders/frame-analysis.ts";
-import { linkProgram } from "./fx-shaders/gl.ts";
 import type { EffectChainStep } from "./fx-shaders/registry.ts";
-import { REFERENCE_OUTPUT_SIDE } from "./fx-shaders/types.ts";
 import { recordRenderFrame } from "./render-stats.ts";
-import { bleedTextPlacement } from "./text-effect-bleed.ts";
-import { TEXT_REFERENCE_HEIGHT, type TextStyle } from "./text-style.ts";
+import type { TextStyle } from "./text-style.ts";
+
+export {
+  createWebGlResources,
+  disposeWebGlResources,
+  ensureWebGlResources,
+} from "./composition-draw-resources.ts";
 
 export type CompositeVisual = LayerVisual & {
   opacity: number;
@@ -179,337 +137,6 @@ export type WebGlResources = SourceTextures & {
   // The layer shader for a layer a Mask masks by its Target's drawn alpha.
   masked: MaskedComposite;
 };
-
-export function ensureWebGlResources(
-  canvas: HTMLCanvasElement,
-  attributes: WebGLContextAttributes,
-) {
-  const gl = canvas.getContext("webgl", attributes);
-  if (!gl) {
-    throw new Error("WebGL is unavailable on this device.");
-  }
-
-  return createWebGlResources(gl);
-}
-
-export function createWebGlResources(
-  gl: WebGLRenderingContext,
-): WebGlResources {
-  const program = linkProgram(
-    gl,
-    COMPOSITE_VERTEX_SOURCE,
-    COMPOSITE_FRAGMENT_SOURCE,
-  );
-  const positionBuffer = gl.createBuffer();
-  if (!positionBuffer) {
-    throw new Error("Failed to allocate WebGL position buffer.");
-  }
-
-  gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-    gl.STATIC_DRAW,
-  );
-
-  const effectChain = new EffectChainRenderer(gl, positionBuffer);
-  effectChain.precompile(EFFECT_PASSES);
-
-  return {
-    ...createSourceTextures(gl),
-    program,
-    positionBuffer,
-    effectChain,
-    transitions: new TransitionRenderer(gl, positionBuffer),
-    fxSteps: new Map<CompositeLayer, PreparedEffectStep[]>(),
-    drawnLayers: [] as CompositeLayer[],
-    fxMask: createFxMaskProgram(gl),
-    maskedFxMask: createFxMaskProgram(gl, true),
-    uniforms: locateCompositeUniforms(gl, program),
-    masked: createMaskedComposite(gl),
-  };
-}
-
-export function disposeWebGlResources(resources: WebGlResources) {
-  const { gl } = resources;
-  resources.effectChain.dispose();
-  resources.transitions.dispose();
-  releaseAllTextures(resources);
-  gl.deleteBuffer(resources.positionBuffer);
-  gl.deleteProgram(resources.program);
-  gl.deleteProgram(resources.fxMask.program);
-  gl.deleteProgram(resources.maskedFxMask.program);
-  gl.deleteProgram(resources.masked.program);
-}
-
-// A layer's uniforms: `axes` with its color adjustments at `opacity`, built
-// as one object since it runs for every layer every frame.
-function layerUniforms(
-  axes: QuadAxes,
-  visual: CompositeVisual,
-  opacity: number,
-): CompositeUniforms {
-  return {
-    axisX: axes.axisX,
-    axisY: axes.axisY,
-    offset: axes.offset,
-    opacity,
-    brightness: visual.brightness,
-    contrast: visual.contrast,
-    saturation: visual.saturation,
-  };
-}
-
-// A surface a stack of layers is drawn into: the canvas itself
-// (`framebuffer` null) or an offscreen target the FX clips can read back.
-type StackTarget = {
-  framebuffer: WebGLFramebuffer | null;
-  width: number;
-  height: number;
-  region?: TextureRegion;
-};
-
-// Draws `entry` into slot `index` of `count` of `target`, arranged by
-// `order`, or where `motion` has it on its way between slots, masked by
-// `mask` when given. Returns false when it was drawn from a nearby raster.
-function drawLayer(
-  resources: WebGlResources,
-  target: StackTarget,
-  order: CompositionOrder,
-  mediaRefs: Map<string, HTMLMediaElement>,
-  frameContext: FrameContext,
-  entry: CompositeLayer,
-  index: number,
-  count: number,
-  motion: SlotMotion | undefined,
-  mask?: DrawnMask,
-): boolean {
-  const { gl, effectChain } = resources;
-  const { width, height } = target;
-  // A clip squished to nothing shows no sliver of itself.
-  if (isSlotScissorEmpty(index, count, order, width, height, motion)) {
-    return true;
-  }
-  const surface = { width, height };
-  const mediaElement = mediaRefs.get(entry.sourceKey);
-  let sourceWidth: number;
-  let sourceHeight: number;
-  let texture: TextureRegion;
-  let sourceOpacity = 1; // A fill's, which its texture is drawn without.
-  let settled = true;
-  let textBox: { box: Box; matrix: Matrix2D } | undefined;
-  if (entry.fill || entry.text) {
-    // Fills and text are drawn at their slot's own size, so they cover
-    // the slot exactly in any arrangement. While an animated Order moves
-    // the slot, they keep the texture drawn at the size of the slot they
-    // are settled in, stretched to where the slot has got to, rather than
-    // being drawn again every frame.
-    const sized = (at: SlotMotion | undefined) => {
-      const slot = resolveSlotScissor(index, count, order, width, height, at);
-      const size = {
-        width: Math.max(1, slot.width),
-        height: Math.max(1, slot.height),
-        textBox: undefined as typeof textBox,
-      };
-      if (entry.text) {
-        // The Transforms' scale resizes the text box, which the text is
-        // laid out and drawn in at full size, rather than stretching it.
-        const band = frameBoxInCanvas(
-          resolveSlotBounds(index, count, order, width, height, at),
-          surface,
-        );
-        size.textBox = resolveVisualTextBox(band, surface, entry.visual);
-        size.width *= size.textBox.box.width / Math.max(1e-6, band.width);
-        size.height *= size.textBox.box.height / Math.max(1e-6, band.height);
-      }
-      return size;
-    };
-    const moving = sized(motion);
-    const raster = motion ? sized(undefined) : moving;
-    ({ width: sourceWidth, height: sourceHeight, textBox } = moving);
-    // A fill is drawn only as large as its Transforms show it.
-    const shrink = entry.fill
-      ? visualShrink(
-          resolveSlotBounds(index, count, order, width, height),
-          surface,
-          entry.visual,
-        )
-      : 1;
-    const uploaded = entry.fill
-      ? uploadFillTexture(
-          resources,
-          entry.sourceKey,
-          entry.fill,
-          raster.width * shrink,
-          raster.height * shrink,
-          frameContext,
-        )
-      : uploadTextTexture(
-          resources,
-          entry.sourceKey,
-          entry.text as TextStyle,
-          raster.width,
-          raster.height,
-          // Text sizes are given at 1080p and scale with the output's
-          // short side, in portrait as in landscape.
-          Math.min(width, height) / TEXT_REFERENCE_HEIGHT,
-          frameContext,
-        );
-    if (!uploaded) {
-      return true;
-    }
-    texture = wholeTexture(uploaded.texture);
-    settled = uploaded.settled;
-    sourceOpacity = entry.fill?.opacity ?? 1;
-  } else {
-    const uploaded = uploadMediaTexture(resources, entry, mediaElement, {
-      width,
-      height,
-    });
-    if (!uploaded) {
-      return true;
-    }
-    texture = retimeBlendedTexture(resources, entry, mediaRefs, uploaded);
-    ({ width: sourceWidth, height: sourceHeight } = uploaded);
-  }
-
-  const placement = resolveLayerPlacement({
-    index,
-    count: count,
-    canvasWidth: width,
-    canvasHeight: height,
-    sourceWidth,
-    sourceHeight,
-    visual: entry.visual,
-    order,
-    frame: textBox && canvasBoxToFrame(textBox.box, surface),
-    motion,
-  });
-  const { frame, halfExtents, translate, scissor, opacity } = placement;
-  let uniforms = layerUniforms(
-    quadAxes(
-      [halfExtents.x, halfExtents.y],
-      [translate.x, translate.y],
-      (entry.visual.rotationDeg * Math.PI) / 180,
-    ),
-    entry.visual,
-    entry.visual.opacity * sourceOpacity * opacity,
-  );
-
-  // A Transform moves the layer's whole source about its slot, and the slot
-  // crops what it draws, so moving a source that covers its slot reveals
-  // what the slot cropped away: by the clip's own Transform inside its
-  // layer's Transform, with their Moves.
-  const transformed = !isIdentityChain(visualTransformChain(entry.visual));
-  const matrix = transformed
-    ? (textBox?.matrix ??
-      visualTransformMatrix(
-        frameBoxInCanvas(frame, surface),
-        surface,
-        entry.visual,
-      ))
-    : undefined;
-  // The clip's own chain steps come first, then its layer's.
-  const layerSteps = effectChain.prepare(entry.effectChain);
-  if (matrix && !textBox && !layerSteps.length && !entry.visual.rotationDeg) {
-    // An unrotated source with no effects to run is drawn transformed
-    // directly, whole, sparing a framing pass.
-    uniforms = layerUniforms(
-      matrixQuadAxes(sourceBounds(placement, 0), matrix, surface),
-      entry.visual,
-      entry.visual.opacity * sourceOpacity * opacity,
-    );
-  } else if (layerSteps.length || transformed) {
-    // Text is framed at its box's size, so its effects see it unstretched,
-    // with room around the box for the effects that spread it past it. A
-    // transformed source is framed whole, past its slot where it covers it.
-    const outputScale = Math.min(width, height) / REFERENCE_OUTPUT_SIDE;
-    const bled =
-      matrix && !textBox
-        ? frameWholeSource(placement, entry.visual.rotationDeg)
-        : bleedTextPlacement(
-            placement,
-            textBox?.box,
-            layerSteps,
-            surface,
-            outputScale,
-          );
-    // A Transform that shrinks the slot frames it at the size it is drawn
-    // at, keeping its aspect.
-    const shrink = matrix && !textBox ? transformShrink(matrix) : 1;
-    const fitted =
-      textBox &&
-      fitTextureSize(gl, sourceWidth * bled.grow.x, sourceHeight * bled.grow.y);
-    const { size: frameSize, scale: frameScale } = fitted
-      ? { size: fitted, scale: fitted.factor }
-      : wholeSourceFrameSize(gl, scissor, bled.grow, shrink);
-    const framed = renderLayerFrame(
-      resources,
-      texture,
-      bled.placement,
-      entry.visual,
-      frameSize,
-      sourceOpacity,
-    );
-    texture = !layerSteps.length
-      ? framed
-      : (effectChain.run(
-          framed,
-          frameSize.width,
-          frameSize.height,
-          layerSteps,
-          {
-            time: frameContext.time,
-            clipProgress: entry.clipProgress,
-            resolution: [frameSize.width, frameSize.height],
-            // The frame is in output pixels, unless a text box is scaled
-            // down to fit a texture or a Transform shrinks it.
-            pixelScale: frameScale * outputScale,
-            // The framed layer is written top row first, like a layer texture.
-            bottomUp: false,
-            // The Transforms stretch the frame where it is shown.
-            displayScale: matrix && [
-              Math.hypot(matrix.a, matrix.b) / frameScale,
-              Math.hypot(matrix.c, matrix.d) / frameScale,
-            ],
-            frameScale,
-          },
-        ) ?? framed);
-    // The framed result already holds the layer's placement, so it fills
-    // its slot exactly, or the box its Transforms move its frame to. A text
-    // box already holds the Transforms' scale, so it is drawn without it,
-    // padded as it was framed.
-    const drawn = bled.placement.frame;
-    uniforms = layerUniforms(
-      matrix
-        ? matrixQuadAxes(drawn, matrix, surface)
-        : quadAxes(
-            [drawn.halfWidth, drawn.halfHeight],
-            [drawn.centerX, drawn.centerY],
-            0,
-          ),
-      entry.visual,
-      entry.visual.opacity * opacity,
-    );
-  }
-
-  bindCompositeState(resources, target.framebuffer, width, height);
-  // Every layer is cropped to its slot, transformed or not, so a Transform
-  // or Move never spills into a neighboring slot or the spacing between
-  // them.
-  // Without an Order the slot is the whole of `target`: the canvas, or the
-  // box of the FX clip arranging it.
-  gl.enable(gl.SCISSOR_TEST);
-  gl.scissor(scissor.x, scissor.y, scissor.width, scissor.height);
-  if (mask) {
-    drawMaskedQuad(gl, resources.masked, mask, width, height, (located) =>
-      drawQuad(resources, texture, uniforms, located),
-    );
-  } else {
-    drawQuad(resources, texture, uniforms);
-  }
-  return settled;
-}
 
 // Returns false when a preview frame drew a clip from a nearby raster.
 export function drawComposition(
@@ -635,19 +262,19 @@ export function drawComposition(
     if (drawnMask === null && step.entry.mask?.mode === "additive") {
       return;
     }
-    const drawn = drawLayer(
+    const drawn = drawLayer({
       resources,
       target,
       // The Order, or the z-order overlay for a layer it excludes.
-      step.order,
+      order: step.order,
       mediaRefs,
       frameContext,
-      step.entry,
-      step.slot,
-      step.slotCount,
-      step.motion,
-      drawnMask ?? undefined,
-    );
+      entry: step.entry,
+      index: step.slot,
+      count: step.slotCount,
+      motion: step.motion,
+      mask: drawnMask ?? undefined,
+    });
     settled = drawn && settled;
   };
   const maskDrawing: MaskDrawing<CompositeLayer> = {

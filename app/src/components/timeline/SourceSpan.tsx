@@ -1,40 +1,22 @@
-import {
-  type CSSProperties,
-  type Dispatch,
-  memo,
-  type PointerEvent as ReactPointerEvent,
-  type SetStateAction,
-  useRef,
-} from "react";
-import { type Filmstrip, getFilmstripTileOwner } from "../../app/filmstrip.ts";
+import { type Dispatch, memo, type SetStateAction } from "react";
+import type { Filmstrip } from "../../app/filmstrip.ts";
 import type { getShortcutLabels } from "../../app/shortcut-labels.ts";
-import {
-  getClipDurationQ,
-  secondsToQuarters,
-} from "../../app/timeline-math.ts";
+import { getClipDurationQ } from "../../app/timeline-math.ts";
 import type {
   ClipMenuState,
   SourceSpan as SourceSpanClip,
   SourceSpanDragState,
 } from "../../app/types.ts";
-import { pluralize } from "../../app/util.ts";
-import {
-  describeClipMediaState,
-  formatClipMediaState,
-} from "../../clip-media-state";
+import { describeClipMediaState } from "../../clip-media-state";
 import { getClipWaveformKind } from "../../clip-waveform.ts";
-import { isContextMenuPress } from "../../context-menu.ts";
 import { useAudioClipPeaks } from "../../hooks/useAudioClipPeaks.ts";
-import { LANE_SELECTION_DRAG_THRESHOLD_PX } from "../../lane-selection-gesture.ts";
 import { type MediaItem, showsPicture } from "../../media";
 import type { useMenus } from "../../menus/useMenus.ts";
 import {
   describeMediaSync,
-  formatMediaSyncLabel,
   getMediaSyncClassName,
   type RemoteMediaProgressMap,
 } from "../../remote-media-sync.ts";
-import { isSourceClipDropClick } from "../../source-clip-drop.ts";
 import {
   getThumbnailCacheKey,
   type ThumbnailSnapshot,
@@ -43,11 +25,12 @@ import {
   getSourceSpanWaveformRange,
   getVisibleClipSlice,
 } from "../../waveform-range.ts";
-import { MediaSyncSkeleton } from "../MediaSyncSkeleton";
 import { ClipWaveform } from "./ClipWaveform";
 import { MediaLoopMarkers } from "./MediaLoopMarkers";
-import { MidiClipThumbnail } from "./MidiClipThumbnail";
+import { modifierClassNames } from "./modifier-class-names.ts";
+import { SourceSpanMedia, sourceSpanStatus } from "./SourceSpanMedia";
 import "./source-span.css";
+import { useSourceSpanPresses } from "./use-source-span-presses.ts";
 
 // What every source span shares.
 export type SourceSpanContext = {
@@ -78,22 +61,6 @@ export type SourceSpanContext = {
   // Locked source tracks' spans can't be moved or trimmed.
   locked: boolean;
 };
-
-// A CSS `url()` of `url`, if there is one.
-function cssUrl(url: string | null | undefined) {
-  return url ? `url(${url})` : undefined;
-}
-
-// The span's still thumbnail, covering it, if it has one.
-function thumbStyle(url: string | null | undefined): CSSProperties | undefined {
-  return url
-    ? {
-        backgroundImage: `url(${url})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-      }
-    : undefined;
-}
 
 type SourceSpanProps = {
   clip: SourceSpanClip;
@@ -137,36 +104,38 @@ export const SourceSpan = memo(function SourceSpan({
   const mediaState = midiNotes
     ? "online"
     : describeClipMediaState(clip, media?.availability);
-  const thumbnailUrl = collapsed
-    ? undefined
-    : ((media &&
-        thumbnails.get(
-          getThumbnailCacheKey(
-            media.id,
-            clip.trimStartSeconds,
-            spanFilmstrips.get(clip.id)?.size,
-          ),
-          `span:${clip.id}`,
-        )) ??
-      media?.thumbnailUrl);
+  const shownMedia = collapsed ? undefined : media;
+  const thumbnailUrl = shownMedia
+    ? (thumbnails.get(
+        getThumbnailCacheKey(
+          shownMedia.id,
+          clip.trimStartSeconds,
+          spanFilmstrips.get(clip.id)?.size,
+        ),
+        `span:${clip.id}`,
+      ) ?? shownMedia.thumbnailUrl)
+    : undefined;
   const filmstrip =
-    !collapsed && media && showsPicture(media) && mediaState === "online"
+    shownMedia && showsPicture(shownMedia) && mediaState === "online"
       ? spanFilmstrips.get(clip.id)
       : undefined;
   const mediaSync = media
     ? describeMediaSync(remoteMediaProgress.get(media.id), media.availability)
     : null;
-  // The span's still frame, shown when nothing else fills it.
-  const stillThumb = collapsed ? null : (
-    <div className="source-span__thumb" style={thumbStyle(thumbnailUrl)} />
-  );
-  const widthPx = getClipDurationQ(clip, bpm) * quarterPx;
-  const waveformRange = getSourceSpanWaveformRange(
-    clip,
-    bpm,
-    quarterPx,
-    media?.durationSeconds ?? 0,
-  );
+  const lengthQ = getClipDurationQ(clip, bpm);
+  const widthPx = lengthQ * quarterPx;
+  const placement = {
+    clipLeftPx: clip.startQ * quarterPx,
+    clipWidthPx: widthPx,
+    range: getSourceSpanWaveformRange(
+      clip,
+      bpm,
+      quarterPx,
+      media?.durationSeconds ?? 0,
+    ),
+    visibleStartPx: visibleTimelineStartPx,
+    visibleWidthPx: visibleTimelineWidthPx,
+  };
   // Audio-only media draws its waveform, like the Audio lane, until its peaks
   // turn out to be missing. Video with audio overlays it on the frames once
   // its peaks are ready, decoding only while the span is in view.
@@ -174,7 +143,7 @@ export const SourceSpan = memo(function SourceSpan({
     ? "none"
     : getClipWaveformKind(clip, media, mediaState);
   const inView = getVisibleClipSlice(
-    clip.startQ * quarterPx,
+    placement.clipLeftPx,
     widthPx,
     visibleTimelineStartPx,
     visibleTimelineWidthPx,
@@ -183,106 +152,64 @@ export const SourceSpan = memo(function SourceSpan({
     media,
     waveformKind === "overlay" && !inView ? "none" : waveformKind,
   );
-  const audio =
-    !mediaSync && waveformKind === "audio" && audioPeaks.status !== "none";
+  const shownWaveform = mediaSync ? "none" : waveformKind;
+  const audio = shownWaveform === "audio" && audioPeaks.status !== "none";
   const waveformOverlay =
-    !mediaSync && waveformKind === "overlay" && audioPeaks.status === "ready";
+    shownWaveform === "overlay" && audioPeaks.status === "ready";
   // Keeps the trimmed edge's handle shown while the pointer strays off it
   // mid-drag.
-  const trimming =
-    sourceSpanDrag?.spanId === clip.id && sourceSpanDrag.kind !== "move";
-  const trimmingStart = trimming && sourceSpanDrag?.kind === "resize-start";
-  const trimmingEnd = trimming && sourceSpanDrag?.kind === "resize-end";
-
-  const moving =
-    sourceSpanDrag?.spanId === clip.id && sourceSpanDrag.kind === "move";
-
-  // Where the body was last pressed, which tells a click from a drag.
-  const pressRef = useRef<{ x: number; y: number } | null>(null);
-
-  function startDrag(
-    event: ReactPointerEvent,
-    kind: SourceSpanDragState["kind"],
-  ) {
-    // Right-click keeps opening the menu. Ctrl/Cmd on the body drags a copy,
-    // and still adds the span to the arrangement when released without
-    // dragging; on an edge it only adds it.
-    const duplicate = isSourceClipDropClick(event);
-    if (
-      locked ||
-      event.button !== 0 ||
-      isContextMenuPress(event, shortcutLabels.mac) ||
-      (duplicate && kind !== "move")
-    ) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-    setSourceSpanDrag({
-      kind,
-      pointerId: event.pointerId,
-      spanId: clip.id,
-      pointerStartX: event.clientX,
-      pointerStartY: event.clientY,
-      ...(duplicate
-        ? { duplicateId: `source-span-${crypto.randomUUID()}` }
-        : {}),
-    });
-  }
+  const dragKind =
+    sourceSpanDrag?.spanId === clip.id ? sourceSpanDrag.kind : undefined;
+  const trimmingStart = dragKind === "resize-start";
+  const trimmingEnd = dragKind === "resize-end";
+  const { startDrag, notePress, click } = useSourceSpanPresses({
+    clip,
+    locked,
+    shortcutLabels,
+    selectedSourceSpanIds,
+    selectSourceSpan,
+    addSourceSpanToArrangement,
+    setSourceSpanDrag,
+  });
 
   const selected =
     selectedSourceSpanIds.has(clip.id) ||
     (clipMenu?.kind === "span" && clipMenu.spanId === clip.id);
+  const className = modifierClassNames("source-span", {
+    "source-span--locked": locked,
+    "source-span--trimming": trimmingStart || trimmingEnd,
+    "source-span--moving": dragKind === "move",
+    "source-span--filmstrip": filmstrip,
+    "source-span--audio": audio,
+    "source-span--waveform-overlay": waveformOverlay,
+    "is-syncing--animated":
+      audio && audioPeaks.status === "loading" && !prefersReducedMotion,
+    [mediaSync ? getMediaSyncClassName(mediaSync, prefersReducedMotion) : ""]:
+      mediaSync,
+    "is-sync-revealed": media && revealedMediaIds.has(media.id),
+    "source-span--selected": selected,
+    "source-span--collapsed": collapsed,
+    "source-span--midi": midiNotes,
+  });
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking, dragging, Ctrl/Cmd-click and right-click are pointer gestures; pressing a source layer's number key commits a selection from the keyboard
     // biome-ignore lint/a11y/useKeyWithClickEvents: selecting with a click is a mouse shortcut; the source track's name button selects its track from the keyboard
     <div
-      className={`source-span ${locked ? "source-span--locked" : ""} ${trimming ? "source-span--trimming" : ""} ${moving ? "source-span--moving" : ""} ${filmstrip ? "source-span--filmstrip" : ""} ${audio ? "source-span--audio" : ""} ${waveformOverlay ? "source-span--waveform-overlay" : ""} ${audio && audioPeaks.status === "loading" && !prefersReducedMotion ? "is-syncing--animated" : ""} ${mediaSync ? getMediaSyncClassName(mediaSync, prefersReducedMotion) : ""} ${media && revealedMediaIds.has(media.id) ? "is-sync-revealed" : ""} ${selected ? "source-span--selected" : ""} ${collapsed ? "source-span--collapsed" : ""} ${midiNotes ? "source-span--midi" : ""}`}
+      className={className}
       data-source-span-id={clip.id}
       // Frames are content, so their labels keep the dark theme.
       data-theme={filmstrip ? "dark" : undefined}
-      onClick={(event) => {
-        // Ctrl-click on macOS opens the menu instead.
-        if (isContextMenuPress(event, shortcutLabels.mac)) {
-          return;
-        }
-        if (!isSourceClipDropClick(event)) {
-          // A Shift-click, or a click on a selected span, adds it or takes
-          // it out (#1481); one ending a drag selects the span it moved.
-          // Selecting never moves the playhead.
-          const press = pressRef.current;
-          const clicked =
-            !press ||
-            (Math.abs(event.clientX - press.x) <=
-              LANE_SELECTION_DRAG_THRESHOLD_PX &&
-              Math.abs(event.clientY - press.y) <=
-                LANE_SELECTION_DRAG_THRESHOLD_PX);
-          selectSourceSpan(
-            clip,
-            clicked && (event.shiftKey || selectedSourceSpanIds.has(clip.id))
-              ? "toggle"
-              : "select",
-          );
-          return;
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-        addSourceSpanToArrangement(clip);
-      }}
+      onClick={click}
       onContextMenu={(event) => {
         selectSourceSpan(clip, "menu");
         openSourceSpanMenu(event, clip);
       }}
-      onPointerDownCapture={(event) => {
-        pressRef.current = { x: event.clientX, y: event.clientY };
-      }}
+      onPointerDownCapture={notePress}
       onPointerDown={(event) => startDrag(event, "move")}
       title={`${shortcutLabels.sourceClipDrop} to add this clip to the arrangement, ${shortcutLabels.selectionToggle} to add it to or remove it from the selection`}
       style={{
-        left: clip.startQ * quarterPx,
+        left: placement.clipLeftPx,
         width: widthPx,
         ["--clip-accent" as string]: clip.accent,
         ["--clip-tint" as string]: clip.tint,
@@ -291,87 +218,31 @@ export const SourceSpan = memo(function SourceSpan({
         opacity: mediaState === "online" || mediaSync ? 1 : 0.56,
       }}
     >
-      {mediaSync ? (
-        <MediaSyncSkeleton variant="span" view={mediaSync} />
-      ) : midiNotes ? (
-        collapsed ? null : (
-          <MidiClipThumbnail
-            lengthQ={getClipDurationQ(clip, bpm)}
-            notes={midiNotes}
-            timeline={clip.midiTimeline}
-            trimStartQ={secondsToQuarters(clip.trimStartSeconds, bpm)}
-          />
-        )
-      ) : audio ? (
-        <ClipWaveform
-          className="source-span__waveform"
-          clipLeftPx={clip.startQ * quarterPx}
-          clipWidthPx={widthPx}
-          peaks={audioPeaks}
-          range={waveformRange}
-          visibleStartPx={visibleTimelineStartPx}
-          visibleWidthPx={visibleTimelineWidthPx}
-        />
-      ) : filmstrip ? (
-        <span aria-hidden="true" className="source-span__filmstrip">
-          {filmstrip.tiles.map((tile) => {
-            // A tile shows the span's start
-            // frame until its own frame is
-            // decoded.
-            const tileUrl =
-              thumbnails.get(
-                getThumbnailCacheKey(
-                  filmstrip.media.id,
-                  tile.timeSeconds,
-                  filmstrip.size,
-                ),
-                getFilmstripTileOwner("span", clip.id, tile.index),
-              ) ?? thumbnailUrl;
-            return (
-              <span
-                key={tile.index}
-                className="source-span__tile"
-                style={{
-                  left: tile.leftPx,
-                  width: tile.widthPx,
-                  backgroundImage: cssUrl(tileUrl),
-                }}
-              />
-            );
-          })}
-        </span>
-      ) : (
-        stillThumb
-      )}
+      <SourceSpanMedia
+        clip={clip}
+        collapsed={collapsed}
+        bpm={bpm}
+        lengthQ={lengthQ}
+        placement={placement}
+        thumbnails={thumbnails}
+        thumbnailUrl={thumbnailUrl}
+        filmstrip={filmstrip}
+        mediaSync={mediaSync}
+        audioPeaks={audio ? audioPeaks : undefined}
+      />
       {waveformOverlay ? (
         <ClipWaveform
           className="source-span__waveform-overlay"
-          clipLeftPx={clip.startQ * quarterPx}
-          clipWidthPx={widthPx}
           peaks={audioPeaks}
-          range={waveformRange}
-          visibleStartPx={visibleTimelineStartPx}
-          visibleWidthPx={visibleTimelineWidthPx}
+          {...placement}
         />
       ) : null}
       {!collapsed && !mediaSync && !midiNotes && mediaState === "online" ? (
-        <MediaLoopMarkers
-          clipLeftPx={clip.startQ * quarterPx}
-          clipWidthPx={widthPx}
-          range={waveformRange}
-          visibleStartPx={visibleTimelineStartPx}
-          visibleWidthPx={visibleTimelineWidthPx}
-        />
+        <MediaLoopMarkers {...placement} />
       ) : null}
       <div className="source-span__body">
         <span>{clip.label}</span>
-        <small>
-          {mediaSync
-            ? formatMediaSyncLabel(mediaSync)
-            : midiNotes
-              ? `MIDI · ${pluralize(midiNotes.length, "note")}`
-              : formatClipMediaState(mediaState)}
-        </small>
+        <small>{sourceSpanStatus(clip, mediaSync, mediaState)}</small>
         <div
           className="source-span__line"
           style={{ backgroundColor: clip.accent }}

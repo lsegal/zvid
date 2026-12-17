@@ -1,7 +1,6 @@
 import { ArrowPathIcon } from "@heroicons/react/24/solid";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
   useEffect,
   useRef,
@@ -11,38 +10,33 @@ import {
   CURVE_CHANNELS,
   type CurveChannel,
   type CurvePoint,
-  evaluateCurve,
   formatCurves,
   IDENTITY_POINTS,
   isIdentityPoints,
   type LevelsCurves,
-  MAX_CURVE_POINTS,
-  MIN_POINT_GAP,
   parseCurves,
 } from "../../../fx/effects/levels/curve.ts";
 import {
   type CurveHistogram,
   curveHistogram,
-  HISTOGRAM_BINS,
 } from "../../../fx/effects/levels/histogram.ts";
 import { previewFrameAnalysis } from "../../../fx-shaders/frame-analysis.ts";
 import type { FxDevice } from "../../../fx-stack";
 import { positionKey } from "../../position-key.ts";
 import { useOnScreen } from "../FxTraceGraph";
 import type { FxParameterControlProps } from "../types";
+import {
+  curvePath,
+  histogramPath,
+  keyMove,
+  movePoint,
+  WIDTH,
+} from "./curve-plot-geometry.ts";
+import { useCurveDrag } from "./use-curve-drag.ts";
 import "./curve-control.css";
 
-const WIDTH = 280;
 // The plot's height by the device's layout.
 const HEIGHTS = [140, 116, 92];
-// How near, in pixels, a press must be to a point to grab it.
-const GRAB_RADIUS = 8;
-// Samples drawn along the curve.
-const CURVE_SAMPLES = 96;
-// Keeps neighboring points this far apart on x, a little over the gap at
-// which stored points merge.
-const POINT_GAP = MIN_POINT_GAP + 0.002;
-const KEY_STEP = 0.01;
 
 const CHANNEL_LABELS: Record<CurveChannel, string> = {
   master: "Master",
@@ -57,14 +51,6 @@ const HISTOGRAM_CHANNEL: Record<CurveChannel, keyof CurveHistogram> = {
   green: "green",
   blue: "blue",
 };
-
-function clampUnit(value: number) {
-  return Math.max(0, Math.min(1, value));
-}
-
-function round(value: number) {
-  return Math.round(value * 1000) / 1000;
-}
 
 // The latest histogram of the picture reaching `device`'s effect, read back
 // by the preview while `plot` is on screen and the device is on.
@@ -86,56 +72,6 @@ function useCurveHistogram(
   return histogram;
 }
 
-// The histogram's bins as a filled area, tallest bin at the top, on a
-// square-root scale so a few dominant levels don't flatten the rest.
-function histogramPath(bins: Float32Array, height: number) {
-  let peak = 0;
-  for (const value of bins) {
-    peak = Math.max(peak, Math.sqrt(value));
-  }
-  if (peak <= 0) {
-    return "";
-  }
-  const width = WIDTH / HISTOGRAM_BINS;
-  let path = `M0 ${height}`;
-  for (let bin = 0; bin < HISTOGRAM_BINS; bin++) {
-    const y = height - (Math.sqrt(bins[bin]) / peak) * height * 0.9;
-    path += ` L${bin * width} ${y} L${(bin + 1) * width} ${y}`;
-  }
-  return `${path} L${WIDTH} ${height} Z`;
-}
-
-function curvePath(points: readonly CurvePoint[], height: number) {
-  let path = "";
-  for (let index = 0; index <= CURVE_SAMPLES; index++) {
-    const x = index / CURVE_SAMPLES;
-    const y = evaluateCurve(points, x);
-    path += `${index ? " L" : "M"}${x * WIDTH} ${(1 - y) * height}`;
-  }
-  return path;
-}
-
-// `point` moved to `[x, y]`, kept between its neighbors, with the first and
-// last points held at their x.
-function movePoint(
-  points: readonly CurvePoint[],
-  index: number,
-  x: number,
-  y: number,
-): CurvePoint[] {
-  const last = points.length - 1;
-  const nextX =
-    index === 0 || index === last
-      ? points[index][0]
-      : Math.max(
-          points[index - 1][0] + POINT_GAP,
-          Math.min(points[index + 1][0] - POINT_GAP, x),
-        );
-  return points.map((point, at) =>
-    at === index ? [round(nextX), round(clampUnit(y))] : point,
-  );
-}
-
 // Levels' tone curves: a tab for the master curve and each of red, green
 // and blue, and a plot of the shown curve over a histogram of the picture
 // reaching the effect. Pressing on the plot adds a point there, or grabs
@@ -153,96 +89,12 @@ export function CurveControl({
   const points = curves[channel];
   const svg = useRef<SVGSVGElement | null>(null);
   const histogram = useCurveHistogram(device, svg);
-  const drag = useRef<{ pointerId: number; index: number } | null>(null);
-  // The points of a drag in progress, which the stored value catches up to.
-  const [dragPoints, setDragPoints] = useState<CurvePoint[] | null>(null);
-  const shownPoints = dragPoints ?? points;
-
   const store = (next: readonly CurvePoint[], mode: "commit" | "transient") => {
     const nextCurves: LevelsCurves = { ...curves, [channel]: next };
     onSetParameter(device, parameter.key, formatCurves(nextCurves), mode);
   };
-
-  const plotPosition = (event: { clientX: number; clientY: number }) => {
-    const bounds = svg.current?.getBoundingClientRect();
-    if (!bounds?.width || !bounds.height) {
-      return null;
-    }
-    return [
-      clampUnit((event.clientX - bounds.left) / bounds.width),
-      clampUnit(1 - (event.clientY - bounds.top) / bounds.height),
-    ] as const;
-  };
-
-  const nearestPoint = (x: number, y: number) => {
-    const bounds = svg.current?.getBoundingClientRect();
-    const scaleX = bounds?.width ?? WIDTH;
-    const scaleY = bounds?.height ?? height;
-    let best = -1;
-    let bestDistance = GRAB_RADIUS;
-    for (const [index, [px, py]] of points.entries()) {
-      const distance = Math.hypot((px - x) * scaleX, (py - y) * scaleY);
-      if (distance <= bestDistance) {
-        best = index;
-        bestDistance = distance;
-      }
-    }
-    return best;
-  };
-
-  const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
-    const position = plotPosition(event);
-    if (event.button !== 0 || !position) {
-      return;
-    }
-    event.preventDefault();
-    const [x, y] = position;
-    let index = nearestPoint(x, y);
-    let next: CurvePoint[] = [...points];
-    if (index < 0) {
-      if (points.length >= MAX_CURVE_POINTS) {
-        return;
-      }
-      index = points.findIndex(([px]) => px > x);
-      if (
-        index <= 0 ||
-        x - points[index - 1][0] < POINT_GAP ||
-        points[index][0] - x < POINT_GAP
-      ) {
-        return;
-      }
-      next.splice(index, 0, [round(x), round(y)]);
-    } else {
-      next = movePoint(points, index, x, y);
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { pointerId: event.pointerId, index };
-    setDragPoints(next);
-    store(next, "transient");
-  };
-
-  const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
-    const state = drag.current;
-    const position = plotPosition(event);
-    if (!state || !position || !dragPoints) {
-      return;
-    }
-    if (state.pointerId !== event.pointerId) {
-      return;
-    }
-    const next = movePoint(dragPoints, state.index, position[0], position[1]);
-    setDragPoints(next);
-    store(next, "transient");
-  };
-
-  const endDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
-    const state = drag.current;
-    drag.current = null;
-    if (state?.pointerId === event.pointerId && dragPoints) {
-      store(dragPoints, "commit");
-    }
-    setDragPoints(null);
-  };
+  const { dragPoints, handlers } = useCurveDrag({ svg, points, height, store });
+  const shownPoints = dragPoints ?? points;
 
   const removePoint = (index: number) => {
     if (index <= 0 || index >= points.length - 1) {
@@ -263,14 +115,7 @@ export function CurveControl({
       removePoint(index);
       return;
     }
-    const step = event.shiftKey ? KEY_STEP / 10 : KEY_STEP;
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [-step, 0],
-      ArrowRight: [step, 0],
-      ArrowUp: [0, step],
-      ArrowDown: [0, -step],
-    };
-    const move = moves[event.key];
+    const move = keyMove(event.key, event.shiftKey);
     if (!move) {
       return;
     }
@@ -317,14 +162,7 @@ export function CurveControl({
         className="fx-curve__plot"
         data-fx-curve={channel}
         height={height}
-        onLostPointerCapture={() => {
-          drag.current = null;
-          setDragPoints(null);
-        }}
-        onPointerCancel={endDrag}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
+        {...handlers}
         ref={svg}
         viewBox={`0 0 ${WIDTH} ${height}`}
         width={WIDTH}

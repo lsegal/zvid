@@ -7,11 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { formatSessionMediaCheckStatus } from "../app/format.ts";
-import {
-  createNewSessionHistory,
-  isPristineProjectHistory,
-} from "../app/new-session.ts";
+import { isPristineProjectHistory } from "../app/new-session.ts";
 import {
   type SourceSelection,
   toSourceSelectionView,
@@ -29,7 +25,6 @@ import type {
 import { logClient } from "../app/util.ts";
 import {
   CORRUPT_WORKSPACE_NOTICE,
-  findRestoredSelection,
   formatRestoredStatus,
   readSavedWorkspaceSession,
   workspaceLockEvents,
@@ -39,7 +34,6 @@ import type {
   WorkspaceAccess,
   WorkspaceBoot,
 } from "../app/workspace-types.ts";
-import { isArrangementEmptyStateDismissedOnOpen } from "../arrangement-empty-state.ts";
 import type { ImportNoticeContent } from "../components/ImportNotice";
 import type {
   ProjectHistoryAction,
@@ -49,10 +43,11 @@ import { describeSaveError, saveHealth } from "../save-health.ts";
 import { createWorkspaceAutosave } from "../workspace-autosave.ts";
 import {
   serializeWorkspaceSession,
-  toProjectHistoryState,
   type WorkspaceSessionSource,
 } from "../workspace-session.ts";
 import { clearCurrentSession, saveCurrentSession } from "../workspace-store.ts";
+import { useApplyWorkspaceSession } from "./useWorkspacePersistence-apply.ts";
+import { useSessionMediaCheck } from "./useWorkspacePersistence-media-check.ts";
 
 export type WorkspacePersistenceInputs = {
   boot: WorkspaceBoot;
@@ -101,49 +96,35 @@ export type WorkspacePersistenceInputs = {
 // Keeps the session in this browser: autosaves it, flushes it when the tab
 // hides or the lock asks, and restores, takes over or closes it. Also
 // reports the media check that follows opening a session.
-export function useWorkspacePersistence({
-  boot,
-  restoredSession,
-  projectHistory,
-  dispatchProjectHistory,
-  playheadQ,
-  playheadQRef,
-  setPlayheadQ,
-  playbackOriginRef,
-  selectedClipId,
-  setSelectedClipId,
-  selectedLaneId,
-  setSelectedLaneId,
-  sourceSelection,
-  setSourceSelection,
-  timelineScrollRef,
-  timelineViewport,
-  sessionSource,
-  setSessionSource,
-  importNotice,
-  setImportNotice,
-  isPlaying,
-  setIsPlaying,
-  dragState,
-  setDragState,
-  timelineDragState,
-  setTimelineDragState,
-  isTimelineAudibleScrubbing,
-  stopTimelineAudibleScrub,
-  setDragPreviewClips,
-  setPendingSelection,
-  setArrangementEmptyStateDismissed,
-  workspaceAccess,
-  setWorkspaceAccess,
-  setIsTakeOverPromptOpen,
-  refuseReadOnlyEdit,
-  hasUnsavedChanges,
-  setHasUnsavedChanges,
-  collaborationMode,
-  viewingSharedSessionRef,
-  sessionMediaCheckRef,
-  setStatus,
-}: WorkspacePersistenceInputs) {
+export function useWorkspacePersistence(inputs: WorkspacePersistenceInputs) {
+  const {
+    boot,
+    restoredSession,
+    projectHistory,
+    playheadQ,
+    playheadQRef,
+    selectedClipId,
+    selectedLaneId,
+    sourceSelection,
+    timelineScrollRef,
+    timelineViewport,
+    sessionSource,
+    importNotice,
+    setImportNotice,
+    isPlaying,
+    dragState,
+    timelineDragState,
+    isTimelineAudibleScrubbing,
+    workspaceAccess,
+    setWorkspaceAccess,
+    setIsTakeOverPromptOpen,
+    refuseReadOnlyEdit,
+    hasUnsavedChanges,
+    collaborationMode,
+    viewingSharedSessionRef,
+    sessionMediaCheckRef,
+    setStatus,
+  } = inputs;
   // Everything a refresh brings back, read when an autosave serializes.
   const readWorkspaceSession = (): SavedWorkspaceSession => ({
     history: {
@@ -302,66 +283,7 @@ export function useWorkspacePersistence({
     }
   }, [restoredSession, timelineScrollRef]);
 
-  const applyWorkspaceSession = useCallback(
-    (session: SavedWorkspaceSession | null) => {
-      stopTimelineAudibleScrub();
-      setIsPlaying(false);
-      setDragPreviewClips(null);
-      setDragState(null);
-      setPendingSelection(null);
-      setTimelineDragState(null);
-      sessionMediaCheckRef.current = null;
-      dispatchProjectHistory({
-        type: "restore",
-        history: session
-          ? toProjectHistoryState(session.history)
-          : createNewSessionHistory(),
-      });
-      setHasUnsavedChanges(
-        session ? (session.view.hasUnsavedChanges ?? true) : false,
-      );
-      const selection = findRestoredSelection(session);
-      setSelectedClipId(selection.selectedClipId);
-      setSelectedLaneId(selection.selectedLaneId);
-      setSourceSelection(selection.sourceSelection);
-      setPlayheadQ(session?.view.playheadQ ?? 0);
-      playbackOriginRef.current = session?.view.playheadQ ?? 0;
-      setSessionSource(session?.source ?? { kind: "none" });
-      setImportNotice(session?.importNotice ?? null);
-      setArrangementEmptyStateDismissed(
-        session
-          ? isArrangementEmptyStateDismissedOnOpen(
-              session.history.present.clips.length,
-            )
-          : false,
-      );
-      const scroller = timelineScrollRef.current;
-      if (scroller) {
-        scroller.scrollLeft = session?.view.scrollLeft ?? 0;
-        scroller.scrollTop = session?.view.scrollTop ?? 0;
-      }
-    },
-    [
-      dispatchProjectHistory,
-      playbackOriginRef,
-      sessionMediaCheckRef,
-      setArrangementEmptyStateDismissed,
-      setDragPreviewClips,
-      setDragState,
-      setHasUnsavedChanges,
-      setImportNotice,
-      setIsPlaying,
-      setPendingSelection,
-      setPlayheadQ,
-      setSelectedClipId,
-      setSelectedLaneId,
-      setSessionSource,
-      setSourceSelection,
-      setTimelineDragState,
-      stopTimelineAudibleScrub,
-      timelineScrollRef,
-    ],
-  );
+  const applyWorkspaceSession = useApplyWorkspaceSession(inputs);
 
   // A session this tab opens or closes itself is its own again, so it is
   // saved once this tab owns the saved session.
@@ -442,32 +364,8 @@ export function useWorkspacePersistence({
     applyWorkspaceSession(session);
   }
 
-  const reportSessionMediaCheck = useCallback(() => {
-    const check = sessionMediaCheckRef.current;
-    if (!check || check.pendingIds.size || check.analyzingFromDisk) {
-      return;
-    }
-
-    sessionMediaCheckRef.current = null;
-    setStatus(formatSessionMediaCheckStatus(check));
-  }, [sessionMediaCheckRef, setStatus]);
-
-  const settleSessionMediaCheck = useCallback(
-    (mediaId: string, outcome: "restored" | "offline") => {
-      const check = sessionMediaCheckRef.current;
-      if (!check?.pendingIds.delete(mediaId)) {
-        return;
-      }
-
-      if (outcome === "restored") {
-        check.restored += 1;
-      } else {
-        check.offline += 1;
-      }
-      reportSessionMediaCheck();
-    },
-    [reportSessionMediaCheck, sessionMediaCheckRef],
-  );
+  const { reportSessionMediaCheck, settleSessionMediaCheck } =
+    useSessionMediaCheck(sessionMediaCheckRef, setStatus);
 
   return {
     flushWorkspaceSession,

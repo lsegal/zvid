@@ -13,6 +13,13 @@
 // from it without reading back over it. The Transients amount sets how
 // readily an onset is heard and how fast the grains before it fade.
 import { rePitchRate } from "./re-pitch.ts";
+import {
+  claimGrain,
+  createGrain,
+  fadeGrain,
+  type Grain,
+  grainEnvelope,
+} from "./transient-grains.ts";
 
 const GRAINS = 6;
 const PENDING = 8;
@@ -32,18 +39,6 @@ const POWER_FLOOR = 1e-6;
 // Regular grains starting after an onset read from at least this long after
 // it, so they do not repeat its attack.
 const GUARD_SECONDS = 0.005;
-
-type Grain = {
-  active: boolean;
-  transient: boolean;
-  // The input frame it reads next, fractional, and how far it moves a frame.
-  position: number;
-  rate: number;
-  age: number;
-  // Frames left of its fade out, of fadeLength; 0 while it is not fading.
-  fade: number;
-  fadeLength: number;
-};
 
 export class TransientShifter {
   readonly latency: number;
@@ -86,15 +81,7 @@ export class TransientShifter {
       { length: channels },
       () => new Float32Array(size),
     );
-    this.grains = Array.from({ length: GRAINS }, () => ({
-      active: false,
-      transient: false,
-      position: 0,
-      rate: 1,
-      age: 0,
-      fade: 0,
-      fadeLength: 0,
-    }));
+    this.grains = Array.from({ length: GRAINS }, createGrain);
     this.pending = new Float64Array(PENDING);
   }
 
@@ -135,9 +122,8 @@ export class TransientShifter {
         this.pendingStart = (this.pendingStart + 1) % PENDING;
         this.pendingCount--;
         for (const grain of this.grains) {
-          if (grain.active && !grain.fade) {
-            grain.fade = fadeLength;
-            grain.fadeLength = fadeLength;
+          if (grain.active) {
+            fadeGrain(grain, fadeLength);
           }
         }
         this.lastOnset = time - this.latency;
@@ -167,9 +153,8 @@ export class TransientShifter {
         if (!grain.active) {
           continue;
         }
-        if (grain.position + grain.rate >= onsetPosition && !grain.fade) {
-          grain.fade = this.attackFrames;
-          grain.fadeLength = this.attackFrames;
+        if (grain.position + grain.rate >= onsetPosition) {
+          fadeGrain(grain, this.attackFrames);
         }
         this.playGrain(grain, output, index);
       }
@@ -213,17 +198,7 @@ export class TransientShifter {
   }
 
   private startGrain(transient: boolean, position: number, rate: number) {
-    // A free grain, or when all are busy the one nearest its end.
-    let grain = this.grains[0];
-    for (const candidate of this.grains) {
-      if (!candidate.active) {
-        grain = candidate;
-        break;
-      }
-      if (candidate.age > grain.age) {
-        grain = candidate;
-      }
-    }
+    const grain = claimGrain(this.grains);
     grain.active = true;
     grain.transient = transient;
     grain.position = position;
@@ -233,25 +208,8 @@ export class TransientShifter {
     grain.fadeLength = 0;
   }
 
-  private envelope(grain: Grain) {
-    const { age } = grain;
-    const { grainLength } = this;
-    let gain: number;
-    if (grain.transient && age < this.attackFrames) {
-      gain = Math.sin((Math.PI / 2) * (age / this.attackFrames)) ** 2;
-    } else if (grain.transient && age < grainLength / 2) {
-      gain = 1;
-    } else {
-      gain = Math.sin((Math.PI * age) / grainLength) ** 2;
-    }
-    if (grain.fadeLength) {
-      gain *= grain.fade / grain.fadeLength;
-    }
-    return gain;
-  }
-
   private playGrain(grain: Grain, output: Float32Array[], index: number) {
-    const gain = this.envelope(grain);
+    const gain = grainEnvelope(grain, this.grainLength, this.attackFrames);
     const whole = Math.floor(grain.position);
     const fraction = grain.position - whole;
     const at = whole & this.mask;

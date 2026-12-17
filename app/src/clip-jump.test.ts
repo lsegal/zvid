@@ -8,10 +8,13 @@ import {
 } from "./clip-jump.ts";
 import { isContextMenuPress } from "./context-menu.ts";
 
-const clipCardTsx = readFileSync(
-  new URL("./components/timeline/ClipCard.tsx", import.meta.url),
-  "utf8",
-);
+// ClipCard.tsx and the press handlers it runs.
+const clipCardTsx = [
+  "./components/timeline/ClipCard.tsx",
+  "./components/timeline/use-clip-card-presses.ts",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 const useClipDragReleaseTs = readFileSync(
   new URL("./hooks/useClipDrag-release.ts", import.meta.url),
   "utf8",
@@ -20,10 +23,14 @@ const useClipDragContextTs = readFileSync(
   new URL("./hooks/useClipDrag-context.ts", import.meta.url),
   "utf8",
 );
-const usePlaybackTs = readFileSync(
-  new URL("./hooks/usePlayback.ts", import.meta.url),
-  "utf8",
-);
+// usePlayback.ts and the playback loop and ruler scrub hooks it runs.
+const usePlaybackTs = [
+  "./hooks/usePlayback.ts",
+  "./hooks/usePlayback-loop.ts",
+  "./hooks/usePlayback-scrub.ts",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 
 const press = (
   extra: Partial<{ button: number; ctrlKey: boolean; metaKey: boolean }> = {},

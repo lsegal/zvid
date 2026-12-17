@@ -31,11 +31,11 @@ import {
 import type { DecodedAudio } from "./mix.ts";
 import {
   pressureLevel,
-  scheduleVoiceCurve,
   timbreCutoff,
   type VoiceCurvePoint,
   voiceCurve,
 } from "./note-expression.ts";
+import { playSynthVoice } from "./synth-voice-graph.ts";
 
 // What a MIDI clip in the mix plays: its notes through its instrument,
 // rendered `durationSeconds` long from its content start.
@@ -285,40 +285,7 @@ export async function renderSynthClip(
       synth.modulationClock,
     ),
   )) {
-    const oscillator = context.createOscillator();
-    oscillator.type = params.wave;
-    oscillator.frequency.value = voice.frequency;
-    oscillator.detune.value = params.detune;
-    const filter = context.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = params.cutoff;
-    filter.Q.value = params.resonance;
-    const gain = context.createGain();
-    gain.gain.value = 0;
-    const [first, ...rest] = voice.envelope;
-    gain.gain.setValueAtTime(first.level, first.seconds);
-    for (const point of rest) {
-      gain.gain.linearRampToValueAtTime(point.level, point.seconds);
-    }
-    if (voice.detune) {
-      scheduleVoiceCurve(oscillator.detune, voice.detune);
-    }
-    if (voice.cutoff) {
-      scheduleVoiceCurve(filter.frequency, voice.cutoff);
-    }
-    if (voice.resonance) {
-      scheduleVoiceCurve(filter.Q, voice.resonance);
-    }
-    const shaped = oscillator.connect(filter).connect(gain);
-    if (voice.level) {
-      const pressure = context.createGain();
-      scheduleVoiceCurve(pressure.gain, voice.level);
-      shaped.connect(pressure).connect(context.destination);
-    } else {
-      shaped.connect(context.destination);
-    }
-    oscillator.start(voice.startSeconds);
-    oscillator.stop(voice.stopSeconds);
+    playSynthVoice(context, params, voice);
   }
   const rendered = await context.startRendering();
   return {

@@ -18,20 +18,26 @@ const clipCardTsx = readFileSync(
   new URL("./components/timeline/ClipCard.tsx", import.meta.url),
   "utf8",
 );
-const sourceSpanTsx = readFileSync(
-  new URL("./components/timeline/SourceSpan.tsx", import.meta.url),
-  "utf8",
-);
+// SourceSpan.tsx and the media it fills the span with.
+const sourceSpanTsx = [
+  "./components/timeline/SourceSpan.tsx",
+  "./components/timeline/SourceSpanMedia.tsx",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 const audioRowTsx = readFileSync(
   new URL("./components/timeline/AudioRow.tsx", import.meta.url),
   "utf8",
 );
 const timelineRowsTsx = `${clipCardTsx}
 ${sourceSpanTsx}`;
-const usePeerMediaTs = readFileSync(
-  new URL("./hooks/usePeerMedia.ts", import.meta.url),
-  "utf8",
-);
+// usePeerMedia.ts and the peer media transfers it starts.
+const usePeerMediaTs = [
+  "./hooks/usePeerMedia.ts",
+  "./hooks/usePeerMedia-transfer.ts",
+]
+  .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+  .join("\n");
 
 const empty: RemoteMediaProgressMap = new Map();
 

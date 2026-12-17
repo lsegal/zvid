@@ -2,157 +2,110 @@
 // at the same moment, each on its track's camera and microphone. A track
 // whose device fails or goes away stops on its own, keeping what it
 // recorded; the others carry on.
+import { withBrowserDefaults } from "./record-inputs.ts";
 import {
-  type AvailableInputs,
-  type RecordInputs,
-  withBrowserDefaults,
-} from "./record-inputs.ts";
+  availableInputs,
+  describeError,
+  getRecordMediaConstraints,
+} from "./recording-media.ts";
+import {
+  createTake,
+  type FinishedTake,
+  finishTake,
+  type MediaRecorderLike,
+  type RecordingDeps,
+  type RecordingTake,
+  releaseStream,
+  stopRecorder,
+  type TakeState,
+} from "./recording-take.ts";
 import { sharedMediaStreams } from "./shared-media-streams.ts";
 
-// The parts of MediaRecorder a recording uses, so tests can stand one in.
-export type MediaRecorderLike = {
-  readonly state: "inactive" | "recording" | "paused";
-  readonly mimeType: string;
-  ondataavailable: ((event: { data: Blob }) => void) | null;
-  onstop: (() => void) | null;
-  onerror: ((event: unknown) => void) | null;
-  start(timeslice?: number): void;
-  stop(): void;
-};
-
-export type RecordingDeps = {
-  enumerateDevices: () => Promise<
-    (Pick<MediaDeviceInfo, "deviceId" | "kind"> &
-      Partial<Pick<MediaDeviceInfo, "groupId" | "label">>)[]
-  >;
-  getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
-  // Hands back a stream `getUserMedia` opened; stops its tracks when unset.
-  releaseStream?: (stream: MediaStream) => void;
-  isTypeSupported: (mimeType: string) => boolean;
-  createRecorder: (
-    stream: MediaStream,
-    options: { mimeType?: string },
-  ) => MediaRecorderLike;
-  // Undefined `available` when the device list couldn't be read.
-  resolveInputs: (trackId: string, available?: AvailableInputs) => RecordInputs;
-  now: () => number;
-};
-
-// The attached cameras and microphones, by device ID.
-export function availableInputs(
-  devices: readonly Pick<MediaDeviceInfo, "deviceId" | "kind">[],
-): AvailableInputs {
-  const ids = (kind: MediaDeviceKind) =>
-    devices
-      .filter((device) => device.kind === kind)
-      .map((device) => device.deviceId);
-  return { video: ids("videoinput"), audio: ids("audioinput") };
-}
-
-/** The `getUserMedia` constraints for `inputs`; null when both are None. */
-export function getRecordMediaConstraints(
-  inputs: RecordInputs,
-): MediaStreamConstraints | null {
-  if (inputs.video === null && inputs.audio === null) {
-    return null;
-  }
-  const constraint = (input: string | null | undefined) =>
-    input === null ? false : input ? { deviceId: { exact: input } } : true;
-  return { video: constraint(inputs.video), audio: constraint(inputs.audio) };
-}
+export {
+  availableInputs,
+  getRecordMediaConstraints,
+  pickRecorderMimeType,
+  recordingExtension,
+} from "./recording-media.ts";
+export type {
+  FinishedTake,
+  MediaRecorderLike,
+  RecordingDeps,
+  RecordingTake,
+} from "./recording-take.ts";
 
 // How often recorders hand over what they captured, in milliseconds.
 const RECORDER_TIMESLICE_MS = 1000;
 
-const VIDEO_MIME_TYPES = [
-  "video/webm;codecs=vp9,opus",
-  "video/webm;codecs=vp8,opus",
-  "video/webm",
-  "video/mp4",
-];
-const VIDEO_ONLY_MIME_TYPES = [
-  "video/webm;codecs=vp9",
-  "video/webm;codecs=vp8",
-  "video/webm",
-  "video/mp4",
-];
-const AUDIO_MIME_TYPES = [
-  "audio/webm;codecs=opus",
-  "audio/webm",
-  "audio/mp4",
-  "audio/ogg;codecs=opus",
-];
-
-/** The first recording format the browser supports for these tracks. */
-export function pickRecorderMimeType(
-  hasVideo: boolean,
-  hasAudio: boolean,
-  isTypeSupported: (mimeType: string) => boolean,
-): string | undefined {
-  const candidates = hasVideo
-    ? hasAudio
-      ? VIDEO_MIME_TYPES
-      : VIDEO_ONLY_MIME_TYPES
-    : AUDIO_MIME_TYPES;
-  return candidates.find((type) => {
-    try {
-      return isTypeSupported(type);
-    } catch {
-      return false;
-    }
-  });
-}
-
-/** The file extension for a recorder's MIME type. */
-export function recordingExtension(mimeType: string) {
-  if (/mp4/i.test(mimeType))
-    return mimeType.startsWith("audio") ? "m4a" : "mp4";
-  if (/ogg/i.test(mimeType)) return "ogg";
-  return "webm";
-}
-
-export type RecordingTake = {
-  trackId: string;
-  stream: MediaStream;
-  hasVideo: boolean;
-  hasAudio: boolean;
-  // When this track stopped early, in seconds after the pass started.
-  endedAtSeconds?: number;
-};
-
-export type FinishedTake = {
-  trackId: string;
-  blob: Blob;
-  mimeType: string;
-  hasVideo: boolean;
-  hasAudio: boolean;
-  durationSeconds: number;
-};
-
 export type RecordingFailure = { trackId: string; message: string };
 
-type TakeState = RecordingTake & {
-  recorder: MediaRecorderLike;
-  chunks: Blob[];
-  stopped: Promise<void>;
-  markStopped: () => void;
-  stopRequested: boolean;
-};
+type DeviceList = Awaited<ReturnType<RecordingDeps["enumerateDevices"]>>;
 
-function describeError(error: unknown) {
-  if (error && typeof error === "object" && "name" in error) {
-    const name = String((error as { name: unknown }).name);
-    if (name === "NotAllowedError" || name === "SecurityError") {
-      return "access to the camera or microphone was denied";
+type OpenedStream = { trackId: string; stream: MediaStream };
+
+// The attached devices, and the inputs they offer; without a device list,
+// saved devices are tried as they are.
+async function readDevices(deps: RecordingDeps) {
+  try {
+    const devices = await deps.enumerateDevices();
+    return { devices, available: availableInputs(devices) };
+  } catch {
+    return { devices: [] as DeviceList, available: undefined };
+  }
+}
+
+// Opens the inputs of every track in `trackIds`. Tracks whose inputs are
+// both None go in `skipped`; tracks whose devices can't be opened go in
+// `failures`.
+async function openStreams(
+  trackIds: readonly string[],
+  deps: RecordingDeps,
+  failures: RecordingFailure[],
+) {
+  const { devices, available } = await readDevices(deps);
+  const skipped: string[] = [];
+  const openStream = async (trackId: string) => {
+    // The browser's default opens on the device it names, as the
+    // preview does, rather than leaving the choice to getUserMedia.
+    const constraints = getRecordMediaConstraints(
+      withBrowserDefaults(deps.resolveInputs(trackId, available), devices),
+    );
+    if (!constraints) {
+      skipped.push(trackId);
+      return null;
     }
-    if (name === "NotFoundError" || name === "OverconstrainedError") {
-      return "its camera or microphone isn't connected";
+    try {
+      const stream = await deps.getUserMedia(constraints);
+      return { trackId, stream };
+    } catch (error) {
+      failures.push({ trackId, message: describeError(error) });
+      return null;
     }
-    if (name === "NotReadableError") {
-      return "its camera or microphone is in use by another app";
+  };
+  const opened = await Promise.all(trackIds.map(openStream));
+  return {
+    opened: opened.filter((entry): entry is OpenedStream => entry !== null),
+    skipped,
+  };
+}
+
+// Readies a recorder on each opened stream, releasing the streams whose
+// recorder can't be made and listing them in `failures`.
+function createTakes(
+  opened: readonly OpenedStream[],
+  deps: RecordingDeps,
+  failures: RecordingFailure[],
+) {
+  const takes: TakeState[] = [];
+  for (const { trackId, stream } of opened) {
+    try {
+      takes.push(createTake(trackId, stream, deps));
+    } catch (error) {
+      releaseStream(deps, stream);
+      failures.push({ trackId, message: describeError(error) });
     }
   }
-  return error instanceof Error ? error.message : String(error);
+  return takes;
 }
 
 export type RecordingSessionCallbacks = {
@@ -187,78 +140,9 @@ export class RecordingSession {
     deps: RecordingDeps,
     callbacks: RecordingSessionCallbacks = {},
   ) {
-    let devices: Awaited<ReturnType<RecordingDeps["enumerateDevices"]>> = [];
-    let available: AvailableInputs | undefined;
-    try {
-      devices = await deps.enumerateDevices();
-      available = availableInputs(devices);
-    } catch {
-      // Without a device list, saved devices are tried as they are.
-    }
     const failures: RecordingFailure[] = [];
-    const skipped: string[] = [];
-    const opened = await Promise.all(
-      trackIds.map(async (trackId) => {
-        // The browser's default opens on the device it names, as the
-        // preview does, rather than leaving the choice to getUserMedia.
-        const constraints = getRecordMediaConstraints(
-          withBrowserDefaults(deps.resolveInputs(trackId, available), devices),
-        );
-        if (!constraints) {
-          skipped.push(trackId);
-          return null;
-        }
-        try {
-          const stream = await deps.getUserMedia(constraints);
-          return { trackId, stream };
-        } catch (error) {
-          failures.push({ trackId, message: describeError(error) });
-          return null;
-        }
-      }),
-    );
-
-    const takes: TakeState[] = [];
-    for (const entry of opened) {
-      if (!entry) continue;
-      const { trackId, stream } = entry;
-      const hasVideo = stream.getVideoTracks().length > 0;
-      const hasAudio = stream.getAudioTracks().length > 0;
-      try {
-        const mimeType = pickRecorderMimeType(
-          hasVideo,
-          hasAudio,
-          deps.isTypeSupported,
-        );
-        const recorder = deps.createRecorder(
-          stream,
-          mimeType ? { mimeType } : {},
-        );
-        const chunks: Blob[] = [];
-        recorder.ondataavailable = (event) => {
-          if (event.data.size) chunks.push(event.data);
-        };
-        let markStopped = () => {};
-        const stopped = new Promise<void>((resolve) => {
-          markStopped = resolve;
-        });
-        recorder.onstop = () => markStopped();
-        takes.push({
-          trackId,
-          stream,
-          hasVideo,
-          hasAudio,
-          recorder,
-          chunks,
-          stopped,
-          markStopped,
-          stopRequested: false,
-        });
-      } catch (error) {
-        releaseStream(deps, stream);
-        failures.push({ trackId, message: describeError(error) });
-      }
-    }
+    const { opened, skipped } = await openStreams(trackIds, deps, failures);
+    const takes = createTakes(opened, deps, failures);
 
     const session = new RecordingSession(takes, deps, callbacks);
     for (const take of takes) {
@@ -309,21 +193,7 @@ export class RecordingSession {
     for (const take of this.takes) {
       releaseStream(this.deps, take.stream);
     }
-    return this.takes.flatMap((take) => {
-      if (!take.chunks.length) return [];
-      const mimeType =
-        take.recorder.mimeType || take.chunks[0]?.type || "video/webm";
-      return [
-        {
-          trackId: take.trackId,
-          blob: new Blob(take.chunks, { type: mimeType }),
-          mimeType,
-          hasVideo: take.hasVideo,
-          hasAudio: take.hasAudio,
-          durationSeconds: take.endedAtSeconds ?? endedAt,
-        },
-      ];
-    });
+    return this.takes.flatMap((take) => finishTake(take, endedAt));
   }
 
   private watch(take: TakeState) {
@@ -347,32 +217,6 @@ export class RecordingSession {
     stopRecorder(take);
     releaseStream(this.deps, take.stream);
     this.callbacks.onTrackEnded?.(take.trackId, message);
-  }
-}
-
-// Stops `take`'s recorder once; its last data arrives before `onstop`.
-function stopRecorder(take: TakeState) {
-  if (take.stopRequested) return;
-  take.stopRequested = true;
-  if (take.recorder.state === "inactive") {
-    // It never started, so nothing more will arrive.
-    take.markStopped();
-    return;
-  }
-  try {
-    take.recorder.stop();
-  } catch {
-    take.markStopped();
-  }
-}
-
-function releaseStream(deps: RecordingDeps, stream: MediaStream) {
-  if (deps.releaseStream) {
-    deps.releaseStream(stream);
-    return;
-  }
-  for (const track of stream.getTracks()) {
-    track.stop();
   }
 }
 

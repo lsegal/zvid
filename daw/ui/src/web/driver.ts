@@ -4,23 +4,27 @@
 // `fetch` behind the editor's `Client`, from a TypeScript `MockBackend`.
 
 import { Client } from "../ipc/client.ts";
-import type { TakeInfo, UiError, ZvidConfig } from "../ipc/types.ts";
-import { BackendError, MockBackend, rfc3339Utc } from "./mock-backend.ts";
+import type { ZvidConfig } from "../ipc/types.ts";
+import { type DesktopAction, invokeCommand } from "./driver-commands.ts";
+import {
+  errorResponse,
+  frameResponse,
+  json,
+  plain,
+} from "./driver-responses.ts";
+import {
+  BackendError,
+  MockBackend,
+  type PreviewFrame,
+} from "./mock-backend.ts";
+
+export { DEMO_CLIP, demoTakes } from "./demo-takes.ts";
+export type { DesktopAction } from "./driver-commands.ts";
 
 /** How long a long-poll waits before answering with nothing new. */
 const POLL_TIMEOUT_MS = 20_000;
 /** Preview frame interval of the simulation, as in the harness. */
 const FRAME_MS = 66;
-/** File the demo takes and new takes point at, as in the harness. */
-export const DEMO_CLIP = "demo-take-v2.mp4";
-/** Where the driver pretends to install the Live companion script. */
-const LIVE_SCRIPT_PATH = "User Library/Remote Scripts/ZVID_Capture";
-
-/** What the driver did on the desktop's behalf, oldest first. */
-export type DesktopAction =
-  | { action: "revealTake"; id: string }
-  | { action: "openPrivacySettings" }
-  | { action: "installLiveScript" };
 
 export type WebDriverOptions = {
   backend?: MockBackend;
@@ -91,78 +95,34 @@ export class WebDriver {
       }
     }
     if (host === "preview" && method === "GET") {
-      const frame =
-        path === ""
-          ? this.backend.preview.latest()
-          : path === "frame"
-            ? await this.backend.preview.poll(
-                Number(params.get("after") ?? 0),
-                this.pollTimeoutMs,
-                signal,
-              )
-            : undefined;
+      const frame = await this.previewFrame(path, params, signal);
       if (frame === undefined) return plain(404, "unknown URL");
-      if (!frame) return new Response(null, { status: 204 });
-      return new Response(frame.frame, {
-        headers: {
-          "Content-Type": frame.frame.type,
-          "Cache-Control": "no-store",
-          "X-Frame-Seq": String(frame.seq),
-        },
-      });
+      return frameResponse(frame);
     }
     return plain(404, "unknown URL");
   }) as typeof fetch;
 
+  /**
+   * The frame a zvid://preview request asks for: the latest one, or the next
+   * after a sequence number. Undefined for an unknown path.
+   */
+  private async previewFrame(
+    path: string,
+    params: URLSearchParams,
+    signal: AbortSignal | null | undefined,
+  ): Promise<PreviewFrame | null | undefined> {
+    if (path === "") return this.backend.preview.latest();
+    if (path !== "frame") return undefined;
+    return this.backend.preview.poll(
+      Number(params.get("after") ?? 0),
+      this.pollTimeoutMs,
+      signal,
+    );
+  }
+
   /** Runs an IPC command, as `Protocol::invoke` does. */
   invoke(command: string, args: unknown): unknown {
-    const id = (): string => {
-      const value = (args as { id?: unknown } | null)?.id;
-      if (typeof value !== "string") {
-        throw new BackendError(
-          "invalidRequest",
-          `${command} needs {"id": string}`,
-        );
-      }
-      return value;
-    };
-    const backend = this.backend;
-    switch (command) {
-      case "getStatus":
-        return backend.status();
-      case "listCameras":
-        return backend.cameras();
-      case "selectCamera":
-        backend.selectCamera(id());
-        return null;
-      case "refreshDevices":
-        return backend.refreshDevices();
-      case "arm":
-        backend.arm();
-        return null;
-      case "disarm":
-        backend.disarm();
-        return null;
-      case "listTakes":
-        return backend.takes();
-      case "revealTake": {
-        const take = backend.take(id());
-        if (!take) throw new BackendError("notFound", "unknown take");
-        if (take.missing) {
-          throw new BackendError("notFound", "the take's file is missing");
-        }
-        this.desktop.push({ action: "revealTake", id: take.id });
-        return null;
-      }
-      case "openPrivacySettings":
-        this.desktop.push({ action: "openPrivacySettings" });
-        return null;
-      case "installLiveScript":
-        this.desktop.push({ action: "installLiveScript" });
-        return { path: LIVE_SCRIPT_PATH };
-      default:
-        throw new BackendError("invalidRequest", `unknown command ${command}`);
-    }
+    return invokeCommand(this, command, args);
   }
 
   /** A client for the editor. Take posters are drawn in the page. */
@@ -229,60 +189,4 @@ class WebClient extends Client {
   override thumbUrl(id: string): string {
     return this.driver.posterUrl(id) ?? super.thumbUrl(id);
   }
-}
-
-/**
- * The harness's demo takes: two placed takes and one whose file moved away,
- * relative to `now`.
- */
-export function demoTakes(now = Date.now()): TakeInfo[] {
-  const take = (
-    id: string,
-    filename: string,
-    minutesAgo: number,
-    durationSec: number,
-    beats: number | null,
-  ): TakeInfo => ({
-    id,
-    filename,
-    createdAt: rfc3339Utc(now - minutesAgo * 60_000),
-    durationSec,
-    fileOffsetSec: durationSec / 6,
-    transportStartBeats: beats,
-    timeSignature: beats === null ? null : [4, 4],
-    unanchored: beats === null,
-    missing: filename !== DEMO_CLIP,
-  });
-  return [
-    take("demo-3", "moved-away.mp4", 26 * 60, 12, null),
-    take("demo-2", DEMO_CLIP, 10, 72, 0),
-    take("demo-1", DEMO_CLIP, 5, 36, 64),
-  ];
-}
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-function plain(status: number, text: string): Response {
-  return new Response(text, {
-    status,
-    headers: { "Content-Type": "text/plain" },
-  });
-}
-
-/** The status `Protocol` answers a failed command with. */
-function errorResponse(error: UiError): Response {
-  const status =
-    error.code === "invalidRequest"
-      ? 400
-      : error.code === "notFound"
-        ? 404
-        : error.code === "internal"
-          ? 500
-          : 409;
-  return json(status, error);
 }

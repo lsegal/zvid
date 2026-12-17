@@ -8,10 +8,23 @@
 // so trimming a clip does not flash an empty thumbnail. Object URLs are revoked
 // as soon as nothing wants or shows them.
 
-import { type ClipWarp, loopMediaTime, warpSourceTime } from "./clip-warp.ts";
+import type { ThumbnailSize } from "./thumbnail-cache-keys.ts";
+import {
+  needsDecode,
+  releaseEntries,
+  revokeEntries,
+  settleEntry,
+  shownKeysChanged,
+  type ThumbnailEntry,
+  type ThumbnailOwners,
+  updateShownKeys as updateOwnerShownKeys,
+} from "./thumbnail-cache-state.ts";
 
-// The pixel size a thumbnail is decoded at. The frame is scaled to cover it.
-export type ThumbnailSize = { width: number; height: number };
+export {
+  getClipThumbnailTimeSeconds,
+  getThumbnailCacheKey,
+  type ThumbnailSize,
+} from "./thumbnail-cache-keys.ts";
 
 export type ThumbnailRequest<M> = {
   key: string;
@@ -38,12 +51,6 @@ export type ThumbnailCache<M> = {
   clear: () => void;
 };
 
-type ThumbnailEntry = {
-  status: "pending" | "ready" | "failed";
-  sourceUrl: string;
-  url?: string;
-};
-
 export type ThumbnailCacheOptions<M> = {
   generate: (
     media: M,
@@ -61,46 +68,6 @@ export type ThumbnailCacheOptions<M> = {
 
 export const DEFAULT_THUMBNAIL_CONCURRENCY = 4;
 
-// A frame decoded at one size cannot stand in for another, so each size gets
-// its own key.
-export function getThumbnailCacheKey(
-  mediaId: string,
-  timeSeconds: number,
-  size?: ThumbnailSize,
-) {
-  const key = `${mediaId}:${timeSeconds.toFixed(3)}`;
-  return size ? `${key}@${size.width}x${size.height}` : key;
-}
-
-type ClipThumbnailTiming = {
-  trimStartSeconds: number;
-  sourceWindowStartSeconds: number;
-  sourceWindowEndSeconds: number;
-  warp?: ClipWarp;
-};
-
-// The source time of the first frame the compositor shows for a clip. That is
-// the clip's in-point, pulled inside its source window, since the compositor
-// shows nothing for times outside the window, and looped back to the media's
-// start past its end, as the compositor plays it. A warped clip's in-point
-// and window are in linear source time, so the in-point is mapped through its
-// warp markers, which needs the song's `bpm`, before it is looped.
-export function getClipThumbnailTimeSeconds(
-  clip: ClipThumbnailTiming,
-  mediaDurationSeconds: number,
-  bpm?: number,
-) {
-  const warp = clip.warp && bpm && bpm > 0 ? clip.warp : undefined;
-  const lower = Math.max(0, clip.sourceWindowStartSeconds);
-  const upper = clip.sourceWindowEndSeconds;
-  const time = Math.max(clip.trimStartSeconds, lower);
-  const linearTime = upper > lower ? Math.min(time, upper) : lower;
-  const sourceTime = warp
-    ? Math.max(0, warpSourceTime(warp, linearTime, bpm as number).seconds)
-    : linearTime;
-  return loopMediaTime(sourceTime, mediaDurationSeconds);
-}
-
 export function createThumbnailCache<M>({
   generate,
   revoke,
@@ -112,9 +79,7 @@ export function createThumbnailCache<M>({
 }: ThumbnailCacheOptions<M>): ThumbnailCache<M> {
   const entries = new Map<string, ThumbnailEntry>();
   const wanted = new Map<string, ThumbnailRequest<M>>();
-  // The key each owner currently asks for, and the key it last showed.
-  const currentKeyByOwner = new Map<string, string>();
-  const shownKeyByOwner = new Map<string, string>();
+  const owners: ThumbnailOwners = { current: new Map(), shown: new Map() };
   const queue: string[] = [];
   const listeners = new Set<() => void>();
   let running = 0;
@@ -128,7 +93,7 @@ export function createThumbnailCache<M>({
     get(key, owner) {
       return (
         readUrl(key) ??
-        (owner === undefined ? undefined : readUrl(shownKeyByOwner.get(owner)))
+        (owner === undefined ? undefined : readUrl(owners.shown.get(owner)))
       );
     },
   });
@@ -149,43 +114,20 @@ export function createThumbnailCache<M>({
     });
   }
 
-  function isSettled(key: string) {
-    const status = entries.get(key)?.status;
-    return status === "ready" || status === "failed";
-  }
-
-  // Owners show their current thumbnail once it has settled.
   function updateShownKeys() {
-    for (const [owner, key] of currentKeyByOwner) {
-      if (isSettled(key) || !shownKeyByOwner.has(owner)) {
-        shownKeyByOwner.set(owner, key);
-      }
-    }
-    for (const owner of shownKeyByOwner.keys()) {
-      if (!currentKeyByOwner.has(owner)) {
-        shownKeyByOwner.delete(owner);
-      }
-    }
+    updateOwnerShownKeys(owners, entries);
   }
 
   // Drops settled entries that nothing wants or shows. Pending entries stay so
   // a decode already running is not started twice; they are dropped when it
   // finishes, or skipped if it never started.
   function releaseUnused() {
-    const shownKeys = new Set(shownKeyByOwner.values());
-    let changed = false;
-    for (const [key, entry] of entries) {
-      if (entry.status === "pending" || wanted.has(key) || shownKeys.has(key)) {
-        continue;
-      }
-
-      if (entry.url) {
-        revoke(entry.url);
-      }
-      entries.delete(key);
-      changed = true;
-    }
-    return changed;
+    const shownKeys = new Set(owners.shown.values());
+    return releaseEntries(
+      entries,
+      (key) => wanted.has(key) || shownKeys.has(key),
+      revoke,
+    );
   }
 
   function pump() {
@@ -220,16 +162,12 @@ export function createThumbnailCache<M>({
     }
 
     running -= 1;
-    const entry = entries.get(request.key);
-    if (entry && wanted.has(request.key)) {
-      entry.status = url && !failed ? "ready" : "failed";
-      entry.url = url;
-    } else {
-      if (url) {
-        revoke(url);
-      }
-      entries.delete(request.key);
-    }
+    settleEntry(
+      entries,
+      request.key,
+      { url, failed, wanted: wanted.has(request.key) },
+      revoke,
+    );
 
     updateShownKeys();
     releaseUnused();
@@ -240,9 +178,9 @@ export function createThumbnailCache<M>({
   return {
     setWanted(requests) {
       wanted.clear();
-      currentKeyByOwner.clear();
+      owners.current.clear();
       for (const request of requests) {
-        currentKeyByOwner.set(request.owner, request.key);
+        owners.current.set(request.owner, request.key);
         if (!wanted.has(request.key)) {
           wanted.set(request.key, request);
         }
@@ -250,11 +188,7 @@ export function createThumbnailCache<M>({
 
       let changed = false;
       for (const [key, request] of wanted) {
-        const entry = entries.get(key);
-        if (
-          entry &&
-          !(entry.status === "failed" && entry.sourceUrl !== request.sourceUrl)
-        ) {
+        if (!needsDecode(entries.get(key), request.sourceUrl)) {
           continue;
         }
 
@@ -263,19 +197,10 @@ export function createThumbnailCache<M>({
         changed = true;
       }
 
-      const previousShown = new Map(shownKeyByOwner);
+      const previousShown = new Map(owners.shown);
       updateShownKeys();
-      if (
-        previousShown.size !== shownKeyByOwner.size ||
-        [...shownKeyByOwner].some(
-          ([owner, key]) => previousShown.get(owner) !== key,
-        )
-      ) {
-        changed = true;
-      }
-      if (releaseUnused()) {
-        changed = true;
-      }
+      changed = shownKeysChanged(previousShown, owners.shown) || changed;
+      changed = releaseUnused() || changed;
       if (changed) {
         notify();
       }
@@ -292,15 +217,10 @@ export function createThumbnailCache<M>({
       generation += 1;
       running = 0;
       queue.length = 0;
-      for (const entry of entries.values()) {
-        if (entry.url) {
-          revoke(entry.url);
-        }
-      }
-      entries.clear();
+      revokeEntries(entries, revoke);
       wanted.clear();
-      currentKeyByOwner.clear();
-      shownKeyByOwner.clear();
+      owners.current.clear();
+      owners.shown.clear();
       notify();
     },
   };

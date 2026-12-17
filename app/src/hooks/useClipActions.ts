@@ -7,16 +7,11 @@ import {
 import {
   type ClipClipboard,
   canPasteOntoLayer,
-  duplicateClip,
   withClipStacks,
 } from "../app/clip-ops.ts";
 import { isMultiClipboard } from "../app/multi-selection.ts";
 import { patchProjectState } from "../app/session-project.ts";
-import {
-  getClipDurationQ,
-  getClipEndQ,
-  getSelectionEndQ,
-} from "../app/timeline-math.ts";
+import { getClipEndQ, getSelectionEndQ } from "../app/timeline-math.ts";
 import type {
   ArrangementClip,
   Lane,
@@ -24,30 +19,17 @@ import type {
   SourceSpan,
   TimelineSelection,
 } from "../app/types.ts";
-import { getNextLaneNumber } from "../app/util.ts";
-import {
-  type CopyToLayerTarget,
-  canSplitAt,
-  copyClipToLayer,
-  resolvePasteLaneId,
-} from "../clip-menu.ts";
-import { addDefaultGain } from "../default-gain.ts";
-import {
-  copyClipEffects,
-  ensureLayerLayouts,
-  type SessionEffect,
-  sourceClipEffectTrackId,
-} from "../fx-stack";
-import { createLaneId } from "../lanes";
+import { canSplitAt, resolvePasteLaneId } from "../clip-menu.ts";
+import type { SessionEffect } from "../fx-stack";
 import type { ProjectHistoryAction } from "../project-history";
+import { copyClip, copyRange } from "../range-edit.ts";
+import { createSourceSpanCopyActions } from "./useClipActions-source-spans.ts";
 import {
-  copyClip,
-  copyRange,
-  pasteClipboard,
-  removeRangeFromLane,
-  resolveClipOverlaps,
-  withWindowTiming,
-} from "../range-edit.ts";
+  duplicateClipUpdater,
+  pasteClipboardUpdater,
+  removeSelectionRangeUpdater,
+  splitClipUpdater,
+} from "./useClipActions-updaters.ts";
 import type { MultiSelectionActions } from "./useMultiSelectionActions.ts";
 
 export type ClipActionsInputs = {
@@ -182,28 +164,7 @@ export function useClipActions({
     return dispatchProject({
       type: "commit",
       label,
-      updater: (current) => {
-        const splitClipIds = [splitClipId];
-        // A clip split around the range gives its right piece a copy of
-        // its stack.
-        const copies: Array<[string, string]> = [];
-        const clips = removeRangeFromLane(
-          current.clips,
-          selection.laneId,
-          selection.startQ,
-          getSelectionEndQ(selection),
-          current.bpm,
-          (source) => {
-            const id = splitClipIds.shift() ?? `window-${crypto.randomUUID()}`;
-            copies.push([source.id, id]);
-            return id;
-          },
-        );
-        return patchProjectState(current, {
-          clips,
-          effects: copyClipEffects(current.effects, copies),
-        });
-      },
+      updater: removeSelectionRangeUpdater(selection, splitClipId),
     });
   }
 
@@ -278,29 +239,12 @@ export function useClipActions({
     const committed = dispatchProject({
       type: "commit",
       label: "Paste clip",
-      updater: (current) => {
-        const ids = [...pastedClipIds];
-        const { clips, pasted } = pasteClipboard(
-          current.clips,
-          clipboard,
-          pasteLaneId,
-          pasteQ,
-          current.bpm,
-          () => ids.shift() ?? `window-${crypto.randomUUID()}`,
-        );
-        // Each pasted clip gets the stack its fragment was copied with.
-        return patchProjectState(current, {
-          clips,
-          effects: copyClipEffects(
-            current.effects,
-            pasted.map((clip, index) => [
-              clipboard.fragments[index].clip.id,
-              clip.id,
-            ]),
-            clipboard.effects,
-          ),
-        });
-      },
+      updater: pasteClipboardUpdater({
+        clipboard,
+        laneId: pasteLaneId,
+        atQ: pasteQ,
+        clipIds: pastedClipIds,
+      }),
     });
     if (!committed) {
       return;
@@ -315,7 +259,6 @@ export function useClipActions({
   }
 
   function splitArrangementClip(clip: ArrangementClip) {
-    const epsilon = 0.0001;
     const splitQ = playheadQRef.current;
     if (!canSplitAt(clip.startQ, getClipEndQ(clip, bpm), splitQ)) {
       setStatus(`Move the playhead inside ${clip.label} to split it.`);
@@ -326,45 +269,7 @@ export function useClipActions({
     const committed = dispatchProject({
       type: "commit",
       label: "Split clip",
-      updater: (current) => {
-        const sourceClip = current.clips.find((item) => item.id === clip.id);
-        if (!sourceClip) {
-          return current;
-        }
-
-        const sourceClipEndQ = getClipEndQ(sourceClip, current.bpm);
-        const leftDurationQ = splitQ - sourceClip.startQ;
-        const rightDurationQ = sourceClipEndQ - splitQ;
-        if (leftDurationQ <= epsilon || rightDurationQ <= epsilon) {
-          return current;
-        }
-
-        const leftClip = withWindowTiming(
-          sourceClip,
-          sourceClip.startQ,
-          leftDurationQ,
-          current.bpm,
-        );
-        const rightClip = withWindowTiming(
-          {
-            ...sourceClip,
-            id: splitClipId,
-          },
-          splitQ,
-          rightDurationQ,
-          current.bpm,
-        );
-
-        // Both halves keep the clip's stack.
-        return patchProjectState(current, {
-          clips: current.clips.flatMap((item) =>
-            item.id === sourceClip.id ? [leftClip, rightClip] : [item],
-          ),
-          effects: copyClipEffects(current.effects, [
-            [sourceClip.id, splitClipId],
-          ]),
-        });
-      },
+      updater: splitClipUpdater(clip.id, splitQ, splitClipId),
     });
     if (!committed) {
       return;
@@ -383,28 +288,7 @@ export function useClipActions({
     const committed = dispatchProject({
       type: "commit",
       label: "Duplicate clip",
-      updater: (current) => {
-        const sourceClip = current.clips.find((item) => item.id === clip.id);
-        if (!sourceClip) {
-          return current;
-        }
-
-        const duplicatedClip = duplicateClip(
-          sourceClip,
-          current.bpm,
-          duplicatedClipId,
-        );
-        return patchProjectState(current, {
-          clips: resolveClipOverlaps(
-            [...current.clips, duplicatedClip],
-            duplicatedClip,
-            current.bpm,
-          ),
-          effects: copyClipEffects(current.effects, [
-            [sourceClip.id, duplicatedClipId],
-          ]),
-        });
-      },
+      updater: duplicateClipUpdater(clip.id, duplicatedClipId),
     });
     if (!committed) {
       return;
@@ -414,71 +298,22 @@ export function useClipActions({
     setStatus(`Duplicated ${clip.label}.`);
   }
 
-  // A copied source clip pastes only into a source track, as the source clip
-  // with its stack.
-  function copySourceSpan(span: SourceSpan) {
-    if (multi.covers({ kind: "span", id: span.id })) {
-      multi.copy();
-      return;
-    }
-    const stackId = sourceClipEffectTrackId(span.id);
-    clipClipboardRef.current = {
-      fragments: [],
-      durationQ: getClipDurationQ(span, bpm),
-      sourceSpan: { ...span },
-      effects: effects.filter((effect) => effect.trackId === stackId),
-    };
-    setStatus(`Copied ${span.label}.`);
-  }
-
-  function copySourceSpanToLayer(span: SourceSpan, target: CopyToLayerTarget) {
-    if (target.kind === "auto") {
-      addSourceSpanToArrangement(span);
-      return;
-    }
-
-    const clip = createSourceSpanClip(span, "");
-    if (!clip) {
-      return;
-    }
-
-    const result = copyClipToLayer(
-      target,
-      lanes,
+  const { copySourceSpan, copySourceSpanToLayer } = createSourceSpanCopyActions(
+    {
+      addSourceSpanToArrangement,
+      bpm,
+      clipClipboardRef,
       clips,
-      clip,
-      () => ({
-        id: createLaneId(lanes),
-        name: `Layer ${getNextLaneNumber(lanes)}`,
-        colorIndex: -1,
-      }),
-      (nextClips, placed) => resolveClipOverlaps(nextClips, placed, bpm),
-    );
-    if (!result) {
-      setStatus("That layer no longer exists.");
-      return;
-    }
-
-    const committed = commitProjectChange("Copy clip to layer", (current) =>
-      patchProjectState(current, {
-        lanes: result.lanes,
-        clips: result.clips,
-        effects: addDefaultGain(
-          result.createdLane
-            ? ensureLayerLayouts(current.effects, [result.lane.id])
-            : current.effects,
-          { clips: [result.clip] },
-          current.mediaItems,
-        ),
-      }),
-    );
-    if (!committed) {
-      return;
-    }
-    setPendingSelection(null);
-    setSelectedClipId(result.clip.id);
-    setStatus(`Copied ${clip.label} to ${result.lane.name}.`);
-  }
+      commitProjectChange,
+      createSourceSpanClip,
+      effects,
+      lanes,
+      multi,
+      setPendingSelection,
+      setSelectedClipId,
+      setStatus,
+    },
+  );
 
   const clipActions = {
     copy: copyArrangementClip,
