@@ -45,7 +45,11 @@ describe("granularGrains", () => {
     );
     assert.equal(transposed.rate, 0.5);
     const [loud] = granularGrains([BASE_NOTE], params, BPM);
-    const [quiet] = granularGrains([{ ...BASE_NOTE, velocity: 32 }], params, BPM);
+    const [quiet] = granularGrains(
+      [{ ...BASE_NOTE, velocity: 32 }],
+      params,
+      BPM,
+    );
     assert.ok(Math.abs(quiet.level - (loud.level * 32) / 127) < 1e-9);
     assert.ok(loud.level <= GRANULAR_VOICE_LEVEL);
     // A note twice as long plays a cloud about twice as long.
