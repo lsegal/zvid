@@ -18,7 +18,9 @@ import {
   exportContainer,
   FRAME_RATES,
   initialCustomBitrateMbps,
+  MAX_CANVAS_DIMENSION,
   MAX_CUSTOM_BITRATE_MBPS,
+  MIN_CANVAS_DIMENSION,
   MIN_CUSTOM_BITRATE_MBPS,
   matchCanvasPreset,
   matchFrameRate,
@@ -147,7 +149,8 @@ export function ExportSettingsForm({
           <input
             aria-label="Width"
             className="export-settings__number"
-            min={2}
+            max={MAX_CANVAS_DIMENSION}
+            min={MIN_CANVAS_DIMENSION}
             onChange={(event) =>
               update({ canvasWidth: numberValue(event.target.value) })
             }
@@ -161,7 +164,8 @@ export function ExportSettingsForm({
           <input
             aria-label="Height"
             className="export-settings__number"
-            min={2}
+            max={MAX_CANVAS_DIMENSION}
+            min={MIN_CANVAS_DIMENSION}
             onChange={(event) =>
               update({ canvasHeight: numberValue(event.target.value) })
             }

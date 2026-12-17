@@ -27,8 +27,10 @@ import {
   FRAME_RATES,
   hasSessionSettingsErrors,
   initialCustomBitrateMbps,
+  MAX_CANVAS_DIMENSION,
   MAX_CUSTOM_BITRATE_MBPS,
   MAX_FPS,
+  MIN_CANVAS_DIMENSION,
   MIN_CUSTOM_BITRATE_MBPS,
   MIN_FPS,
   matchCanvasPreset,
@@ -186,7 +188,8 @@ function CanvasSizeField({
         aria-invalid={!!error}
         aria-label={`Canvas ${axis}`}
         className="session-settings__input"
-        min={16}
+        max={MAX_CANVAS_DIMENSION}
+        min={MIN_CANVAS_DIMENSION}
         onChange={(event) =>
           setDraft((current) =>
             resizeCanvas(
