@@ -313,6 +313,24 @@ export function snapExportQ(
 }
 
 /**
+ * The next beat line after `q` (`direction` 1) or the previous one before
+ * it (-1). From a beat, that's one beat away; from between beats, it's the
+ * adjacent line, so a step never skips a beat. Never before the start.
+ */
+export function stepExportBeat(q: number, direction: 1 | -1, beatQ: number) {
+  if (!(beatQ > 0)) {
+    return Math.max(0, q);
+  }
+  // Treat a position within float noise of a beat as on that beat.
+  const beats = q / beatQ;
+  const nearest = Math.round(beats);
+  const position = Math.abs(beats - nearest) < 1e-6 ? nearest : beats;
+  const target =
+    direction > 0 ? Math.floor(position) + 1 : Math.ceil(position) - 1;
+  return Math.max(0, target * beatQ);
+}
+
+/**
  * The range with one marker moved to `q`, kept at least one frame from the
  * other marker so the range never inverts or empties.
  */

@@ -12,6 +12,7 @@ import {
   moveExportMarker,
   snapExportQ,
   snapToFrame,
+  stepExportBeat,
 } from "../export-options.ts";
 import { MainWaveform } from "../MainWaveform";
 import type { MediaItem } from "../media";
@@ -150,9 +151,13 @@ export function ExportRangeTimeline({
       return;
     }
     event.preventDefault();
-    const step = event.shiftKey ? minimumQ : beatQ;
     const from = kind === "in" ? range.inQ : range.outQ;
-    moveMarker(kind, from + direction * step, event.shiftKey);
+    if (event.shiftKey || !(beatQ > 0)) {
+      moveMarker(kind, from + direction * minimumQ, true);
+      return;
+    }
+    const target = Math.min(stepExportBeat(from, direction, beatQ), spanQ);
+    onRangeChange(moveExportMarker(range, kind, target, minimumQ));
   }
 
   const marker = (kind: "in" | "out", px: number, label: string) => (
