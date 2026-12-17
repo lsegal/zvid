@@ -298,10 +298,12 @@ describe(MobileShellChrome.name, { timeout: PLAYWRIGHT_TEST_TIMEOUT }, () => {
 
     // The monitor's own height came from its width, so the panel cropped the
     // foot of the frame (#1791).
-    test.each([
+    const FRAMES: [string, number, number][] = [
       ["16:9", 1920, 1080],
       ["9:16", 1080, 1920],
-    ])("fits a whole %s frame above the transport", async (_, canvasWidth, canvasHeight) => {
+    ];
+    const FITS_FRAME = "fits a whole %s frame above the transport";
+    test.each(FRAMES)(FITS_FRAME, async (_, canvasWidth, canvasHeight) => {
       await usePhone(PHONE_LANDSCAPE_VIEWPORT);
       await renderApp();
       await callZvid("update_session", { canvasWidth, canvasHeight });
