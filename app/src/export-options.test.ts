@@ -20,6 +20,7 @@ import {
   resetExportSettings,
   snapExportQ,
   snapToFrame,
+  stepExportBeat,
   switchExportExtension,
   validateExportOptions,
 } from "./export-options.ts";
@@ -193,6 +194,21 @@ describe("markers", () => {
       Math.abs(snapExportQ(2.4, { ...snap, free: true }) - 36 / 15) < 1e-9,
     );
     assert.equal(snapExportQ(-1, { ...snap, free: false }), 0);
+  });
+
+  it("step to the adjacent beat line, never past it", () => {
+    assert.equal(stepExportBeat(1.2, -1, 1), 1);
+    assert.equal(stepExportBeat(1.6, 1, 1), 2);
+    assert.equal(stepExportBeat(7.4, -1, 1), 7);
+    // From a beat, exactly one beat, even with float noise.
+    assert.equal(stepExportBeat(2, 1, 1), 3);
+    assert.equal(stepExportBeat(2, -1, 1), 1);
+    assert.equal(stepExportBeat(3 - 1e-12, 1, 1), 4);
+    assert.equal(stepExportBeat(1.5, 1, 0.5), 2);
+    assert.equal(stepExportBeat(1.2, -1, 0.5), 1);
+    // Never before the start.
+    assert.equal(stepExportBeat(0, -1, 1), 0);
+    assert.equal(stepExportBeat(0.4, -1, 1), 0);
   });
 
   it("keep at least one frame between In and Out", () => {
