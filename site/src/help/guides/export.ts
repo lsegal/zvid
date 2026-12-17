@@ -37,11 +37,19 @@ export const exportGuide: Guide = {
             "Or type them: `mm:ss:ff`, `hh:mm:ss:ff`, `ss:ff` or plain seconds. **Reset range** goes back to the default.",
             "The last field of a timecode is frames, and must be below the frame rate: `0:30` is rejected at 15 fps but valid at 30. A typed value snaps to the nearest frame, and anything that doesn't parse quietly reverts to the previous value.",
             "In and Out always stay at least one frame apart. Typing In past Out, or Out before In, puts it one frame from the other marker. Out can go past the end of the content; the frames after it are black and silent.",
-            "Press [[I]] and [[O]] to set them at the playhead, [[Space]] to play, and [[Enter]] to export.",
+            "The markers are sliders, so [[Tab]] reaches them too. With one focused, [[←]] / [[→]] moves it by a beat and [[Shift]] + [[←]] / [[→]] by a frame.",
+            "Click or drag anywhere else on the strip to scrub the preview playhead.",
+            "Press [[I]] and [[O]] to set them at the playhead and [[Space]] to play. These keys type as usual while you're in a text field, such as the file name or a timecode.",
+            "[[Enter]] exports when focus isn't on a text field, button, dropdown or marker.",
             "The transport steps by frames, jumps to In and Out, and can loop the range.",
             "By default the range runs from the first clip to the session length, or the end of the last clip.",
             "In and Out keep their musical positions when you change the frame rate, so the timecode readout and frame count change with it.",
+            "Timecode readouts count minutes past 60 instead of rolling into hours: an hour and a quarter in reads `75:00:00`, not `01:15:00:00`. Typed values can still use `hh:mm:ss:ff`.",
           ],
+        },
+        {
+          type: "note",
+          text: "At 23.976, 29.97 and 59.94 fps the timecode is non-drop and follows the clock. Frames are numbered from `00` within each real second, so most seconds hold 24, 30 or 60 frames and every so often one holds a frame fewer. At 29.97 fps, second 33 runs `00:33:00` to `00:33:28`, and the next frame is `00:34:00`. Typing a timecode back exactly as it's displayed puts In or Out on that same frame.",
         },
       ],
     },
@@ -56,11 +64,11 @@ export const exportGuide: Guide = {
           rows: [
             [
               "Resolution",
-              "1080p 16:9, 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom width × height",
+              "1080p 16:9, 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom width × height. Each side must be a whole, even number of pixels from 16 to 7680; otherwise the dialog shows `Enter a whole number of pixels.`, `Must be 16–7680 px.` or `Must be even for video encoders.`",
             ],
             [
               "Frame rate",
-              "23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, plus the session's own rate when it is a custom one",
+              "23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, plus the session's own rate when it is a custom one. A custom session rate can be anything from 1 to 240 fps.",
             ],
             [
               "Video codec",
@@ -68,7 +76,7 @@ export const exportGuide: Guide = {
             ],
             [
               "Quality",
-              "Low, Medium, High or Custom. High is 12 Mbps at 1080p 30 fps and scales with size and frame rate; Medium is 60% of that and Low 35%. Custom takes a bitrate in Mbps, from 0.5 up in steps of 0.5.",
+              "Low, Medium, High or Custom. High is 12 Mbps at 1080p 30 fps and scales with size and frame rate; Medium is 60% of that and Low 35%. Custom takes a bitrate in Mbps, from 0.5 to 200 in steps of 0.5. Outside that range the dialog shows `Bitrate must be at least 0.5 Mbps.` or `Bitrate must be at most 200 Mbps.`",
             ],
             ["Audio", "128, 192, 256 or 320 kbps, at 44.1 or 48 kHz"],
             [

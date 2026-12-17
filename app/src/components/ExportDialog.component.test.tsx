@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { type Locator, page } from "vitest/browser";
+import { type Locator, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { INITIAL_PROJECT_STATE, signatureById } from "../app/constants.ts";
 import type { ProjectState } from "../app/types.ts";
@@ -202,6 +202,50 @@ describe("ExportDialog", () => {
     await expect.element(exportButton).toBeEnabled();
     await expect.element(dialog.getByText("200 Mbps")).toBeVisible();
     await expect.element(dialog.getByText(/≈/)).toBeVisible();
+  });
+
+  // Letters typed into a dropdown are its type-ahead, so they leave In and
+  // Out alone, and Space plays the preview without opening the list (#1976).
+  test("its dropdowns keep their keys from the range shortcuts", {
+    timeout: 60_000,
+  }, async () => {
+    await setViewport({ width: 1600, height: 1200 });
+    await render(<ExportHost />);
+    const dialog = await openExportDialog();
+    const inField = dialog.getByLabelText("In timecode");
+    const outField = dialog.getByLabelText("Out timecode");
+    await inField.fill("1");
+    await userEvent.keyboard("{Enter}");
+    const inValue = (inField.element() as HTMLInputElement).value;
+    const outValue = (outField.element() as HTMLInputElement).value;
+    expect(inValue).not.toBe("00:00:00");
+
+    // A focused dropdown, with its list closed.
+    const codec = dialog.getByRole("combobox", { name: "Video codec" });
+    (codec.element() as HTMLElement).focus();
+    await userEvent.keyboard("o");
+    await userEvent.keyboard("i");
+    await expect.element(outField).toHaveValue(outValue);
+    await expect.element(inField).toHaveValue(inValue);
+
+    // Space plays the preview and leaves the list closed.
+    const body = dialog.element().querySelector(".export-dialog__body");
+    (codec.element() as HTMLElement).focus();
+    await userEvent.keyboard(" ");
+    await expect.poll(() => body?.getAttribute("data-playing")).toBe("true");
+    expect(page.getByRole("listbox").elements()).toHaveLength(0);
+    await userEvent.keyboard(" ");
+    await expect.poll(() => body?.getAttribute("data-playing")).toBe("false");
+
+    // An open list's type-ahead.
+    await frameRate(dialog).click();
+    await expect.element(page.getByRole("listbox")).toBeVisible();
+    await userEvent.keyboard("o");
+    await userEvent.keyboard("i");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+    await expect.element(outField).toHaveValue(outValue);
+    await expect.element(inField).toHaveValue(inValue);
   });
 
   describe("Share", () => {
