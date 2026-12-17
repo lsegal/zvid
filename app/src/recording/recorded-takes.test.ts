@@ -60,9 +60,7 @@ const globals = globalThis as unknown as {
   fakeMediabunny?: FakeMediabunny;
 };
 
-function fakeMediabunny(
-  init: FakeMediabunny["init"],
-): FakeMediabunny {
+function fakeMediabunny(init: FakeMediabunny["init"]): FakeMediabunny {
   const fake: FakeMediabunny = { built: [], init };
   globals.fakeMediabunny = fake;
   return fake;
@@ -262,10 +260,10 @@ describe("addRecordedMidiTakes", () => {
       { trackId: "gone", id: "midi-gone", startQ: 0, durationQ: 4, notes: [] },
       { trackId: "mic", id: "midi-kept", startQ: 0, durationQ: 4, notes: [] },
     ]);
-    assert.deepEqual(
-      next.sourceSpans.map((span) => span.id).sort(),
-      ["midi-kept", "span-old"],
-    );
+    assert.deepEqual(next.sourceSpans.map((span) => span.id).sort(), [
+      "midi-kept",
+      "span-old",
+    ]);
   });
 
   it("returns the project unchanged when every take's track is gone", () => {
