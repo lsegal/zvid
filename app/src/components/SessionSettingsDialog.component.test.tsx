@@ -4,6 +4,8 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import {
   DEFAULT_SESSION_SETTINGS,
+  MAX_CANVAS_DIMENSION,
+  MIN_CANVAS_DIMENSION,
   type SessionSettings,
 } from "../session-settings";
 import {
@@ -141,6 +143,20 @@ describe("SessionSettingsDialog", () => {
     await expect.element(apply).toBeEnabled();
     await apply.click();
     expect(applied[0]).toMatchObject({ fps: 120 });
+  });
+
+  test("bounds the canvas size inputs to the sizes validation accepts", async () => {
+    await renderDialog(true);
+    const settings = dialog();
+    for (const label of ["Canvas width", "Canvas height"]) {
+      const input = settings.getByLabelText(label);
+      await expect
+        .element(input)
+        .toHaveAttribute("min", String(MIN_CANVAS_DIMENSION));
+      await expect
+        .element(input)
+        .toHaveAttribute("max", String(MAX_CANVAS_DIMENSION));
+    }
   });
 
   test("validates sizes, and Cancel applies nothing", async () => {

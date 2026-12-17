@@ -8,6 +8,10 @@ import { setViewport } from "../component-test/viewport.ts";
 import { createFillClip } from "../fill-clip.ts";
 import type { Harness, SaveTarget } from "../harness/contracts.ts";
 import { useExport, useExportState } from "../hooks/useExport.ts";
+import {
+  MAX_CANVAS_DIMENSION,
+  MIN_CANVAS_DIMENSION,
+} from "../session-settings.ts";
 import { ExportDialog } from "./ExportDialog";
 
 // Export opens a dialog pre-filled with the Session Settings, where the
@@ -139,6 +143,24 @@ describe("ExportDialog", () => {
       .element(dialog.getByLabelText("File name"))
       .toHaveValue(expect.stringMatching(/\.mp4$/));
     expect(modifiedDots(dialog).elements()).toHaveLength(0);
+  });
+
+  test("bounds Width and Height to the canvas sizes validation accepts", {
+    timeout: 60_000,
+  }, async () => {
+    await setViewport({ width: 1600, height: 1200 });
+    await render(<ExportHost />);
+
+    const dialog = await openExportDialog();
+    for (const label of ["Width", "Height"]) {
+      const input = dialog.getByLabelText(label, { exact: true });
+      await expect
+        .element(input)
+        .toHaveAttribute("min", String(MIN_CANVAS_DIMENSION));
+      await expect
+        .element(input)
+        .toHaveAttribute("max", String(MAX_CANVAS_DIMENSION));
+    }
   });
 
   test("rejects a custom bitrate below 0.5 Mbps", {
