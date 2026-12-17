@@ -25,8 +25,10 @@ import {
 } from "./export-options.ts";
 import {
   DEFAULT_SESSION_SETTINGS,
+  FRAME_RATES,
   type SessionSettings,
 } from "./session-settings.ts";
+import { formatTimecode } from "./timeline-format.ts";
 
 const BPM = 120;
 const session: SessionSettings = {
@@ -282,6 +284,42 @@ describe("estimates and formatting", () => {
     const fourFour = { numerator: 4, denominator: 4 };
     assert.equal(formatMusicalLength(9.5, fourFour), "2.1.2");
     assert.equal(formatMusicalLength(0, fourFour), "0.0.0");
+  });
+
+  it("shows frame-aligned times as their own frame (#1969)", () => {
+    const at24 = snapToFrame((98 / 24) * (BPM / 60), 24, BPM);
+    assert.equal(formatTimecode(at24 * (60 / BPM), 24), "00:04:02");
+    const at30 = parseTimecode("00:04:02", 30) ?? Number.NaN;
+    assert.equal(formatTimecode(at30, 30), "00:04:02");
+  });
+
+  it("lands typed NTSC timecodes on the frame that shows them (#1969)", () => {
+    // Frame 510 at 29.97 fps is 17.017 s, shown as 00:17:00.
+    const fps = 30000 / 1001;
+    assert.equal(formatTimecode(510 / fps, fps), "00:17:00");
+    const seconds = parseTimecode("00:17:00", fps) ?? Number.NaN;
+    assert.equal(Math.round(seconds * fps), 510);
+  });
+
+  it("round-trips every frame through format and parse at every rate", () => {
+    for (const { label, value: fps } of FRAME_RATES) {
+      for (const bpm of [97, 120, 140.5]) {
+        for (let frame = 0; frame < 2000; frame += 1) {
+          const q = snapToFrame(
+            ((frame / fps) * bpm) / 60 + 1e-4 / fps,
+            fps,
+            bpm,
+          );
+          const shown = formatTimecode((q * 60) / bpm, fps);
+          const parsed = parseTimecode(shown, fps) ?? Number.NaN;
+          const typedQ = snapToFrame((parsed * bpm) / 60, fps, bpm);
+          const where = `${label} fps, ${bpm} bpm, frame ${frame} (${shown})`;
+          assert.equal(Math.round((q * 60 * fps) / bpm), frame, where);
+          assert.equal(formatTimecode((typedQ * 60) / bpm, fps), shown, where);
+          assert.ok(Math.abs(typedQ - q) < 1e-9, where);
+        }
+      }
+    }
   });
 
   it("snaps positions to whole frames", () => {

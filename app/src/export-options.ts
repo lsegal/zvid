@@ -18,6 +18,7 @@ import {
   validateSessionSettings,
   videoBitrateMbps,
 } from "./session-settings.ts";
+import { timecodeLabelFrame } from "./timeline-format.ts";
 
 export type ExportRange = {
   // The range to render, in quarter notes on the session timeline.
@@ -395,7 +396,10 @@ export function parseTimecode(text: string, fps: number) {
   if (parts.length > 1 && seconds >= 60) {
     return undefined;
   }
-  return hours * 3600 + minutes * 60 + seconds + frames / frameRate;
+  // Invert formatTimecode's labels so a typed timecode lands on the frame
+  // that shows it, even at NTSC rates where frames straddle whole seconds.
+  const second = hours * 3600 + minutes * 60 + seconds;
+  return timecodeLabelFrame(second, frames, frameRate) / frameRate;
 }
 
 /** A length in quarter notes as `bars.beats.sixteenths`, all counted from 0. */
