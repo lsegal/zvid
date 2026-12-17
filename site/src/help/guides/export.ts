@@ -41,7 +41,12 @@ export const exportGuide: Guide = {
             "The transport steps by frames, jumps to In and Out, and can loop the range.",
             "By default the range runs from the first clip to the session length, or the end of the last clip.",
             "In and Out keep their musical positions when you change the frame rate, so the timecode readout and frame count change with it.",
+            "Timecode readouts count minutes past 60 instead of rolling into hours: an hour and a quarter in reads `75:00:00`, not `01:15:00:00`. Typed values can still use `hh:mm:ss:ff`.",
           ],
+        },
+        {
+          type: "note",
+          text: "At 23.976, 29.97 and 59.94 fps the timecode is non-drop and follows the clock. Frames are numbered from `00` within each real second, so most seconds hold 24, 30 or 60 frames and every so often one holds a frame fewer. At 29.97 fps, second 33 runs `00:33:00` to `00:33:28`, and the next frame is `00:34:00`.",
         },
       ],
     },
@@ -56,11 +61,11 @@ export const exportGuide: Guide = {
           rows: [
             [
               "Resolution",
-              "1080p 16:9, 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom width × height",
+              "1080p 16:9, 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom width × height. Each side must be a whole, even number of pixels from 16 to 7680; otherwise the dialog shows `Enter a whole number of pixels.`, `Must be 16–7680 px.` or `Must be even for video encoders.`",
             ],
             [
               "Frame rate",
-              "23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, plus the session's own rate when it is a custom one",
+              "23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps, plus the session's own rate when it is a custom one. A custom session rate can be anything from 1 to 240 fps.",
             ],
             [
               "Video codec",
@@ -68,7 +73,7 @@ export const exportGuide: Guide = {
             ],
             [
               "Quality",
-              "Low, Medium, High or Custom. High is 12 Mbps at 1080p 30 fps and scales with size and frame rate; Medium is 60% of that and Low 35%. Custom takes a bitrate in Mbps, from 0.5 up in steps of 0.5.",
+              "Low, Medium, High or Custom. High is 12 Mbps at 1080p 30 fps and scales with size and frame rate; Medium is 60% of that and Low 35%. Custom takes a bitrate in Mbps, from 0.5 to 200 in steps of 0.5. Outside that range the dialog shows `Bitrate must be at least 0.5 Mbps.` or `Bitrate must be at most 200 Mbps.`",
             ],
             ["Audio", "128, 192, 256 or 320 kbps, at 44.1 or 48 kHz"],
             [
