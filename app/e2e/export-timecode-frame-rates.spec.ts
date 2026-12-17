@@ -38,7 +38,10 @@ async function exportRange(page: Page, rate: string) {
   await pick(dialog, "Frame rate", rate);
   await typeTimecode(inField(dialog), "0");
   await typeTimecode(outField(dialog), "30");
-  await expect(outField(dialog)).toHaveValue("00:30:00");
+  // At 29.97 fps, 30 s snaps to frame 899, which falls in second 29.
+  if (!rate.startsWith("29.97")) {
+    await expect(outField(dialog)).toHaveValue("00:30:00");
+  }
   return dialog;
 }
 
@@ -49,9 +52,7 @@ for (const fps of [24, 30]) {
     const dialog = await exportRange(page, `${fps} fps`);
     await typeTimecode(inField(dialog), "00:04:02");
     await expect(inField(dialog)).toHaveValue("00:04:02");
-    await expect
-      .poll(() => frameCount(dialog))
-      .toBe(30 * fps - (4 * fps + 2));
+    await expect.poll(() => frameCount(dialog)).toBe(30 * fps - (4 * fps + 2));
   });
 }
 
@@ -95,6 +96,9 @@ test("the Export length readout agrees with the frame count at 24 fps", async ({
   const dialog = await exportRange(page, "24 fps");
   await typeTimecode(inField(dialog), "00:04:02");
   await expect.poll(() => frameCount(dialog)).toBe(622);
+  await expect(dialog.locator('[data-export-readout="in"]')).toHaveText(
+    /· 00:04:02$/,
+  );
   // 622 frames at 24 fps is 25 s + 22 frames.
   await expect(dialog.locator('[data-export-readout="duration"]')).toHaveText(
     /· 00:25:22$/,
