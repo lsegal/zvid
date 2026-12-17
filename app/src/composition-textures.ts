@@ -1,21 +1,34 @@
 import {
   FILL_RASTER,
-  RasterCache,
   type RasterExtent,
   type RasterKind,
   type RasterSize,
   TEXT_RASTER,
 } from "./composition-raster-cache.ts";
-import { type FillPaint, rasterizeFillPaint } from "./fill-paint.ts";
 import {
-  type ImageFrame,
-  type ImageMediaRef,
-  imageFrameAt,
-} from "./image-media-frames.ts";
+  getOrCreateTexture,
+  type SourceTextures,
+} from "./composition-texture-store.ts";
+import { type FillPaint, rasterizeFillPaint } from "./fill-paint.ts";
 import { renderStats } from "./render-stats.ts";
 import { isFontFaceReady, resolveFontFace } from "./text-fonts.ts";
-import { createTextCanvas, drawText, type TextCanvas } from "./text-render.ts";
+import { createTextCanvas, drawText } from "./text-render.ts";
 import type { TextStyle } from "./text-style.ts";
+
+export {
+  imageFrameOf,
+  type MediaSource,
+  uploadMediaTexture,
+  uploadVideoTexture,
+} from "./composition-media-textures.ts";
+export {
+  beginTextureDraw,
+  createSourceTextures,
+  releaseAllTextures,
+  releaseTexture,
+  type SourceTextures,
+  TEXTURE_GRACE_DRAWS,
+} from "./composition-texture-store.ts";
 
 // Fill textures are drawn at most this many pixels on a side; the linear
 // filter smooths gradients when the band is larger.
@@ -24,354 +37,6 @@ const MAX_FILL_TEXTURE_SIZE = 512;
 // Gradient fills drawn recently, by paint and size, so many clips filled
 // alike, such as a grid of dots, draw their gradient once.
 const FILL_RASTERS_KEPT = 16;
-
-// A source's texture is deleted once this many compositions have been drawn
-// without it, so hiding a clip for a moment doesn't redraw its texture.
-export const TEXTURE_GRACE_DRAWS = 120;
-
-// While playing, a video's frame callbacks name each new frame. When they
-// have not run for this long, its time names the frame instead.
-const FRAME_CALLBACK_STALE_MS = 200;
-
-// What a video texture's storage was allocated at, and the frame it holds:
-// the element's source (null when unknown, so the next draw uploads), its
-// presented-frame count, and its time, or -1 while frame callbacks name
-// the frame instead.
-type VideoUpload = {
-  width: number;
-  height: number;
-  source: string | null;
-  count: number;
-  time: number;
-};
-
-// The texture each media, fill or text source is drawn from.
-export type SourceTextures = {
-  gl: WebGLRenderingContext;
-  textureMap: Map<string, WebGLTexture>;
-  readyTextureIds: Set<string>;
-  // The rasters each fill or text source has drawn, so it is only redrawn
-  // when its paint, text or size changes.
-  rasters: RasterCache;
-  // Compositions drawn, and the one each texture was last used in.
-  drawCount: number;
-  textureLastDrawn: Map<string, number>;
-  videoUploads: Map<string, VideoUpload>;
-  // The picture each image clip's texture holds.
-  imageUploads: Map<string, TexImageSource>;
-  // The size each text raster's texture storage was allocated at, so a
-  // redraw at the same size writes into it rather than reallocating.
-  textStorage: Map<string, { width: number; height: number }>;
-  // The canvas text is drawn into before it is uploaded, reused across
-  // redraws and resized only when the box changes.
-  textCanvas: TextCanvas | undefined;
-  // Recently drawn gradient pixels, by paint and size, least recent first.
-  fillPixels: Map<string, ReturnType<typeof rasterizeFillPaint>>;
-};
-
-export function createSourceTextures(gl: WebGLRenderingContext) {
-  return {
-    gl,
-    textureMap: new Map<string, WebGLTexture>(),
-    readyTextureIds: new Set<string>(),
-    rasters: new RasterCache(),
-    drawCount: 0,
-    textureLastDrawn: new Map<string, number>(),
-    videoUploads: new Map<string, VideoUpload>(),
-    imageUploads: new Map<string, TexImageSource>(),
-    textStorage: new Map<string, { width: number; height: number }>(),
-    textCanvas: undefined as TextCanvas | undefined,
-    fillPixels: new Map<string, ReturnType<typeof rasterizeFillPaint>>(),
-  };
-}
-
-function getOrCreateTexture(textures: SourceTextures, id: string) {
-  textures.textureLastDrawn.set(id, textures.drawCount);
-  const existing = textures.textureMap.get(id);
-  if (existing) {
-    return existing;
-  }
-
-  const { gl } = textures;
-  const texture = gl.createTexture();
-  if (!texture) {
-    throw new Error("Failed to allocate WebGL texture.");
-  }
-
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  textures.textureMap.set(id, texture);
-  return texture;
-}
-
-// Deletes a source's texture and everything known about what it holds.
-export function releaseTexture(textures: SourceTextures, id: string) {
-  const texture = textures.textureMap.get(id);
-  if (texture) {
-    textures.gl.deleteTexture(texture);
-  }
-  textures.textureMap.delete(id);
-  textures.readyTextureIds.delete(id);
-  textures.rasters.release(id);
-  textures.textureLastDrawn.delete(id);
-  textures.videoUploads.delete(id);
-  textures.imageUploads.delete(id);
-  textures.textStorage.delete(id);
-}
-
-export function releaseAllTextures(textures: SourceTextures) {
-  for (const texture of textures.textureMap.values()) {
-    textures.gl.deleteTexture(texture);
-  }
-  textures.textureMap.clear();
-  textures.readyTextureIds.clear();
-  textures.rasters.clear();
-  textures.textureLastDrawn.clear();
-  textures.videoUploads.clear();
-  textures.imageUploads.clear();
-  textures.textStorage.clear();
-  textures.textCanvas = undefined;
-  textures.fillPixels.clear();
-}
-
-// Starts drawing a composition: deletes the textures of videos no longer in
-// `mediaRefs` and of sources not drawn in the last `graceDraws` draws.
-export function beginTextureDraw(
-  textures: SourceTextures,
-  mediaRefs: Map<string, HTMLMediaElement>,
-  graceDraws = TEXTURE_GRACE_DRAWS,
-) {
-  textures.drawCount += 1;
-  for (const id of textures.videoUploads.keys()) {
-    if (!mediaRefs.has(id)) {
-      releaseTexture(textures, id);
-    }
-  }
-  for (const [id, drawn] of textures.textureLastDrawn) {
-    if (textures.drawCount - drawn > graceDraws) {
-      releaseTexture(textures, id);
-    }
-  }
-}
-
-// How many frames each video has presented, and when it last did, from its
-// frame callbacks.
-type PresentedFrames = { count: number; at: number };
-const presentedFrames = new WeakMap<HTMLVideoElement, PresentedFrames>();
-
-function watchPresentedFrames(element: HTMLVideoElement) {
-  const known = presentedFrames.get(element);
-  if (known) {
-    return known;
-  }
-  const watched: PresentedFrames = {
-    count: -1,
-    at: Number.NEGATIVE_INFINITY,
-  };
-  presentedFrames.set(element, watched);
-  if (typeof element.requestVideoFrameCallback === "function") {
-    const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
-      watched.count = metadata.presentedFrames;
-      watched.at = performance.now();
-      element.requestVideoFrameCallback(onFrame);
-    };
-    element.requestVideoFrameCallback(onFrame);
-  }
-  return watched;
-}
-
-// The time that, with its source and presented-frame count, names the
-// frame `element` shows: -1 while it plays, as its frame callbacks count
-// each new frame and a draw between two frames names the same one; its
-// time when paused or without callbacks. The count also catches a frame
-// presented late after a seek. These are compared field by field, so no
-// name is built each draw.
-function presentedFrameTime(
-  element: HTMLVideoElement,
-  watched: PresentedFrames,
-) {
-  return !element.paused &&
-    performance.now() - watched.at < FRAME_CALLBACK_STALE_MS
-    ? -1
-    : element.currentTime;
-}
-
-// Uploads the media element's current frame into the source's texture,
-// unless it already holds that frame. Storage is allocated once per video
-// size and each frame written into it. Returns undefined when the element
-// has never had a frame to show.
-export function uploadVideoTexture(
-  textures: SourceTextures,
-  sourceKey: string,
-  media: { width?: number; height?: number },
-  mediaElement: HTMLVideoElement,
-) {
-  const { gl } = textures;
-  const texture = getOrCreateTexture(textures, sourceKey);
-  let upload = textures.videoUploads.get(sourceKey);
-  if (!upload) {
-    upload = { width: 0, height: 0, source: null, count: 0, time: 0 };
-    textures.videoUploads.set(sourceKey, upload);
-  }
-  const hasDecodedFrame =
-    mediaElement.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-    (mediaElement.videoWidth > 0 || Boolean(media.width)) &&
-    (mediaElement.videoHeight > 0 || Boolean(media.height));
-
-  if (hasDecodedFrame) {
-    textures.readyTextureIds.add(sourceKey);
-  } else if (!textures.readyTextureIds.has(sourceKey)) {
-    return undefined;
-  }
-
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  if (!hasDecodedFrame) {
-    return texture;
-  }
-
-  const watched = watchPresentedFrames(mediaElement);
-  const source = mediaElement.currentSrc || mediaElement.src;
-  const time = presentedFrameTime(mediaElement, watched);
-  const { videoWidth: width, videoHeight: height } = mediaElement;
-  if (upload.width !== width || upload.height !== height) {
-    if (width > 0 && height > 0) {
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        width,
-        height,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        null,
-      );
-    }
-    upload.width = width;
-    upload.height = height;
-    upload.source = null;
-  } else if (
-    upload.source === source &&
-    upload.count === watched.count &&
-    upload.time === time
-  ) {
-    return texture;
-  }
-
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-  if (width > 0 && height > 0) {
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      0,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      mediaElement,
-    );
-  } else {
-    // Without a known size the frame sets the storage's size itself.
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      mediaElement,
-    );
-  }
-  // Mid-seek the element may still show the frame it is leaving.
-  upload.source = mediaElement.seeking ? null : source;
-  upload.count = watched.count;
-  upload.time = time;
-  return texture;
-}
-
-// Uploads an image clip's frame into the source's texture, unless it
-// already holds that frame.
-function uploadImageTexture(
-  textures: SourceTextures,
-  sourceKey: string,
-  frame: ImageFrame,
-) {
-  const { gl } = textures;
-  const texture = getOrCreateTexture(textures, sourceKey);
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  if (textures.imageUploads.get(sourceKey) !== frame.image) {
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      frame.image,
-    );
-    textures.imageUploads.set(sourceKey, frame.image);
-  }
-  return texture;
-}
-
-export type MediaSource = {
-  sourceKey: string;
-  media: { width?: number; height?: number } & Partial<
-    ImageMediaRef & { kind: string }
-  >;
-  mediaTime?: number;
-};
-
-// The image frame `entry` shows, if it is an image clip whose image has
-// loaded.
-export function imageFrameOf({ media, mediaTime }: MediaSource) {
-  return media.kind === "image" && media.previewUrl
-    ? imageFrameAt(
-        { previewUrl: media.previewUrl, name: media.name ?? "" },
-        mediaTime ?? 0,
-      )
-    : undefined;
-}
-
-/**
- * The texture a media clip draws, its image's frame or its video element's,
- * and the size of its picture: the frame's, else the media's, else
- * `fallback`. Undefined while it has nothing to show.
- */
-export function uploadMediaTexture(
-  textures: SourceTextures,
-  entry: MediaSource,
-  mediaElement: HTMLMediaElement | undefined,
-  fallback: { width: number; height: number },
-) {
-  const frame = imageFrameOf(entry);
-  if (frame) {
-    return {
-      texture: uploadImageTexture(textures, entry.sourceKey, frame),
-      width: frame.width || entry.media.width || fallback.width,
-      height: frame.height || entry.media.height || fallback.height,
-    };
-  }
-  if (!(mediaElement instanceof HTMLVideoElement)) {
-    return undefined;
-  }
-  const texture = uploadVideoTexture(
-    textures,
-    entry.sourceKey,
-    entry.media,
-    mediaElement,
-  );
-  return (
-    texture && {
-      texture,
-      width: mediaElement.videoWidth || entry.media.width || fallback.width,
-      height: mediaElement.videoHeight || entry.media.height || fallback.height,
-    }
-  );
-}
 
 // The texture `content` is drawn into at `size`: a raster the source
 // already drew, or a new one `draw` uploads into the bound texture. Returns

@@ -1,150 +1,43 @@
-import {
-  ArrowPathRoundedSquareIcon,
-  BackwardIcon,
-  ForwardIcon,
-  PauseIcon,
-  PlayIcon,
-  XMarkIcon,
-} from "@heroicons/react/24/solid";
+import { XMarkIcon } from "@heroicons/react/24/solid";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   useEffect,
   useRef,
   useState,
 } from "react";
-import {
-  getClipEndQ,
-  quartersToSeconds,
-  secondsToQuarters,
-} from "../app/timeline-math.ts";
+import { getClipEndQ, secondsToQuarters } from "../app/timeline-math.ts";
 import { isAudibleMix } from "../audio-mix/mix.ts";
 import { CompositionPlayer } from "../CompositionPlayer";
 import {
-  type ExportOptions,
   type ExportRange,
   estimateExportBytes,
   exportTiming,
-  formatMusicalLength,
   frameQuarters,
   hasExportOptionsErrors,
   modifiedExportFields,
   moveExportMarker,
-  parseTimecode,
   projectDurationAt,
   resetExportSettings,
   snapToFrame,
   validateExportOptions,
 } from "../export-options.ts";
-import { canEncodeVideo } from "../harness/export-bridge.ts";
 import type { ExportDialogModel } from "../hooks/useExport.ts";
 import { useRangePlayback } from "../hooks/useRangePlayback.ts";
-import {
-  DEFAULT_SESSION_SETTINGS,
-  type EncodableVideoCodec,
-  type VideoCodecSupport,
-  videoBitrateMbps,
-} from "../session-settings.ts";
+import { DEFAULT_SESSION_SETTINGS } from "../session-settings.ts";
 import { isTextEntryTarget } from "../space-shortcut.ts";
-import { formatMusicalPosition, formatTimecode } from "../timeline-format.ts";
 import { ExportActions, ExportStatus } from "./ExportActions";
+import { ExportRangeFields } from "./ExportRangeFields";
 import { ExportRangeTimeline } from "./ExportRangeTimeline";
 import { ExportSettingsForm } from "./ExportSettingsForm";
+import { ExportReadout, ExportTransport } from "./ExportTransport";
+import { useVideoCodecSupport } from "./export-codec-support.ts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
 import "./export-dialog.css";
-
-const PROBED_CODECS: readonly EncodableVideoCodec[] = [
-  "h264",
-  "hevc",
-  "av1",
-  "vp8",
-  "vp9",
-];
-
-// Which codecs this device can encode at the export's size and bitrate,
-// checked again (after a pause) whenever those change.
-function useVideoCodecSupport(options: ExportOptions, valid: boolean) {
-  const [support, setSupport] = useState<VideoCodecSupport>({});
-  const width = options.canvasWidth;
-  const height = options.canvasHeight;
-  const bitrate = valid ? Math.round(videoBitrateMbps(options) * 1e6) : 0;
-  useEffect(() => {
-    if (!valid || !bitrate) {
-      return;
-    }
-    let canceled = false;
-    const timeout = window.setTimeout(async () => {
-      const next: VideoCodecSupport = {};
-      for (const codec of PROBED_CODECS) {
-        next[codec] = await canEncodeVideo(codec, {
-          width,
-          height,
-          bitrate,
-        }).catch(() => false);
-      }
-      if (!canceled) {
-        setSupport(next);
-      }
-    }, 150);
-    return () => {
-      canceled = true;
-      window.clearTimeout(timeout);
-    };
-  }, [bitrate, height, valid, width]);
-  return support;
-}
 
 function isFieldTarget(target: EventTarget | null) {
   return (
     target instanceof HTMLElement &&
     Boolean(target.closest("input, select, textarea, button, [role=slider]"))
-  );
-}
-
-type TimecodeFieldProps = {
-  label: string;
-  seconds: number;
-  fps: number;
-  disabled: boolean;
-  onCommit(seconds: number): void;
-};
-
-// A typed In or Out, as `mm:ss:ff` (or plain seconds).
-function TimecodeField({
-  label,
-  seconds,
-  fps,
-  disabled,
-  onCommit,
-}: TimecodeFieldProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-  function commit() {
-    if (draft !== null) {
-      const parsed = parseTimecode(draft, fps);
-      if (parsed !== undefined) {
-        onCommit(parsed);
-      }
-    }
-    setDraft(null);
-  }
-  return (
-    <label className="export-range-field">
-      <span>{label}</span>
-      <input
-        aria-label={`${label} timecode`}
-        disabled={disabled}
-        onBlur={commit}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            commit();
-          }
-        }}
-        spellCheck={false}
-        type="text"
-        value={draft ?? formatTimecode(seconds, fps)}
-      />
-    </label>
   );
 }
 
@@ -305,12 +198,6 @@ function ExportDialogBody({
     }
   }
 
-  const position = (q: number) =>
-    `${formatMusicalPosition(q, signature)} · ${formatTimecode(
-      quartersToSeconds(q, bpm),
-      options.fps,
-    )}`;
-  const rangeLengthQ = options.outQ - options.inQ;
   // An invalid bitrate gives no meaningful size, so the estimate hides.
   const estimate = errors.bitrate
     ? undefined
@@ -379,99 +266,20 @@ function ExportDialogBody({
             />
           </div>
 
-          <div className="export-dialog__transport">
-            <button
-              aria-label="Jump to In"
-              className="transport-button transport-button--skip-start"
-              disabled={!editing}
-              onClick={() => playback.seek(options.inQ)}
-              title="Jump to In"
-              type="button"
-            >
-              <BackwardIcon aria-hidden="true" />
-            </button>
-            <button
-              aria-label="Step back one frame"
-              className="transport-button export-dialog__step"
-              disabled={!editing}
-              onClick={() => stepFrame(-1)}
-              title="Step back one frame"
-              type="button"
-            >
-              −1
-            </button>
-            <button
-              aria-label={playback.isPlaying ? "Pause" : "Play"}
-              className="transport-button transport-button--primary"
-              disabled={!editing}
-              onClick={playback.toggle}
-              title={playback.isPlaying ? "Pause (Space)" : "Play (Space)"}
-              type="button"
-            >
-              {playback.isPlaying ? (
-                <PauseIcon aria-hidden="true" />
-              ) : (
-                <PlayIcon aria-hidden="true" />
-              )}
-            </button>
-            <button
-              aria-label="Step forward one frame"
-              className="transport-button export-dialog__step"
-              disabled={!editing}
-              onClick={() => stepFrame(1)}
-              title="Step forward one frame"
-              type="button"
-            >
-              +1
-            </button>
-            <button
-              aria-label="Jump to Out"
-              className="transport-button transport-button--skip-end"
-              disabled={!editing}
-              onClick={() => playback.seek(options.outQ)}
-              title="Jump to Out"
-              type="button"
-            >
-              <ForwardIcon aria-hidden="true" />
-            </button>
-            <button
-              aria-label="Loop In to Out"
-              aria-pressed={playback.loop}
-              className={`transport-button export-dialog__loop${
-                playback.loop ? " export-dialog__loop--on" : ""
-              }`}
-              disabled={!editing}
-              onClick={() => playback.setLoop(!playback.loop)}
-              title="Loop In to Out"
-              type="button"
-            >
-              <ArrowPathRoundedSquareIcon aria-hidden="true" />
-            </button>
-          </div>
+          <ExportTransport
+            editing={editing}
+            options={options}
+            playback={playback}
+            stepFrame={stepFrame}
+          />
 
-          <dl className="export-dialog__readout">
-            <div>
-              <dt>Position</dt>
-              <dd data-export-readout="position">
-                {position(playback.playheadQ)}
-              </dd>
-            </div>
-            <div>
-              <dt>In</dt>
-              <dd data-export-readout="in">{position(options.inQ)}</dd>
-            </div>
-            <div>
-              <dt>Out</dt>
-              <dd data-export-readout="out">{position(options.outQ)}</dd>
-            </div>
-            <div>
-              <dt>Duration</dt>
-              <dd data-export-readout="duration">
-                {formatMusicalLength(rangeLengthQ, signature)} ·{" "}
-                {formatTimecode(timing.durationSeconds, options.fps)}
-              </dd>
-            </div>
-          </dl>
+          <ExportReadout
+            bpm={bpm}
+            durationSeconds={timing.durationSeconds}
+            options={options}
+            playheadQ={playback.playheadQ}
+            signature={signature}
+          />
         </div>
 
         <div className="export-dialog__side">
@@ -496,44 +304,13 @@ function ExportDialogBody({
       </div>
 
       <div className="export-dialog__range">
-        <div className="export-dialog__range-fields">
-          <TimecodeField
-            disabled={!editing}
-            fps={options.fps}
-            label="In"
-            onCommit={(seconds) =>
-              setMarkerAt(
-                "in",
-                snapToFrame(secondsToQuarters(seconds, bpm), options.fps, bpm),
-              )
-            }
-            seconds={quartersToSeconds(options.inQ, bpm)}
-          />
-          <TimecodeField
-            disabled={!editing}
-            fps={options.fps}
-            label="Out"
-            onCommit={(seconds) =>
-              setMarkerAt(
-                "out",
-                snapToFrame(secondsToQuarters(seconds, bpm), options.fps, bpm),
-              )
-            }
-            seconds={quartersToSeconds(options.outQ, bpm)}
-          />
-          <button
-            className="export-settings__reset"
-            disabled={!editing}
-            onClick={() => setRange(model.defaultRange)}
-            type="button"
-          >
-            Reset range
-          </button>
-          <span className="export-dialog__range-hint">
-            Drag In and Out to choose the range; they snap to beats (Shift for
-            frames). I and O set them at the playhead.
-          </span>
-        </div>
+        <ExportRangeFields
+          bpm={bpm}
+          editing={editing}
+          onResetRange={() => setRange(model.defaultRange)}
+          options={options}
+          setMarkerAt={setMarkerAt}
+        />
         <ExportRangeTimeline
           beatQ={model.beatUnit}
           bpm={bpm}

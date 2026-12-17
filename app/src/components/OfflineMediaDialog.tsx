@@ -6,16 +6,12 @@ import {
 } from "../media-relink";
 import {
   forcedRelinkWarning,
-  mediaDisplayName,
   type OfflineMediaEntry,
-  type RelinkOutcome,
   type RelinkReport,
 } from "../relink";
-import {
-  ForcedLinkConfirm,
-  fileBasename,
-  type PendingForcedLink,
-} from "./OfflineMediaConfirm";
+import type { PendingForcedLink } from "./OfflineMediaConfirm";
+import { OfflineMediaReport, pluralize } from "./OfflineMediaReport";
+import { type ItemOutcome, OfflineMediaRow } from "./OfflineMediaRow";
 import {
   Dialog,
   DialogClose,
@@ -25,16 +21,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
-
-type ItemOutcome = Extract<RelinkOutcome, { item: MediaItem }>;
-
-type RowTone =
-  | "offline"
-  | "loading"
-  | "linking"
-  | "linked"
-  | "warning"
-  | "failed";
 
 type OfflineMediaDialogProps = {
   open: boolean;
@@ -49,41 +35,6 @@ type OfflineMediaDialogProps = {
     candidate: MediaRelinkCandidate,
   ) => Promise<RelinkReport>;
 };
-
-function pluralize(count: number, singular: string, plural = `${singular}s`) {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function rowState(
-  entry: OfflineMediaEntry,
-  live: MediaItem | undefined,
-  outcome: ItemOutcome | undefined,
-  isRelinking: boolean,
-): { tone: RowTone; label: string; detail?: string } {
-  if (isRelinking) {
-    return { tone: "linking", label: "Linking…" };
-  }
-
-  const availability = live?.availability ?? entry.item.availability;
-  if (availability === "ready") {
-    return outcome?.status === "linked" && outcome.warning
-      ? {
-          tone: "warning",
-          label: "Linked with warning",
-          detail: outcome.warning,
-        }
-      : { tone: "linked", label: "Linked ✓" };
-  }
-  if (availability === "hydrating") {
-    return { tone: "loading", label: "Loading…" };
-  }
-
-  const reason =
-    outcome?.status === "failed" ? outcome.reason : live?.lastError;
-  return reason
-    ? { tone: "failed", label: `Failed: ${reason}`, detail: reason }
-    : { tone: "offline", label: "Offline" };
-}
 
 /**
  * Lists every offline media file and lets the user locate each one, or
@@ -237,69 +188,21 @@ function OfflineMediaDialogBody({
       <ul className="offline-media__list">
         {rows.map((entry) => {
           const itemId = entry.item.id;
-          const live = mediaItemsById.get(itemId);
-          const state = rowState(
-            entry,
-            live,
-            outcomes[itemId],
-            relinkingIds.has(itemId),
-          );
-          const pending =
-            pendingForcedLink?.itemId === itemId ? pendingForcedLink : null;
           return (
-            <li className="offline-media__row" key={itemId}>
-              <div className="offline-media__info">
-                <strong className="offline-media__name">
-                  {entry.displayName}
-                </strong>
-                {entry.sourcePath ? (
-                  <small
-                    className="offline-media__path"
-                    title={entry.sourcePath}
-                  >
-                    {entry.sourcePath}
-                  </small>
-                ) : null}
-                <small className="offline-media__usage">
-                  {entry.clipCount
-                    ? `Used by ${pluralize(entry.clipCount, "clip")}`
-                    : "Not used by any clips"}
-                </small>
-                {state.tone === "warning" ? (
-                  <small className="offline-media__detail">
-                    {state.detail}
-                  </small>
-                ) : null}
-                {pending ? (
-                  <ForcedLinkConfirm
-                    isBusy={isBusy}
-                    item={entry.item}
-                    onCancel={() => setPendingForcedLink(null)}
-                    onLink={(link) =>
-                      void linkItem(link.itemId, link.candidate)
-                    }
-                    pending={pending}
-                  />
-                ) : null}
-              </div>
-              <span
-                className={`offline-media__badge offline-media__badge--${state.tone}`}
-                title={state.detail}
-              >
-                {state.tone === "linking" || state.tone === "loading" ? (
-                  <span aria-hidden="true" className="offline-media__spinner" />
-                ) : null}
-                {state.label}
-              </span>
-              <button
-                className="ghost-button offline-media__locate"
-                disabled={isBusy || state.tone === "linking"}
-                onClick={() => void handleLocateItem(entry)}
-                type="button"
-              >
-                Locate…
-              </button>
-            </li>
+            <OfflineMediaRow
+              entry={entry}
+              isBusy={isBusy}
+              isRelinking={relinkingIds.has(itemId)}
+              key={itemId}
+              live={mediaItemsById.get(itemId)}
+              onCancelLink={() => setPendingForcedLink(null)}
+              onLink={(id, candidate) => void linkItem(id, candidate)}
+              onLocate={(item) => void handleLocateItem(item)}
+              outcome={outcomes[itemId]}
+              pending={
+                pendingForcedLink?.itemId === itemId ? pendingForcedLink : null
+              }
+            />
           );
         })}
       </ul>
@@ -330,73 +233,5 @@ function OfflineMediaDialogBody({
         </DialogClose>
       </DialogFooter>
     </>
-  );
-}
-
-function OfflineMediaReport({
-  report,
-  unresolved,
-  expanded,
-  onToggle,
-}: {
-  report: RelinkReport;
-  unresolved: RelinkOutcome[];
-  expanded: boolean;
-  onToggle: () => void;
-}) {
-  const count = (status: RelinkOutcome["status"]) =>
-    report.outcomes.filter((outcome) => outcome.status === status).length;
-  const linked = count("linked");
-  const failed = count("failed");
-  const unmatched = count("unmatched");
-  const ambiguous = count("ambiguous");
-
-  const parts = report.outcomes.length
-    ? [
-        `Linked ${linked}`,
-        failed ? `${failed} failed` : "",
-        unmatched
-          ? `${pluralize(unmatched, "file")} didn't match any offline media`
-          : "",
-        ambiguous
-          ? `${pluralize(ambiguous, "file")} matched more than one offline file`
-          : "",
-      ].filter(Boolean)
-    : ["No media files were found in the selection"];
-
-  return (
-    <div
-      className={`offline-media__banner ${failed || unresolved.length ? "offline-media__banner--warning" : "offline-media__banner--success"}`}
-      role="status"
-    >
-      <p>
-        {parts.join(" · ")}
-        {unresolved.length ? (
-          <>
-            {" "}
-            <button
-              aria-expanded={expanded}
-              className="offline-media__toggle"
-              onClick={onToggle}
-              type="button"
-            >
-              {expanded ? "(hide)" : "(show)"}
-            </button>
-          </>
-        ) : null}
-      </p>
-      {expanded ? (
-        <ul className="offline-media__unresolved">
-          {unresolved.map((outcome) => (
-            <li key={outcome.file}>
-              <code title={outcome.file}>{fileBasename(outcome.file)}</code>
-              {outcome.status === "ambiguous"
-                ? ` could be ${outcome.items.map((item) => item.sourcePath ?? mediaDisplayName(item)).join(" or ")}. Use Locate… on the right row.`
-                : " didn't match any offline media."}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
   );
 }

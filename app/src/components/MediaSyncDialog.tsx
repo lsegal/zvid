@@ -3,19 +3,10 @@ import {
   type MediaRelinkCandidate,
   pickRelinkCandidates,
 } from "../media-relink";
-import {
-  formatMegabytes,
-  type MediaSyncEntry,
-  type MediaSyncRole,
-  type MediaSyncState,
-  type MediaSyncSummary,
-  mediaSyncFraction,
-} from "../media-sync";
+import type { MediaSyncEntry, MediaSyncSummary } from "../media-sync";
 import { forcedRelinkWarning, type RelinkReport } from "../relink";
-import {
-  ForcedLinkConfirm,
-  type PendingForcedLink,
-} from "./OfflineMediaConfirm";
+import { type MediaSyncPeer, MediaSyncRow } from "./MediaSyncRow";
+import type { PendingForcedLink } from "./OfflineMediaConfirm";
 import {
   Dialog,
   DialogClose,
@@ -26,7 +17,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 
-export type MediaSyncPeer = { name: string; color: string };
+export type { MediaSyncPeer } from "./MediaSyncRow";
 
 type MediaSyncDialogProps = {
   open: boolean;
@@ -43,26 +34,8 @@ type MediaSyncDialogProps = {
   ) => Promise<RelinkReport>;
 };
 
-const STATE_LABELS: Record<MediaSyncState, string> = {
-  receiving: "Receiving",
-  queued: "Queued",
-  unavailable: "Unavailable",
-  offline: "Offline",
-  ready: "Ready",
-};
-
-const ROLE_LABELS: Record<MediaSyncRole, string> = {
-  arrangement: "Arrangement",
-  source: "Source track",
-  unused: "Not used by any clips",
-};
-
 function pluralize(count: number, singular: string, plural = `${singular}s`) {
   return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function kindIcon(entry: MediaSyncEntry) {
-  return entry.item?.kind === "audio" ? "♪" : "▶";
 }
 
 /**
@@ -135,108 +108,21 @@ function MediaSyncDialogBody({
   }
 
   function renderRow(entry: MediaSyncEntry) {
-    const percent = Math.floor(mediaSyncFraction(entry) * 100);
-    const isRelinking = relinkingIds.has(entry.id);
-    const canRecover =
-      Boolean(entry.item) &&
-      (entry.state === "unavailable" || entry.state === "offline");
-    const confirm =
-      pendingForcedLink?.itemId === entry.id ? pendingForcedLink : null;
     return (
-      <li
-        className={`media-sync-dialog__row media-sync-dialog__row--${entry.state}`}
+      <MediaSyncRow
+        confirm={
+          pendingForcedLink?.itemId === entry.id ? pendingForcedLink : null
+        }
+        entry={entry}
+        isBusy={isBusy}
+        isRelinking={relinkingIds.has(entry.id)}
         key={entry.id}
-      >
-        <span aria-hidden="true" className="media-sync-dialog__icon">
-          {kindIcon(entry)}
-        </span>
-        <div className="offline-media__info">
-          <strong className="offline-media__name" title={entry.displayName}>
-            {entry.displayName}
-          </strong>
-          <small className="offline-media__usage">
-            {ROLE_LABELS[entry.role]}
-            {entry.source === "url" ? " · from Sample" : null}
-            {peer &&
-            entry.source === "peer" &&
-            (entry.state === "receiving" || entry.state === "queued") ? (
-              <>
-                {" · from "}
-                <span
-                  className="media-sync-dialog__peer"
-                  style={{ color: peer.color }}
-                >
-                  {peer.name}
-                </span>
-              </>
-            ) : null}
-          </small>
-          {entry.state === "receiving" || entry.state === "queued" ? (
-            <div className="media-sync-dialog__progress">
-              <div
-                aria-label={`${entry.displayName} progress`}
-                aria-valuemax={100}
-                aria-valuemin={0}
-                aria-valuenow={percent}
-                className="media-sync-dialog__bar"
-                role="progressbar"
-              >
-                <span
-                  className="media-sync-dialog__bar-fill"
-                  style={{ width: `${percent}%` }}
-                />
-              </div>
-              <small className="media-sync-dialog__bytes">
-                {entry.state === "queued"
-                  ? "Waiting…"
-                  : entry.total > 0
-                    ? `${percent}% · ${formatMegabytes(entry.received)} / ${formatMegabytes(entry.total)} MB`
-                    : "Starting…"}
-              </small>
-            </div>
-          ) : null}
-          {confirm && entry.item ? (
-            <ForcedLinkConfirm
-              isBusy={isBusy}
-              item={entry.item}
-              onCancel={() => setPendingForcedLink(null)}
-              onLink={(link) => void linkItem(link.itemId, link.candidate)}
-              pending={confirm}
-            />
-          ) : null}
-        </div>
-        <span
-          className={`media-sync-dialog__chip media-sync-dialog__chip--${entry.state}`}
-          title={entry.item?.lastError}
-        >
-          {entry.state === "receiving" || isRelinking ? (
-            <span aria-hidden="true" className="offline-media__spinner" />
-          ) : null}
-          {isRelinking ? "Linking…" : STATE_LABELS[entry.state]}
-        </span>
-        {canRecover ? (
-          <div className="media-sync-dialog__actions">
-            {entry.state === "unavailable" ? (
-              <button
-                className="ghost-button offline-media__locate"
-                disabled={isBusy || isRelinking}
-                onClick={() => retryMedia(entry.id)}
-                type="button"
-              >
-                Retry
-              </button>
-            ) : null}
-            <button
-              className="ghost-button offline-media__locate"
-              disabled={isBusy || isRelinking}
-              onClick={() => void handleLocate(entry)}
-              type="button"
-            >
-              Locate on disk…
-            </button>
-          </div>
-        ) : null}
-      </li>
+        onCancelConfirm={() => setPendingForcedLink(null)}
+        onLink={(itemId, candidate) => void linkItem(itemId, candidate)}
+        onLocate={() => void handleLocate(entry)}
+        onRetry={() => retryMedia(entry.id)}
+        peer={peer}
+      />
     );
   }
 

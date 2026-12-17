@@ -1,12 +1,8 @@
 import { type Dispatch, type SetStateAction, useEffect } from "react";
-import {
-  isSampleMediaItem,
-  readHydratableMedia,
-} from "../app/media-hydration.ts";
+import { isSampleMediaItem } from "../app/media-hydration.ts";
 import type { LocalMediaOverride, ProjectState } from "../app/types.ts";
-import { logClient } from "../app/util.ts";
 import type { MediaItem } from "../media";
-import { cacheMediaBlob } from "../media-cache";
+import { isMediaReady, restoreMediaItem } from "./useMediaHydration-restore.ts";
 import type { PeerMediaStateResult } from "./usePeerMedia.ts";
 import { useSampleMedia } from "./useSampleMedia.ts";
 
@@ -54,10 +50,7 @@ export function useMediaHydration(inputs: MediaHydrationInputs) {
       );
 
     for (const item of projectMediaItems) {
-      const override = localMediaOverridesRef.current[item.id];
-      const effectivePreviewUrl = override?.previewUrl ?? item.previewUrl;
-      const effectiveAvailability = override?.availability ?? item.availability;
-      if (effectivePreviewUrl || effectiveAvailability === "ready") {
+      if (isMediaReady(item, localMediaOverridesRef.current[item.id])) {
         continue;
       }
 
@@ -74,40 +67,15 @@ export function useMediaHydration(inputs: MediaHydrationInputs) {
         availability: item.sourcePath ? "hydrating" : "offline",
       });
 
-      void (async () => {
-        let restored = false;
-        try {
-          const media = await readHydratableMedia(item);
-          if (!media) {
-            if (!isRemoved(item.id)) {
-              setLocalMediaOverride(item.id, { availability: "offline" });
-            }
-            return;
-          }
-          if (isRemoved(item.id)) {
-            // Keep the bytes so the next hydration pass is a cache hit.
-            if (!media.cached) {
-              await cacheMediaBlob(item.id, media.blob);
-            }
-            return;
-          }
-
-          await adoptMediaBlob(item.id, media.blob);
-          restored = true;
-        } catch (error) {
-          logClient("media:hydrate:error", {
-            mediaId: item.id,
-            message: error instanceof Error ? error.message : String(error),
-          });
-          if (!isRemoved(item.id)) {
-            setLocalMediaOverride(item.id, { availability: "offline" });
-          }
-        } finally {
-          mediaHydrationInFlightRef.current.delete(item.id);
-          setMediaHydrationTick((tick) => tick + 1);
-          settleSessionMediaCheck(item.id, restored ? "restored" : "offline");
-        }
-      })();
+      void restoreMediaItem(item, {
+        isRemoved,
+        setLocalMediaOverride,
+        adoptMediaBlob,
+      }).then((restored) => {
+        mediaHydrationInFlightRef.current.delete(item.id);
+        setMediaHydrationTick((tick) => tick + 1);
+        settleSessionMediaCheck(item.id, restored ? "restored" : "offline");
+      });
     }
   }, [
     adoptMediaBlob,

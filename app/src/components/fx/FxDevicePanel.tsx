@@ -1,10 +1,4 @@
-import {
-  ChevronLeftIcon,
-  MusicalNoteIcon,
-  PowerIcon,
-  SpeakerWaveIcon,
-  XMarkIcon,
-} from "@heroicons/react/24/solid";
+import { ChevronLeftIcon, XMarkIcon } from "@heroicons/react/24/solid";
 import type {
   CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
@@ -12,21 +6,26 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from "react";
 import { useRef } from "react";
-import { isMoveEffectName } from "../../fx/effects/move/move.ts";
 import {
   type FxLayerOption,
-  isPinnedDevice,
-  knobColumnCount,
   splitDeviceParameters,
   splitKnobRows,
-  usesColumnLayout,
 } from "../../fx-chain";
-import type { FxDevice, FxDeviceParameter } from "../../fx-stack";
-import { MotionIcon } from "../MotionIcon";
+import type { FxDevice } from "../../fx-stack";
 import type { FxChainProps } from "./FxChain";
-import { FxParameterControl } from "./FxParameterControl";
-import { useKeyMapControls } from "./key-map-context";
-import { MoveDeviceBody } from "./MoveDeviceBody";
+import { FxDevicePanelBody } from "./FxDevicePanelBody";
+import {
+  DeviceDomainBadge,
+  DeviceModifierToggle,
+  DevicePowerButton,
+} from "./FxDevicePanelButtons";
+import {
+  getLayoutCount,
+  getPanelClassName,
+  getTitleLabel,
+  getTitleShortcuts,
+  getUnsupportedTitle,
+} from "./fx-device-panel-labels.ts";
 import { useDeviceFit } from "./use-device-fit";
 import "./fx-device-audio.css";
 import "./fx-device-layouts.css";
@@ -58,57 +57,6 @@ type FxDevicePanelProps = {
   onSetParameter: FxChainProps["onSetParameter"];
 };
 
-// Explains the "Not supported here" chip on a device loaded onto a stack its
-// effect isn't designed for.
-function getUnsupportedTitle(device: FxDevice) {
-  const stack =
-    device.group === "global"
-      ? "the Global stack"
-      : device.group === "clip"
-        ? "a clip"
-        : "a layer";
-  return `${device.name} isn't designed for ${stack}. Remove it, or add it where it is supported.`;
-}
-
-const MOVE_SHORTCUTS =
-  "Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowLeft Alt+Shift+ArrowRight";
-
-// A clip's content device can't move, and a layer's Layout can't be deleted.
-function getTitleShortcuts(device: FxDevice) {
-  const move = isPinnedDevice(device) ? [] : [MOVE_SHORTCUTS];
-  return [...move, ...(device.layerDefault ? [] : ["Delete"])].join(" ");
-}
-
-// Levels and Scopes keep their arrangement on a short panel, and their own
-// controls get shorter: the curve keeps its tab, and the scope its canvas.
-function shrinksInPlace(device: FxDevice) {
-  return device.parameters.some(
-    ({ kind }) => kind === "curve" || kind === "waveform",
-  );
-}
-
-// How many layouts a device has for a short panel, its usual one first. Most
-// put the controls beside the knobs, then the knobs in one row, then the
-// controls in fewer rows too; labeled knob rows go side by side instead.
-function getLayoutCount(device: FxDevice, labeledRows: boolean) {
-  if (!device.parameters.length) {
-    return 1;
-  }
-  if (shrinksInPlace(device)) {
-    return 3;
-  }
-  if (!labeledRows) {
-    return 4;
-  }
-  return isMoveEffectName(device.effectName) ? 2 : 3;
-}
-
-function getTitleLabel(device: FxDevice) {
-  return isPinnedDevice(device)
-    ? device.name
-    : `${device.name}, drag or press Alt+Left or Alt+Right to move, with Shift to move to another stack`;
-}
-
 export function FxDevicePanel({
   device,
   attached = false,
@@ -129,7 +77,6 @@ export function FxDevicePanel({
   onSetParameter,
   layers,
 }: FxDevicePanelProps) {
-  const keyMap = useKeyMapControls();
   const sectionRef = useRef<HTMLElement>(null);
   const { controls, knobs } = splitDeviceParameters(device.parameters);
   const knobRows = splitKnobRows(knobs, device.knobRows);
@@ -140,88 +87,24 @@ export function FxDevicePanel({
     !collapsed,
   );
   const style = { "--fx-accent": device.accent } as CSSProperties;
-  const powerLabel = `${device.enabled ? "Bypass" : "Enable"} ${device.name}`;
-  const className = [
-    "fx-device-panel",
-    collapsed ? "fx-device-panel--collapsed" : "",
-    device.enabled ? "" : "fx-device-panel--bypassed",
-    layerBypassed ? "fx-device-panel--layer-off" : "",
-    dragging ? "fx-device-panel--dragging" : "",
-    device.unsupported ? "fx-device-panel--unsupported" : "",
-    attached ? "fx-device-panel--attached" : "",
-    selected ? "fx-device-panel--selected" : "",
-    isPinnedDevice(device) ? "fx-device-panel--pinned" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const className = getPanelClassName(device, {
+    collapsed,
+    layerBypassed,
+    dragging,
+    attached,
+    selected,
+  });
   const power = (
-    <button
-      aria-label={powerLabel}
-      aria-pressed={device.enabled}
-      className="fx-device-panel__power"
-      data-fx-no-drag
-      onClick={() => onSetEnabled(device, !device.enabled)}
-      title={powerLabel}
-      type="button"
-      {...keyMap.buttonProps({ kind: "power", effectId: device.id })}
-    >
-      <PowerIcon aria-hidden="true" />
-    </button>
+    <DevicePowerButton device={device} onSetEnabled={onSetEnabled} />
   );
-  // Video effects carry Animation and audio effects Modulation. Layout,
-  // Reverse, and effects the app doesn't know, have neither.
-  const modifier = device.supportsAnimation
-    ? {
-        name: "Animation",
-        on: device.animation?.enabled === true,
-        setEnabled: onSetAnimationEnabled,
-      }
-    : device.supportsModulation
-      ? {
-          name: "Modulation",
-          on: device.modulation?.enabled === true,
-          setEnabled: onSetModulationEnabled,
-        }
-      : undefined;
-  const modifierLabel = modifier
-    ? `Turn ${modifier.name} ${modifier.on ? "Off" : "On"} for ${device.name}`
-    : "";
-  const animationToggle = modifier ? (
-    <button
-      aria-label={modifierLabel}
-      aria-pressed={modifier.on}
-      className="fx-device-panel__animate"
-      data-fx-no-drag
-      onClick={() => modifier.setEnabled?.(device, !modifier.on)}
-      title={modifierLabel}
-      type="button"
-      {...keyMap.buttonProps({ kind: "modifier", effectId: device.id })}
-    >
-      <MotionIcon />
-    </button>
-  ) : null;
-  // Tells audio devices, such as Gain, and MIDI ones, such as Synth, from
-  // the video ones beside them.
-  const domainLabel =
-    device.domain === "audio"
-      ? "Audio effect"
-      : device.domain === "midi"
-        ? "MIDI effect"
-        : undefined;
-  const audioBadge = domainLabel ? (
-    <span
-      aria-label={domainLabel}
-      className="fx-device-panel__audio"
-      role="img"
-      title={domainLabel}
-    >
-      {device.domain === "midi" ? (
-        <MusicalNoteIcon aria-hidden="true" />
-      ) : (
-        <SpeakerWaveIcon aria-hidden="true" />
-      )}
-    </span>
-  ) : null;
+  const animationToggle = (
+    <DeviceModifierToggle
+      device={device}
+      onSetAnimationEnabled={onSetAnimationEnabled}
+      onSetModulationEnabled={onSetModulationEnabled}
+    />
+  );
+  const audioBadge = <DeviceDomainBadge device={device} />;
   // While attached, the wrapper around the device and its Animation or
   // Modulation section is the stack's panel.
   const groupAttribute = attached ? {} : { "data-fx-group": device.group };
@@ -265,29 +148,6 @@ export function FxDevicePanel({
       onToggleCollapsed();
     }
   }
-
-  const renderControl = (parameter: FxDeviceParameter) => (
-    <FxParameterControl
-      key={parameter.key}
-      device={device}
-      layers={layers}
-      layout={layout}
-      onSetParameter={onSetParameter}
-      parameter={parameter}
-    />
-  );
-  const knobRowsGrid = knobRows?.map((row) => (
-    <fieldset className="fx-device-panel__knob-row" key={row.label}>
-      <legend className="fx-device-panel__row-label">{row.label}</legend>
-      {row.knobs.map(renderControl)}
-    </fieldset>
-  ));
-  // Every control in one grid, for a device without labeled knob rows.
-  const flatSettings = device.parameters.length ? (
-    [...controls, ...knobs].map(renderControl)
-  ) : (
-    <p className="fx-device-panel__empty">No settings</p>
-  );
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the name button handles the keyboard
@@ -359,74 +219,15 @@ export function FxDevicePanel({
           {device.warning}
         </p>
       ) : null}
-      {usesColumnLayout(controls.length) ||
-      (layout > 0 && !knobRows && !shrinksInPlace(device)) ? (
-        // Too many controls for a row each, or too short a panel: they fill
-        // columns instead, with the knobs beside them.
-        <div className="fx-device-panel__body fx-device-panel__body--columns">
-          {controls.length ? (
-            <div className="fx-device-panel__controls">
-              {controls.map(renderControl)}
-            </div>
-          ) : null}
-          {knobs.length ? (
-            <div className="fx-device-panel__knobs">
-              {knobs.map(renderControl)}
-            </div>
-          ) : null}
-        </div>
-      ) : knobRows && isMoveEffectName(device.effectName) ? (
-        <MoveDeviceBody
-          beside={layout > 0}
-          device={device}
-          controls={controls}
-          knobRows={knobRows}
-          layers={layers}
-          onSetParameter={onSetParameter}
-        />
-      ) : knobRows && layout > 0 ? (
-        // The controls beside the labeled rows, which then sit side by side.
-        <div className="fx-device-panel__body fx-device-panel__body--columns">
-          {controls.length ? (
-            <div className="fx-device-panel__controls">
-              {controls.map(renderControl)}
-            </div>
-          ) : null}
-          <div
-            className="fx-device-panel__rows"
-            style={{
-              gridTemplateColumns: (layout > 1
-                ? knobRows
-                : knobRows.slice(0, 1)
-              )
-                .map((row) => `auto repeat(${row.knobs.length}, auto)`)
-                .join(" "),
-            }}
-          >
-            {knobRowsGrid}
-          </div>
-        </div>
-      ) : knobRows ? (
-        // Labeled knob rows, each led by its label.
-        <div
-          className="fx-device-panel__body"
-          style={{
-            gridTemplateColumns: `auto repeat(${knobRows[0].knobs.length}, auto)`,
-          }}
-        >
-          {controls.map(renderControl)}
-          {knobRowsGrid}
-        </div>
-      ) : (
-        <div
-          className="fx-device-panel__body"
-          style={{
-            gridTemplateColumns: `repeat(${device.knobColumns ?? knobColumnCount(knobs.length)}, auto)`,
-          }}
-        >
-          {flatSettings}
-        </div>
-      )}
+      <FxDevicePanelBody
+        controls={controls}
+        device={device}
+        knobRows={knobRows}
+        knobs={knobs}
+        layers={layers}
+        layout={layout}
+        onSetParameter={onSetParameter}
+      />
     </section>
   );
 }

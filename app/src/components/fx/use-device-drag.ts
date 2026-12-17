@@ -5,20 +5,14 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  dropSlotToStackIndex,
-  FX_CHAIN_SECTIONS,
-  getAutoScrollDelta,
-  getDropSlot,
-  isNoopDropSlot,
-  isPinnedDevice,
-} from "../../fx-chain";
+import { getAutoScrollDelta, isPinnedDevice } from "../../fx-chain";
 import type { FxDevice, FxDeviceGroup } from "../../fx-stack";
+import { type DropTarget, getDropPlacement } from "./device-drag-target";
+
+export { findStackAt } from "./device-drag-target";
 
 // Pixels the pointer travels before a press on a title bar becomes a drag.
 const DRAG_THRESHOLD = 4;
-
-type DropTarget = { group: FxDeviceGroup; index: number };
 
 type DragSession = {
   device: FxDevice;
@@ -57,19 +51,6 @@ type DeviceDragOptions = {
   setAnnouncement: (announcement: string) => void;
 };
 
-// The stack whose section holds viewport point `x` in the `chain`. A stack
-// spans from the middle of its own divider to the middle of the next one.
-// Left of the first divider are the leading devices, such as a source
-// track's Record device, which belong to no stack.
-export function findStackAt(chain: HTMLElement, x: number) {
-  return FX_CHAIN_SECTIONS.findLast((section) => {
-    const divider = chain
-      .querySelector<HTMLElement>(`[data-fx-divider="${section}"]`)
-      ?.getBoundingClientRect();
-    return divider !== undefined && divider.left + divider.width / 2 <= x;
-  });
-}
-
 // Dragging a device's title bar reorders it within its stack or moves it to
 // another stack that takes it, with an insertion marker and auto-scroll near
 // the chain's edges.
@@ -86,15 +67,6 @@ export function useDeviceDrag({
 
   useEffect(() => () => endDragRef.current?.(), []);
 
-  // Panels of one stack, in stack order.
-  function getStackPanels(group: FxDeviceGroup) {
-    return Array.from(
-      scrollRef.current?.querySelectorAll<HTMLElement>(
-        `[data-fx-group="${group}"]`,
-      ) ?? [],
-    );
-  }
-
   function updateDropTarget() {
     const session = dragRef.current;
     const scroller = scrollRef.current;
@@ -103,61 +75,13 @@ export function useDeviceDrag({
     }
 
     const { device } = session;
-    const pointerX = session.lastX;
-    const reject = () => {
-      session.target = null;
-      setDrag({ deviceId: device.id, markerX: null });
-    };
-    const group = findStackAt(scroller, pointerX);
-    if (!group) {
-      reject();
-      return;
-    }
-
-    const panels = getStackPanels(group).map((panel) =>
-      panel.getBoundingClientRect(),
+    const { target, markerX } = getDropPlacement(
+      scroller,
+      { device, fromIndex: session.fromIndex, pointerX: session.lastX },
+      canMoveDevice,
     );
-    const sameStack = group === device.group;
-    const slot = getDropSlot(
-      panels.map((rect) => rect.left + rect.width / 2),
-      pointerX,
-    );
-    const index = sameStack
-      ? dropSlotToStackIndex(session.fromIndex, slot)
-      : slot;
-    if (!canMoveDevice(device, group, index)) {
-      reject();
-      return;
-    }
-
-    session.target = { group, index };
-    if (sameStack && isNoopDropSlot(session.fromIndex, slot)) {
-      setDrag({ deviceId: device.id, markerX: null });
-      return;
-    }
-
-    const scrollerRect = scroller.getBoundingClientRect();
-    const gap = Number.parseFloat(getComputedStyle(scroller).columnGap) || 0;
-    let edgeX: number;
-    if (panels.length) {
-      edgeX =
-        slot === 0
-          ? panels[0].left - gap / 2
-          : panels[slot - 1].right + gap / 2;
-    } else {
-      // An empty stack takes the device ahead of its add slot.
-      const add = scroller
-        .querySelector<HTMLElement>(`[data-fx-focus="add-${group}"]`)
-        ?.getBoundingClientRect();
-      const divider = scroller
-        .querySelector<HTMLElement>(`[data-fx-divider="${group}"]`)
-        ?.getBoundingClientRect();
-      edgeX = add ? add.left - gap / 2 : (divider?.right ?? pointerX) + gap / 2;
-    }
-    setDrag({
-      deviceId: device.id,
-      markerX: edgeX - scrollerRect.left + scroller.scrollLeft,
-    });
+    session.target = target;
+    setDrag({ deviceId: device.id, markerX });
   }
 
   function autoScroll() {

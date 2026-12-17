@@ -20,27 +20,17 @@
 // keeps its level. The inverse FFT is windowed again and overlap-added
 // into the output, a frame late.
 import { Fft } from "./fft.ts";
+import {
+  clampCorrection,
+  findPeaks,
+  regionEnd,
+  SpectralEnvelope,
+  wrapPhase,
+} from "./formant-spectrum.ts";
 import { rePitchRate } from "./re-pitch.ts";
 
 // Frames overlap four times.
 const OVERLAP = 4;
-// The smallest magnitude the envelope works with, so silent bins neither
-// divide by zero nor take the log of it.
-const FLOOR = 1e-9;
-// The envelope follows nothing quieter than this share of the frame's
-// loudest bin (−60 dB), so the deep floor around a lone tone does not turn
-// into a steep envelope.
-const ENVELOPE_RANGE = 1e-3;
-// How far keeping the envelope may scale a bin (24 dB), and so how far the
-// frame may be scaled back to restore its power.
-const MAX_CORRECTION = 16;
-// The quefrency below which the cepstrum is kept as envelope: 1.5 ms, under
-// the pitch period of voices and most instruments.
-const ENVELOPE_SECONDS = 0.0015;
-
-function wrapPhase(phase: number) {
-  return phase - 2 * Math.PI * Math.round(phase / (2 * Math.PI));
-}
 
 type ChannelState = {
   // The last frame of input, oldest first.
@@ -56,7 +46,6 @@ type ChannelState = {
 export class FormantShifter {
   readonly frameSize: number;
   private readonly hop: number;
-  private readonly lifter: number;
   private readonly fft: Fft;
   private readonly window: Float64Array;
   // The window's gain once applied twice and overlap-added, undone.
@@ -65,11 +54,9 @@ export class FormantShifter {
   // Scratch, shared by every channel.
   private readonly real: Float64Array;
   private readonly imaginary: Float64Array;
-  private readonly envelopeReal: Float64Array;
-  private readonly envelopeImaginary: Float64Array;
   private readonly magnitude: Float64Array;
   private readonly phase: Float64Array;
-  private readonly envelope: Float64Array;
+  private readonly envelope: SpectralEnvelope;
   private readonly shiftedReal: Float64Array;
   private readonly shiftedImaginary: Float64Array;
   private readonly peaks: Int32Array;
@@ -81,10 +68,6 @@ export class FormantShifter {
   constructor(sampleRate: number, channels: number, frameSize: number) {
     this.frameSize = frameSize;
     this.hop = frameSize / OVERLAP;
-    this.lifter = Math.min(
-      frameSize / 4,
-      Math.max(4, Math.round(sampleRate * ENVELOPE_SECONDS)),
-    );
     this.fft = new Fft(frameSize);
     this.window = new Float64Array(frameSize);
     let power = 0;
@@ -103,11 +86,9 @@ export class FormantShifter {
     }));
     this.real = new Float64Array(frameSize);
     this.imaginary = new Float64Array(frameSize);
-    this.envelopeReal = new Float64Array(frameSize);
-    this.envelopeImaginary = new Float64Array(frameSize);
     this.magnitude = new Float64Array(bins);
     this.phase = new Float64Array(bins);
-    this.envelope = new Float64Array(bins);
+    this.envelope = new SpectralEnvelope(sampleRate, frameSize, this.fft);
     this.shiftedReal = new Float64Array(bins);
     this.shiftedImaginary = new Float64Array(bins);
     this.peaks = new Int32Array(bins);
@@ -167,7 +148,7 @@ export class FormantShifter {
     const phase = this.phase;
     const shiftedReal = this.shiftedReal;
     const shiftedImaginary = this.shiftedImaginary;
-    const envelope = this.envelope;
+    const envelope = this.envelope.values;
     const peaks = this.peaks;
     const half = frameSize / 2;
     for (let index = 0; index < frameSize; index++) {
@@ -181,17 +162,9 @@ export class FormantShifter {
     }
     const keepEnvelope = formants > 0 && ratio !== 1;
     if (keepEnvelope) {
-      this.findEnvelope();
+      this.envelope.find(magnitude);
     }
-    let peakCount = 0;
-    for (let bin = 1; bin < half; bin++) {
-      if (
-        magnitude[bin] > magnitude[bin - 1] &&
-        magnitude[bin] >= magnitude[bin + 1]
-      ) {
-        peaks[peakCount++] = bin;
-      }
-    }
+    const peakCount = findPeaks(magnitude, half, peaks);
     shiftedReal.fill(0);
     shiftedImaginary.fill(0);
     // The phase a bin's content advances by over a hop, per bin of
@@ -207,15 +180,7 @@ export class FormantShifter {
     for (let index = 0; index < peakCount; index++) {
       const peak = peaks[index];
       // The region runs to the quietest bin before the next peak.
-      let end = half;
-      if (index + 1 < peakCount) {
-        end = peak;
-        for (let bin = peak + 1; bin < peaks[index + 1]; bin++) {
-          if (magnitude[bin] < magnitude[end]) {
-            end = bin;
-          }
-        }
-      }
+      const end = regionEnd(magnitude, peaks, index, peakCount);
       const drift = wrapPhase(
         phase[peak] - state.lastPhase[peak] - peak * advance,
       );
@@ -239,11 +204,7 @@ export class FormantShifter {
         if (keepEnvelope) {
           power += level * level;
           const correction = envelope[target] / envelope[bin];
-          level *=
-            Math.min(
-              MAX_CORRECTION,
-              Math.max(1 / MAX_CORRECTION, correction),
-            ) ** formants;
+          level *= clampCorrection(correction) ** formants;
           keptPower += level * level;
         }
         shiftedReal[target] += level * Math.cos(synthesis);
@@ -253,12 +214,7 @@ export class FormantShifter {
     }
     state.lastPhase.set(phase);
     const restore =
-      keptPower > 0
-        ? Math.min(
-            MAX_CORRECTION,
-            Math.max(1 / MAX_CORRECTION, Math.sqrt(power / keptPower)),
-          )
-        : 1;
+      keptPower > 0 ? clampCorrection(Math.sqrt(power / keptPower)) : 1;
     for (let bin = 0; bin <= half; bin++) {
       real[bin] = shiftedReal[bin] * restore;
       imaginary[bin] = shiftedImaginary[bin] * restore;
@@ -273,36 +229,6 @@ export class FormantShifter {
     this.fft.inverse(real, imaginary);
     for (let index = 0; index < frameSize; index++) {
       state.output[index] += real[index] * window[index] * this.scale;
-    }
-  }
-
-  // Smooths the frame's log magnitudes into its spectral envelope, keeping
-  // its cepstrum's first `lifter` coefficients.
-  private findEnvelope() {
-    const frameSize = this.frameSize;
-    const lifter = this.lifter;
-    const envelopeReal = this.envelopeReal;
-    const envelopeImaginary = this.envelopeImaginary;
-    const half = frameSize / 2;
-    let loudest = 0;
-    for (let bin = 0; bin <= half; bin++) {
-      loudest = Math.max(loudest, this.magnitude[bin]);
-    }
-    const floor = Math.max(FLOOR, loudest * ENVELOPE_RANGE);
-    for (let bin = 0; bin <= half; bin++) {
-      const log = Math.log(Math.max(floor, this.magnitude[bin]));
-      envelopeReal[bin] = log;
-      if (bin > 0 && bin < half) {
-        envelopeReal[frameSize - bin] = log;
-      }
-    }
-    envelopeImaginary.fill(0);
-    this.fft.inverse(envelopeReal, envelopeImaginary);
-    envelopeReal.fill(0, lifter + 1, frameSize - lifter);
-    envelopeImaginary.fill(0);
-    this.fft.forward(envelopeReal, envelopeImaginary);
-    for (let bin = 0; bin <= half; bin++) {
-      this.envelope[bin] = Math.max(FLOOR, Math.exp(envelopeReal[bin]));
     }
   }
 }
