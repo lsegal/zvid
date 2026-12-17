@@ -16,6 +16,7 @@ import {
   timeValueForKey,
   timeValueStep,
 } from "./time-value.ts";
+import { FRAME_RATES } from "./session-settings.ts";
 
 const fourFour = { numerator: 4, denominator: 4 };
 const musical: TimeValueFormat = {
@@ -101,6 +102,38 @@ describe("parseTimeValue", () => {
     assert.equal(parseTimeValue("2.5", "duration", timecode), 5);
     assert.equal(parseTimeValue("0:00:15", "duration", timecode), 1);
     assert.equal(parseTimeValue("0:01:00:00", "duration", timecode), 120);
+  });
+
+  it("maps NTSC frame labels back to the frame they show", () => {
+    // At 29.97 fps frame 510 starts at 17.017 s and reads 00:17:00.
+    const ntsc: TimeValueFormat = { ...timecode, fps: 30000 / 1001 };
+    const seconds = (parseTimeValue("00:17:00", "position", ntsc) ?? 0) / 2;
+    assert.equal(Math.round(seconds * ntsc.fps), 510);
+    assert.equal(formatTimeValue(seconds * 2, "position", ntsc), "00:17:00");
+  });
+
+  it("round-trips every displayed timecode at every frame rate", () => {
+    for (const { label, value: fps } of FRAME_RATES) {
+      for (const bpm of [60, 97, 120, 174.5]) {
+        const format: TimeValueFormat = { ...timecode, fps, bpm };
+        const secondsPerQuarter = 60 / bpm;
+        for (let frame = 0; frame < 2000; frame += 1) {
+          const quarters = frame / fps / secondsPerQuarter;
+          const text = formatTimeValue(quarters, "position", format);
+          const parsed = parseTimeValue(text, "position", format);
+          assert.notEqual(parsed, null, `${label} fps ${bpm} bpm ${text}`);
+          const parsedFrame = Math.round(
+            (parsed ?? 0) * secondsPerQuarter * fps,
+          );
+          assert.equal(parsedFrame, frame, `${label} fps ${bpm} bpm ${text}`);
+          assert.equal(
+            formatTimeValue(parsed ?? 0, "position", format),
+            text,
+            `${label} fps ${bpm} bpm ${text}`,
+          );
+        }
+      }
+    }
   });
 
   it("accepts colon timecode in musical mode", () => {
