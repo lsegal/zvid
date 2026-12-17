@@ -46,7 +46,7 @@ export const exportGuide: Guide = {
         },
         {
           type: "note",
-          text: "At 23.976, 29.97 and 59.94 fps the timecode is non-drop and follows the clock. Frames are numbered from `00` within each real second, so most seconds hold 24, 30 or 60 frames and every so often one holds a frame fewer. At 29.97 fps, second 33 runs `00:33:00` to `00:33:28`, and the next frame is `00:34:00`.",
+          text: "At 23.976, 29.97 and 59.94 fps the timecode is non-drop and follows the clock. Frames are numbered from `00` within each real second, so most seconds hold 24, 30 or 60 frames and every so often one holds a frame fewer. At 29.97 fps, second 33 runs `00:33:00` to `00:33:28`, and the next frame is `00:34:00`. Typing a timecode back exactly as it's displayed puts In or Out on that same frame.",
         },
       ],
     },
