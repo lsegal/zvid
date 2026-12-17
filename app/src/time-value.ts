@@ -4,7 +4,11 @@
 // range. The component wires DOM events to these functions.
 
 import type { TimelineMode } from "./app/types.ts";
-import type { MeterSignature } from "./timeline-format.ts";
+import {
+  formatTimecode,
+  type MeterSignature,
+  timecodeLabelFrame,
+} from "./timeline-format.ts";
 
 // A position is a point on the timeline (musical values count from 1, like
 // the ruler); a duration is a length (musical values count from 0).
@@ -46,8 +50,6 @@ function clean(value: number) {
   return Number(value.toPrecision(12));
 }
 
-const pad2 = (value: number) => value.toString().padStart(2, "0");
-
 export function clampTimeValue(value: number, { min, max }: TimeValueRange) {
   return Math.min(Math.max(min, max), Math.max(min, value));
 }
@@ -73,19 +75,9 @@ export function formatTimeValue(
 ) {
   const safe = Math.max(0, quarters);
   if (format.timelineMode === "timecode") {
-    const fps = frameRate(format);
-    const seconds = safe * secondsPerQuarter(format);
-    let totalSeconds = Math.floor(seconds + EPSILON);
-    let frames = Math.floor((seconds - totalSeconds) * fps + EPSILON);
-    if (frames < 0) {
-      frames = 0;
-    } else if (frames >= Math.ceil(fps)) {
-      totalSeconds += 1;
-      frames = 0;
-    }
-    return `${pad2(Math.floor(totalSeconds / 60))}:${pad2(
-      totalSeconds % 60,
-    )}:${pad2(frames)}`;
+    // Shares the Export dialog's frame <-> label mapping, so a typed-back
+    // label lands on the same frame at NTSC rates (29.97 and friends).
+    return formatTimecode(safe * secondsPerQuarter(format), frameRate(format));
   }
   const tick = beatUnit(format.signature) / 4;
   const ticksPerBar = Math.max(1, format.signature.numerator) * 4;
@@ -101,7 +93,9 @@ const WHOLE = /^\d+$/;
 const DECIMAL = /^\d+(\.\d+)?$/;
 
 // `mm:ss:ff`, `hh:mm:ss:ff`, `mm:ss` (seconds may be fractional), or bare
-// seconds. Fields may overflow (`0:90` is 1:30).
+// seconds. Fields may overflow (`0:90` is 1:30). Frame labels map back
+// through `timecodeLabelFrame`, the inverse of how `formatTimeValue` labels
+// a frame, so at NTSC rates `00:17:00` is frame 510 rather than 17.0 s.
 function parseTimecodeSeconds(text: string, fps: number) {
   if (DECIMAL.test(text)) {
     return Number(text);
@@ -118,7 +112,8 @@ function parseTimecodeSeconds(text: string, fps: number) {
     return null;
   }
   const [frames, seconds, minutes, hours = 0] = parts.map(Number).reverse();
-  return hours * 3600 + minutes * 60 + seconds + frames / fps;
+  const second = hours * 3600 + minutes * 60 + seconds;
+  return timecodeLabelFrame(second, frames, fps) / fps;
 }
 
 function isWhole(part: string) {
