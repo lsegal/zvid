@@ -12,6 +12,7 @@ import {
   queryAll,
   renderApp,
 } from "../../../component-test/app.tsx";
+import { callZvid } from "../../../component-test/control.ts";
 import { setViewport } from "../../../component-test/viewport.ts";
 
 // Media dragged from the Media drawer onto a source track (#685) starts at
@@ -149,6 +150,10 @@ async function dropAtQ(row: () => Element, q: number, quarterPx: number) {
 async function openWithMedia() {
   await open();
   await dropVideoIntoNewSourceTrack();
+  // The session takes the fixture's measured frame rate (about 15.2 fps),
+  // where 1 s falls inside frame 15 and reads 00:00:15. A whole rate keeps
+  // the 1 s and 2 s points on frame boundaries.
+  await callZvid("update_session", { fps: 30 });
   const quarterPx = box(firstTrack().querySelector(".source-span")).width / 6;
   await page.getByRole("button", { name: "Time", exact: true }).click();
   await page.getByRole("button", { name: "Media", exact: true }).click();
