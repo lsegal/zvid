@@ -70,6 +70,18 @@ describe("cubicBezier", () => {
     assertClose(cubicBezier(1, 0, 1, 1, 0.001), 0, 1e-3);
     assertClose(cubicBezier(0, 0, 1, 1, 0.5), 0.5);
   });
+
+  it("falls back to bisection where Newton's method meets a flat slope", () => {
+    // With x1 = x2 = 0, x(t) = t³, whose slope 3t² is below Newton's
+    // threshold near t = 0, so the solver has to bisect for t = ∛x.
+    for (const x of [1e-4, 2e-4, 5e-4]) {
+      const t = Math.cbrt(x);
+      // y1 = y2 = 1 gives y(t) = 1 - (1 - t)³.
+      assertClose(cubicBezier(0, 1, 0, 1, x), 1 - (1 - t) ** 3, 2e-4);
+      // y1 = y2 = 0 gives y(t) = x(t) = x.
+      assertClose(cubicBezier(0, 0, 0, 0, x), x, 1e-6);
+    }
+  });
 });
 
 describe("parseMotionCurve", () => {
