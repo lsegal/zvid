@@ -1,10 +1,50 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { registerHooks } from "node:module";
+import { afterEach, describe, it } from "node:test";
 import {
   checkForDesktopUpdate,
   type DesktopUpdate,
   type DesktopUpdaterDeps,
 } from "./desktop-updater.ts";
+
+// The Tauri modules only work inside the desktop app's webview. These
+// stand-ins forward to `globalThis.fakeTauri`, set per test; without it they
+// behave like the web app, where `isTauri()` is false.
+const FAKE_TAURI_MODULES: Record<string, string> = {
+  "@tauri-apps/api/core":
+    "export const isTauri = () => globalThis.fakeTauri?.isTauri ?? false;",
+  "@tauri-apps/plugin-updater":
+    "export const check = (...args) => globalThis.fakeTauri.check(...args);",
+  "@tauri-apps/plugin-dialog":
+    "export const ask = (...args) => globalThis.fakeTauri.ask(...args);",
+  "@tauri-apps/plugin-process":
+    "export const relaunch = (...args) => globalThis.fakeTauri.relaunch(...args);",
+};
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const source = FAKE_TAURI_MODULES[specifier];
+    if (source !== undefined) {
+      return {
+        url: `data:text/javascript,${encodeURIComponent(source)}`,
+        shortCircuit: true,
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+type FakeTauri = {
+  isTauri: boolean;
+  check(): Promise<DesktopUpdate | null>;
+  ask(message: string, options: unknown): Promise<boolean>;
+  relaunch(): Promise<void>;
+};
+
+const globals = globalThis as unknown as { fakeTauri?: FakeTauri };
+
+afterEach(() => {
+  delete globals.fakeTauri;
+});
 
 function fakeUpdater({
   update = null as DesktopUpdate | null,
@@ -121,5 +161,44 @@ describe("checkForDesktopUpdate", () => {
         assert.deepEqual(statuses, interactive ? [status] : []);
       }
     }
+  });
+
+  it("uses the Tauri updater, dialog, and relaunch inside the desktop app", async () => {
+    const update = fakeUpdate();
+    const calls: unknown[][] = [];
+    globals.fakeTauri = {
+      isTauri: true,
+      check: async () => {
+        calls.push(["check"]);
+        return update;
+      },
+      ask: async (message, options) => {
+        calls.push(["ask", message, options]);
+        return true;
+      },
+      relaunch: async () => {
+        calls.push(["relaunch"]);
+      },
+    };
+
+    assert.equal(
+      await checkForDesktopUpdate({ interactive: true }),
+      "installed",
+    );
+    assert.equal(update.installs, 1);
+    assert.deepEqual(calls, [
+      ["check"],
+      [
+        "ask",
+        "zvid 0.0.42 is available. Install it and relaunch zvid now?",
+        {
+          title: "Update zvid",
+          kind: "info",
+          okLabel: "Install and Relaunch",
+          cancelLabel: "Later",
+        },
+      ],
+      ["relaunch"],
+    ]);
   });
 });
