@@ -4,17 +4,21 @@ import {
   FX_PANEL_HEIGHT_STORAGE_KEY,
   FX_PANEL_MIN_HEIGHT,
   FX_PANEL_RESERVED_HEIGHT,
+  INSPECTOR_COLLAPSED_STORAGE_KEY,
   LABEL_WIDTH_DEFAULT,
   LABEL_WIDTH_MAX,
   LABEL_WIDTH_MIN,
+  LABEL_WIDTH_STORAGE_KEY,
   PHONE_LABEL_WIDTH,
   PREVIEW_DEFAULT_WIDTH,
   PREVIEW_MIN_WIDTH,
   PREVIEW_RESERVED_WIDTH,
   PREVIEW_TIMELINE_MIN_WIDTH,
+  PREVIEW_WIDTH_STORAGE_KEY,
 } from "./constants.ts";
 import {
   clampLabelWidth,
+  fxPanelRow,
   getFxPanelMaxHeight,
   getPreviewMaxWidth,
   readFxPanelHeight,
@@ -124,5 +128,119 @@ describe("FX panel height", () => {
   it("leaves the editor its reserved height, down to the minimum", () => {
     assert.equal(getFxPanelMaxHeight(800), 800 - FX_PANEL_RESERVED_HEIGHT);
     assert.equal(getFxPanelMaxHeight(200), FX_PANEL_MIN_HEIGHT);
+  });
+});
+
+// Runs read with a fake window whose localStorage holds stored, or whose
+// getItem throws (as it does when storage access is blocked) when stored is
+// "throw".
+function withStorage<T>(
+  stored: Record<string, string> | "throw",
+  read: () => T,
+): T {
+  const original = globalThis.window;
+  Object.assign(globalThis, {
+    window: {
+      localStorage: {
+        getItem: (key: string) => {
+          if (stored === "throw") {
+            throw new Error("storage blocked");
+          }
+          return stored[key] ?? null;
+        },
+      },
+    },
+  });
+  try {
+    return read();
+  } finally {
+    Object.assign(globalThis, { window: original });
+  }
+}
+
+describe("stored layout prefs", () => {
+  it("restores a saved label width, kept in range", () => {
+    const read = (value: string) =>
+      withStorage({ [LABEL_WIDTH_STORAGE_KEY]: value }, () => readLabelWidth());
+    assert.equal(read("210.6"), 211);
+    assert.equal(read("1"), LABEL_WIDTH_MIN);
+    assert.equal(read("99999"), LABEL_WIDTH_MAX);
+    assert.equal(read("wide"), LABEL_WIDTH_DEFAULT);
+    assert.equal(
+      withStorage({}, () => readLabelWidth()),
+      LABEL_WIDTH_DEFAULT,
+    );
+    assert.equal(
+      withStorage({ [PHONE_LABEL_WIDTH.storageKey]: "1" }, () =>
+        readLabelWidth(PHONE_LABEL_WIDTH),
+      ),
+      PHONE_LABEL_WIDTH.min,
+    );
+  });
+
+  it("restores whether the inspector was collapsed", () => {
+    assert.equal(
+      withStorage({ [INSPECTOR_COLLAPSED_STORAGE_KEY]: "true" }, () =>
+        readInspectorCollapsed(),
+      ),
+      true,
+    );
+    assert.equal(
+      withStorage({ [INSPECTOR_COLLAPSED_STORAGE_KEY]: "false" }, () =>
+        readInspectorCollapsed(),
+      ),
+      false,
+    );
+    assert.equal(
+      withStorage({}, () => readInspectorCollapsed()),
+      false,
+    );
+  });
+
+  it("restores a resized preview width, down to the minimum", () => {
+    const read = (value: string) =>
+      withStorage({ [PREVIEW_WIDTH_STORAGE_KEY]: value }, () =>
+        readPreviewWidth(),
+      );
+    assert.equal(read("500.4"), 500);
+    assert.equal(read("1"), PREVIEW_MIN_WIDTH);
+    assert.equal(read("0"), PREVIEW_DEFAULT_WIDTH);
+    assert.equal(read("wide"), PREVIEW_DEFAULT_WIDTH);
+    assert.equal(
+      withStorage({}, () => readPreviewWidth()),
+      PREVIEW_DEFAULT_WIDTH,
+    );
+  });
+
+  it("falls back to defaults when storage can't be read", () => {
+    assert.equal(
+      withStorage("throw", () => readLabelWidth()),
+      LABEL_WIDTH_DEFAULT,
+    );
+    assert.equal(
+      withStorage("throw", () => readLabelWidth(PHONE_LABEL_WIDTH)),
+      PHONE_LABEL_WIDTH.default,
+    );
+    assert.equal(
+      withStorage("throw", () => readInspectorCollapsed()),
+      false,
+    );
+    assert.equal(
+      withStorage("throw", () => readFxPanelHeight()),
+      null,
+    );
+    assert.equal(
+      withStorage("throw", () => readPreviewWidth()),
+      PREVIEW_DEFAULT_WIDTH,
+    );
+  });
+});
+
+describe("FX panel row", () => {
+  it("caps the resized height at what the editor leaves", () => {
+    assert.equal(
+      fxPanelRow(320),
+      `minmax(0, min(320px, calc(100% - ${FX_PANEL_RESERVED_HEIGHT}px)))`,
+    );
   });
 });
