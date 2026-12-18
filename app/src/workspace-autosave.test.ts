@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { createWorkspaceAutosave } from "./workspace-autosave.ts";
 
-function setup() {
+function setup(serialize?: () => string) {
   let now = 0;
   const timers: { at: number; callback: () => void; id: number }[] = [];
   const idle: (() => void)[] = [];
@@ -11,7 +11,7 @@ function setup() {
   let version = 0;
   let nextId = 0;
   const autosave = createWorkspaceAutosave({
-    serialize: () => `v${version}`,
+    serialize: serialize ?? (() => `v${version}`),
     write: async (payload) => {
       writes.push(payload);
     },
@@ -65,6 +65,9 @@ function setup() {
     },
     setBusy(value: boolean) {
       busy = value;
+    },
+    pendingIdle() {
+      return idle.length;
     },
   };
 }
@@ -161,5 +164,158 @@ describe("workspace autosave", () => {
 
     assert.equal(errors.length, 1);
     assert.deepEqual(writes, ["payload"]);
+  });
+
+  it("reports a serialization error and drops the change", async () => {
+    const errors: unknown[] = [];
+    const writes: string[] = [];
+    const autosave = createWorkspaceAutosave({
+      serialize: () => {
+        throw new Error("cyclic");
+      },
+      write: async (payload) => {
+        writes.push(payload);
+      },
+      isBusy: () => false,
+      onError: (error) => errors.push(error),
+    });
+    autosave.markDirty();
+    await autosave.flush();
+
+    assert.equal(errors.length, 1);
+    assert.equal((errors[0] as Error).message, "cyclic");
+    assert.deepEqual(writes, []);
+    assert.equal(autosave.isDirty(), false);
+  });
+
+  it("swallows a serialization error without an onError handler", async () => {
+    const harness = setup(() => {
+      throw new Error("cyclic");
+    });
+    harness.change();
+    await harness.autosave.flush();
+
+    assert.deepEqual(harness.writes, []);
+  });
+
+  it("requests one idle callback while one is still pending", async () => {
+    const harness = setup();
+    harness.change();
+    await harness.advance(500);
+    assert.equal(harness.pendingIdle(), 1);
+
+    harness.change();
+    await harness.advance(500);
+    assert.equal(harness.pendingIdle(), 1);
+
+    await harness.runIdle();
+    assert.deepEqual(harness.writes, ["v2"]);
+  });
+
+  it("skips a timer that fires after the change was already saved", async () => {
+    const harness = setup();
+    harness.change();
+    await harness.advance(500);
+    harness.change();
+    await harness.runIdle();
+    assert.deepEqual(harness.writes, ["v2"]);
+
+    await harness.advance(500);
+    await harness.runIdle();
+    assert.equal(harness.pendingIdle(), 0);
+    assert.deepEqual(harness.writes, ["v2"]);
+  });
+
+  it("reschedules when a gesture starts before the idle callback runs", async () => {
+    const harness = setup();
+    harness.change();
+    await harness.advance(500);
+    harness.setBusy(true);
+    await harness.runIdle();
+    assert.deepEqual(harness.writes, []);
+    assert.equal(harness.autosave.isDirty(), true);
+
+    harness.setBusy(false);
+    await harness.advance(500);
+    await harness.runIdle();
+    assert.deepEqual(harness.writes, ["v1"]);
+  });
+
+  it("ignores changes and saves after dispose", async () => {
+    const harness = setup();
+    harness.change();
+    harness.autosave.dispose();
+    harness.change();
+    await harness.advance(1000);
+    await harness.runIdle();
+    await harness.autosave.flush();
+
+    assert.deepEqual(harness.writes, []);
+  });
+
+  describe("default timers", () => {
+    const scope = globalThis as { requestIdleCallback?: unknown };
+    const original = scope.requestIdleCallback;
+    afterEach(() => {
+      if (original === undefined) {
+        delete scope.requestIdleCallback;
+      } else {
+        scope.requestIdleCallback = original;
+      }
+    });
+
+    const saveWithDefaults = async () => {
+      let resolve: (payload: string) => void = () => {};
+      const promise = new Promise<string>((done) => {
+        resolve = done;
+      });
+      const autosave = createWorkspaceAutosave({
+        serialize: () => "payload",
+        write: async (payload) => resolve(payload),
+        isBusy: () => false,
+        delayMs: 1,
+      });
+      autosave.markDirty();
+      assert.equal(await promise, "payload");
+      assert.equal(autosave.isDirty(), false);
+    };
+
+    it("saves through requestIdleCallback with a timeout when available", async () => {
+      const calls: { timeout: number | undefined }[] = [];
+      scope.requestIdleCallback = (
+        callback: () => void,
+        options?: { timeout: number },
+      ) => {
+        calls.push({ timeout: options?.timeout });
+        setTimeout(callback, 0);
+        return 1;
+      };
+      await saveWithDefaults();
+
+      assert.deepEqual(calls, [{ timeout: 1000 }]);
+    });
+
+    it("falls back to setTimeout without requestIdleCallback", async () => {
+      delete scope.requestIdleCallback;
+      await saveWithDefaults();
+    });
+
+    it("clears the pending default timer on cancel", async () => {
+      delete scope.requestIdleCallback;
+      const writes: string[] = [];
+      const autosave = createWorkspaceAutosave({
+        serialize: () => "payload",
+        write: async (payload) => {
+          writes.push(payload);
+        },
+        isBusy: () => false,
+        delayMs: 1,
+      });
+      autosave.markDirty();
+      autosave.cancel();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      assert.deepEqual(writes, []);
+    });
   });
 });
