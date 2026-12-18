@@ -1,10 +1,106 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { PREVIEW_TAB_STORAGE_KEY } from "./constants.ts";
 import {
   formatMediaTime,
   type PreviewPlaybackState,
+  readPreviewTab,
   reducePreviewPlayback,
+  writePreviewTab,
 } from "./media-preview.ts";
+
+// Runs `body` with a fake `window` whose localStorage is `storage`, then
+// restores whatever `window` was there before (none, under node --test).
+function withStorage<T>(storage: Partial<Storage>, body: () => T): T {
+  const hadWindow = "window" in globalThis;
+  const original = globalThis.window;
+  Object.assign(globalThis, { window: { localStorage: storage } });
+  try {
+    return body();
+  } finally {
+    if (hadWindow) {
+      Object.assign(globalThis, { window: original });
+    } else {
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  }
+}
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    values,
+    storage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+    },
+  };
+}
+
+const blocked = {
+  getItem: () => {
+    throw new Error("storage blocked");
+  },
+  setItem: () => {
+    throw new Error("quota exceeded");
+  },
+};
+
+describe("readPreviewTab", () => {
+  it("defaults to the timeline without a window", () => {
+    assert.equal(typeof window, "undefined");
+    assert.equal(readPreviewTab(), "timeline");
+  });
+
+  it("restores the media tab when it was stored", () => {
+    const { storage } = memoryStorage({ [PREVIEW_TAB_STORAGE_KEY]: "media" });
+    assert.equal(
+      withStorage(storage, () => readPreviewTab()),
+      "media",
+    );
+  });
+
+  it("falls back to the timeline for a missing or unknown value", () => {
+    assert.equal(
+      withStorage(memoryStorage().storage, () => readPreviewTab()),
+      "timeline",
+    );
+    const { storage } = memoryStorage({ [PREVIEW_TAB_STORAGE_KEY]: "bogus" });
+    assert.equal(
+      withStorage(storage, () => readPreviewTab()),
+      "timeline",
+    );
+  });
+
+  it("falls back to the timeline when storage throws", () => {
+    assert.equal(
+      withStorage(blocked, () => readPreviewTab()),
+      "timeline",
+    );
+  });
+});
+
+describe("writePreviewTab", () => {
+  it("stores the tab so the next read restores it", () => {
+    const { storage, values } = memoryStorage();
+    withStorage(storage, () => {
+      writePreviewTab("media");
+      assert.equal(values.get(PREVIEW_TAB_STORAGE_KEY), "media");
+      assert.equal(readPreviewTab(), "media");
+      writePreviewTab("timeline");
+      assert.equal(values.get(PREVIEW_TAB_STORAGE_KEY), "timeline");
+      assert.equal(readPreviewTab(), "timeline");
+    });
+  });
+
+  it("ignores storage errors", () => {
+    assert.doesNotThrow(() =>
+      withStorage(blocked, () => writePreviewTab("media")),
+    );
+  });
+});
 
 const timecode = {
   timelineMode: "timecode" as const,
