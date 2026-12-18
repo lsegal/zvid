@@ -216,3 +216,182 @@ describe("DecodedClipVoice", () => {
     assert.deepEqual(buffers[2], expected);
   });
 });
+
+type PostedMessage = { message: unknown; options?: StructuredSerializeOptions };
+
+// Stands in for the clip span worker: records what is posted to it and
+// lets a test answer or fail it.
+class FakeWorker {
+  static instances: FakeWorker[] = [];
+  url: URL;
+  options: WorkerOptions | undefined;
+  posted: PostedMessage[] = [];
+  terminated = false;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+
+  constructor(url: URL, options?: WorkerOptions) {
+    this.url = url;
+    this.options = options;
+    FakeWorker.instances.push(this);
+  }
+
+  postMessage(message: unknown, options?: StructuredSerializeOptions) {
+    this.posted.push({ message, options });
+  }
+
+  terminate() {
+    this.terminated = true;
+  }
+
+  respond(data: unknown) {
+    this.onmessage?.({ data } as MessageEvent);
+  }
+
+  fail() {
+    let prevented = false;
+    this.onerror?.({
+      preventDefault: () => {
+        prevented = true;
+      },
+    } as ErrorEvent);
+    return prevented;
+  }
+}
+
+describe("WorkerClipSpanBackend with a worker", () => {
+  const originalWorker = globalThis.Worker;
+  afterEach(() => {
+    globalThis.Worker = originalWorker;
+    FakeWorker.instances = [];
+  });
+
+  function startBackend() {
+    globalThis.Worker = FakeWorker as unknown as typeof Worker;
+    const backend = new WorkerClipSpanBackend();
+    const [worker] = FakeWorker.instances;
+    assert.ok(worker);
+    return { backend, worker };
+  }
+
+  const request = { clip: reversedClip(), bpm: BPM, sampleRate: SAMPLE_RATE };
+
+  it("starts the clip span worker as a module", () => {
+    const { worker } = startBackend();
+    assert.match(worker.url.href, /clip-span\.worker\.ts$/);
+    assert.deepEqual(worker.options, { type: "module" });
+  });
+
+  it("transfers stored media to the worker", () => {
+    const { backend, worker } = startBackend();
+    const media = ramp(1);
+    backend.store("media", media);
+    assert.equal(worker.posted.length, 1);
+    assert.deepEqual(worker.posted[0].message, {
+      type: "store",
+      key: "media",
+      media,
+    });
+    assert.deepEqual(
+      worker.posted[0].options?.transfer,
+      media.channels.map((channel) => channel.buffer),
+    );
+  });
+
+  it("resolves each render with the worker's answer to it", async () => {
+    const { backend, worker } = startBackend();
+    const first = backend.render("media", request);
+    const second = backend.render("media", request);
+    assert.deepEqual(
+      worker.posted.map((posted) => posted.message),
+      [
+        { type: "render", id: 1, key: "media", request },
+        { type: "render", id: 2, key: "media", request },
+      ],
+    );
+    const span = [new Float32Array([1, 2])];
+    // Answers arrive out of order, and an unknown id is ignored.
+    worker.respond({ id: 2, span: null });
+    worker.respond({ id: 99, span });
+    worker.respond({ id: 1, span });
+    assert.equal(await first, span);
+    assert.equal(await second, undefined);
+    // A repeated answer to a settled render is ignored.
+    worker.respond({ id: 1, span: null });
+  });
+
+  it("rejects a render the worker failed", async () => {
+    const { backend, worker } = startBackend();
+    const rendering = backend.render("media", request);
+    worker.respond({ id: 1, error: "out of memory" });
+    await assert.rejects(rendering, { message: "out of memory" });
+  });
+
+  it("falls back to the main thread once the worker fails", async () => {
+    const { backend, worker } = startBackend();
+    const pending = backend.render("media", request);
+    assert.equal(worker.fail(), true);
+    assert.equal(worker.terminated, true);
+    // Pending renders resolve undefined so their media decodes again.
+    assert.equal(await pending, undefined);
+    const media = ramp(2);
+    backend.store("media", media);
+    assert.equal(worker.posted.length, 1);
+    assert.deepEqual(
+      await backend.render("media", request),
+      renderClipSpan(request.clip, media, BPM, SAMPLE_RATE, 2),
+    );
+    // A second failure keeps the same main-thread renderer.
+    worker.fail();
+    assert.ok(await backend.render("media", request));
+  });
+
+  it("decodes again for a render the failed worker left pending", async () => {
+    const { backend, worker } = startBackend();
+    const cache = new ClipAudioCache(backend);
+    const decoder = countingDecoder(ramp(2));
+    const span = cache.span(
+      {
+        clip: reversedClip(),
+        url: "blob:media",
+        bpm: BPM,
+        sampleRate: SAMPLE_RATE,
+      },
+      decoder.decode,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    worker.fail();
+    assert.deepEqual(
+      await span,
+      renderClipSpan(reversedClip(), ramp(2), BPM, SAMPLE_RATE, 2),
+    );
+    assert.equal(decoder.calls, 1);
+  });
+});
+
+describe("ClipAudioCache with a backend that drops media", () => {
+  it("fails a span whose media is dropped before it renders", async () => {
+    const stored: string[] = [];
+    const cache = new ClipAudioCache({
+      store: (key) => {
+        stored.push(key);
+      },
+      render: async () => undefined,
+    });
+    const decoder = countingDecoder(ramp(1));
+    await assert.rejects(
+      cache.span(
+        {
+          clip: reversedClip(),
+          url: "blob:media",
+          bpm: BPM,
+          sampleRate: SAMPLE_RATE,
+        },
+        decoder.decode,
+      ),
+      { message: "The clip audio was dropped before it rendered." },
+    );
+    assert.deepEqual(stored, ["media\nblob:media"]);
+    assert.equal(decoder.calls, 1);
+  });
+});
