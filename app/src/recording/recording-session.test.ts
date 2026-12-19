@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import type { RecordInputs } from "./record-inputs.ts";
 import {
   availableInputs,
+  getBrowserRecordingDeps,
   getRecordMediaConstraints,
   type MediaRecorderLike,
   pickRecorderMimeType,
@@ -344,5 +345,223 @@ describe("RecordingSession", () => {
     session.start();
     assert.equal((await session.stop()).length, 1);
     assert.deepEqual(await session.stop(), []);
+  });
+});
+
+describe("RecordingSession failures", () => {
+  it("releases a stream whose recorder can't be made and records the rest", async () => {
+    const { deps, streams, recorders } = setup({
+      a: { video: "cam", audio: null },
+      b: { video: null, audio: "mic" },
+    });
+    const create = deps.createRecorder;
+    deps.createRecorder = (stream, options) => {
+      if (stream.getVideoTracks().length) {
+        throw Object.assign(new Error("no encoder"), { name: "NotSupported" });
+      }
+      return create(stream, options);
+    };
+    const { session, failures } = await RecordingSession.open(["a", "b"], deps);
+    assert.deepEqual(failures, [{ trackId: "a", message: "no encoder" }]);
+    assert.deepEqual(
+      session.getTakes().map((take) => take.trackId),
+      ["b"],
+    );
+    assert.equal(recorders.length, 1);
+    assert.ok(streams.get("cam")?.tracks.every((track) => track.stopped));
+    assert.ok(streams.get("mic")?.tracks.every((track) => !track.stopped));
+  });
+
+  it("ends a track whose recorder won't start, recording the others", async () => {
+    const { deps, clock, recorders, streams } = setup({
+      a: { video: "cam", audio: null },
+      b: { video: null, audio: "mic" },
+    });
+    const ended: string[] = [];
+    const { session } = await RecordingSession.open(["a", "b"], deps, {
+      onTrackEnded: (trackId, message) => ended.push(`${trackId}: ${message}`),
+    });
+    const first = recorders[0];
+    assert.ok(first);
+    first.start = () => {
+      throw Object.assign(new Error("busy"), { name: "NotReadableError" });
+    };
+    assert.equal(session.start(), 1000);
+    assert.deepEqual(ended, [
+      "a: its camera or microphone is in use by another app",
+    ]);
+    assert.equal(recorders[1]?.state, "recording");
+    assert.ok(streams.get("cam")?.tracks.every((track) => track.stopped));
+
+    clock.now = 3000;
+    const finished = await session.stop();
+    assert.deepEqual(
+      finished.map((take) => [take.trackId, take.durationSeconds]),
+      [["b", 2]],
+    );
+  });
+
+  it("ends a track when its recorder reports an error event", async () => {
+    const { deps, clock, recorders } = setup({
+      a: { video: "cam", audio: null },
+    });
+    const ended: string[] = [];
+    const { session } = await RecordingSession.open(["a"], deps, {
+      onTrackEnded: (trackId, message) => ended.push(`${trackId}: ${message}`),
+    });
+    session.start();
+    clock.now = 1500;
+    recorders[0]?.onerror?.({
+      error: Object.assign(new Error("lost"), { name: "NotFoundError" }),
+    });
+    assert.deepEqual(ended, ["a: its camera or microphone isn't connected"]);
+    assert.equal(recorders[0]?.state, "inactive");
+    assert.deepEqual(session.getTakes()[0]?.endedAtSeconds, 0.5);
+  });
+
+  it("describes an error event without an error as the event itself", async () => {
+    const { deps, recorders } = setup({ a: { video: null, audio: "mic" } });
+    const ended: string[] = [];
+    const { session } = await RecordingSession.open(["a"], deps, {
+      onTrackEnded: (trackId, message) => ended.push(`${trackId}: ${message}`),
+    });
+    session.start();
+    recorders[0]?.onerror?.("encoder crashed");
+    // A track ends once, however many errors follow.
+    recorders[0]?.onerror?.({ error: new Error("again") });
+    assert.deepEqual(ended, ["a: encoder crashed"]);
+  });
+
+  it("ignores recorder errors once the session has stopped", async () => {
+    const { deps, recorders } = setup({ a: { video: "cam", audio: null } });
+    const ended: string[] = [];
+    const { session } = await RecordingSession.open(["a"], deps, {
+      onTrackEnded: (trackId) => ended.push(trackId),
+    });
+    session.start();
+    await session.stop();
+    recorders[0]?.onerror?.({ error: new Error("late") });
+    assert.deepEqual(ended, []);
+  });
+});
+
+// Installs `values` as globals for the duration of `run`.
+async function withGlobals(
+  values: Record<string, unknown>,
+  run: () => Promise<void> | void,
+) {
+  const saved = Object.keys(values).map(
+    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+  );
+  for (const [key, value] of Object.entries(values)) {
+    Object.defineProperty(globalThis, key, {
+      value,
+      configurable: true,
+      writable: true,
+    });
+  }
+  try {
+    await run();
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete (globalThis as Record<string, unknown>)[key];
+    }
+  }
+}
+
+describe("getBrowserRecordingDeps", () => {
+  const resolveInputs = () => ({ video: undefined, audio: undefined });
+
+  class StubRecorder {
+    static supported = ["video/webm"];
+    static isTypeSupported(type: string) {
+      return StubRecorder.supported.includes(type);
+    }
+    readonly stream: MediaStream;
+    readonly options: { mimeType?: string };
+    constructor(stream: MediaStream, options: { mimeType?: string }) {
+      this.stream = stream;
+      this.options = options;
+    }
+  }
+
+  it("is null without getUserMedia", async () => {
+    await withGlobals({ navigator: {}, MediaRecorder: StubRecorder }, () => {
+      assert.equal(getBrowserRecordingDeps(resolveInputs), null);
+    });
+    await withGlobals(
+      { navigator: undefined, MediaRecorder: StubRecorder },
+      () => {
+        assert.equal(getBrowserRecordingDeps(resolveInputs), null);
+      },
+    );
+  });
+
+  it("is null without MediaRecorder", async () => {
+    await withGlobals(
+      {
+        navigator: { mediaDevices: { getUserMedia: async () => ({}) } },
+        MediaRecorder: undefined,
+      },
+      () => {
+        assert.equal(getBrowserRecordingDeps(resolveInputs), null);
+      },
+    );
+  });
+
+  it("uses the browser's devices and MediaRecorder", async () => {
+    const devices = [{ kind: "audioinput", deviceId: "mic" }];
+    const requests: MediaStreamConstraints[] = [];
+    const mediaDevices = {
+      enumerateDevices: async () => devices,
+      getUserMedia: async (constraints: MediaStreamConstraints) => {
+        requests.push(constraints);
+        throw Object.assign(new Error("denied"), { name: "NotAllowedError" });
+      },
+    };
+    await withGlobals(
+      { navigator: { mediaDevices }, MediaRecorder: StubRecorder },
+      async () => {
+        const deps = getBrowserRecordingDeps(resolveInputs);
+        assert.ok(deps);
+        assert.equal(deps.resolveInputs, resolveInputs);
+        assert.equal(await deps.enumerateDevices(), devices);
+
+        // Opening goes through the shared device captures.
+        const constraints = {
+          video: false,
+          audio: { deviceId: { exact: "mic" } },
+        };
+        await assert.rejects(deps.getUserMedia(constraints), {
+          name: "NotAllowedError",
+        });
+        assert.deepEqual(requests, [{ audio: { deviceId: { exact: "mic" } } }]);
+
+        // A stream the shared captures don't know is simply stopped.
+        const track = new FakeTrack("audio");
+        deps.releaseStream?.({
+          getTracks: () => [track],
+        } as unknown as MediaStream);
+        assert.equal(track.stopped, true);
+
+        assert.equal(deps.isTypeSupported("video/webm"), true);
+        assert.equal(deps.isTypeSupported("audio/ogg"), false);
+
+        const stream = fakeStream({ audio: true });
+        const recorder = deps.createRecorder(stream, {
+          mimeType: "audio/webm",
+        });
+        assert.ok(recorder instanceof StubRecorder);
+        assert.equal((recorder as unknown as StubRecorder).stream, stream);
+        assert.deepEqual((recorder as unknown as StubRecorder).options, {
+          mimeType: "audio/webm",
+        });
+
+        const before = performance.now();
+        const now = deps.now();
+        assert.ok(now >= before && now <= performance.now());
+      },
+    );
   });
 });
