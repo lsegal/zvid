@@ -152,6 +152,14 @@ export const audio: Guide = {
         },
         {
           type: "p",
+          text: "A clip whose own instrument is bypassed is **silent**; it doesn't fall back to the track's instrument. Any instrument on the clip's stack, enabled or bypassed, makes the clip play through its own stack alone. To hear the track's sound again, remove the clip's instrument.",
+        },
+        {
+          type: "p",
+          text: "Notes you click in the piano roll, and keys you play in, sound through the first enabled instrument. If every instrument is bypassed, they sound through the first one anyway, so a note you hear in the roll can still be silent on playback.",
+        },
+        {
+          type: "p",
           text: "Popular MIDI controllers work with nothing to map once **MIDI** is on. Click a device in the FX panel to select it, and the controller's knobs drive its numeric controls in order. A master or lone fader moves the volume, and numbered faders move each source track's Gain.",
         },
         {
@@ -242,6 +250,15 @@ export const audio: Guide = {
             "Middle-drag the grid to pan in any direction, or drag the ruler above it to pan left and right. Right-drag the ruler up and down to zoom around the pointer.",
             "Drag the stems in the velocity lane along the bottom to set how hard each note hits.",
           ],
+        },
+        { type: "h3", text: "Clip length and loop" },
+        {
+          type: "p",
+          text: "Clip properties set what a MIDI clip plays, in bars and beats. **MIDI Length** is how long its notes run. Playback begins at the **Start Marker**. With **Loop** on, it plays from the Start Marker to **Loop End**, then repeats **Loop Start** to Loop End for the rest of the clip's length on the timeline. Notes before Loop Start play only on that first pass, and only if they come after the Start Marker. With Loop off, it plays from the Start Marker to the MIDI Length, and repeats that stretch if the clip on the timeline is longer.",
+        },
+        {
+          type: "p",
+          text: "Splitting a MIDI clip leaves every note in both halves, so each card shows the full note count. The right half gets an **Offset** equal to the split point, so each half still sounds just as it did before.",
         },
       ],
     },
@@ -481,6 +498,7 @@ export const audio: Guide = {
           type: "list",
           items: [
             "MP4 exports carry AAC; WebM exports carry Opus.",
+            "When nothing in the export range can make a sound, the file has **no audio track** at all. That happens when every MIDI instrument is bypassed, track fx are Off, Gains are at −∞, or there's no audio media. Some tools expect an audio stream, so check before you hand the file on.",
             "Bitrate is 128, 192 (default), 256 or 320 kbps.",
             "MP4 renders at 44.1 or 48 kHz (default 48). WebM is always 48 kHz.",
             "Exports are stereo. Mono media plays on both channels.",
