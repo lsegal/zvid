@@ -1,12 +1,50 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { registerHooks } from "node:module";
+import { afterEach, test } from "node:test";
 import { createMidiInputHub } from "./input-hub.ts";
 import type { MidiMessage } from "./messages.ts";
 import {
   createNativeMidiAccess,
   type NativeMidiBridge,
   type NativeMidiEvent,
+  requestDesktopAccess,
 } from "./native-access.ts";
+
+// `@tauri-apps/api/core` only works inside the desktop app's webview. This
+// stand-in forwards to `globalThis.fakeTauri`, set per test; without it, it
+// behaves like the web app, where `isTauri()` is false.
+const FAKE_TAURI_CORE = `
+export const isTauri = () => globalThis.fakeTauri?.isTauri ?? false;
+export const invoke = (...args) => globalThis.fakeTauri.invoke(...args);
+export class Channel {
+  constructor(onmessage) {
+    this.onmessage = onmessage;
+  }
+}
+`;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "@tauri-apps/api/core") {
+      return {
+        url: `data:text/javascript,${encodeURIComponent(FAKE_TAURI_CORE)}`,
+        shortCircuit: true,
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+type FakeChannel = { onmessage: (event: NativeMidiEvent) => void };
+type FakeTauri = {
+  isTauri: boolean;
+  invoke(command: string, args: Record<string, unknown>): Promise<void>;
+};
+
+const globals = globalThis as unknown as { fakeTauri?: FakeTauri };
+
+afterEach(() => {
+  delete globals.fakeTauri;
+});
 
 function fakeBridge() {
   const calls: string[] = [];
@@ -123,4 +161,65 @@ test("a port that fails to open or close doesn't reject", async () => {
   await new Promise((resolve) => setTimeout(resolve));
 
   assert.deepEqual(inputIds(hub), ["1"]);
+});
+
+test("desktop access is unavailable outside the desktop app", async () => {
+  assert.equal(await requestDesktopAccess(), undefined);
+
+  globals.fakeTauri = {
+    isTauri: false,
+    invoke: () => assert.fail("must not reach the native backend"),
+  };
+  assert.equal(await requestDesktopAccess(), undefined);
+});
+
+test("desktop access drives the native backend's commands", async () => {
+  const calls: [string, Record<string, unknown>][] = [];
+  let channel: FakeChannel | undefined;
+  globals.fakeTauri = {
+    isTauri: true,
+    invoke: async (command, args) => {
+      calls.push([command, args]);
+      if (command === "midi_start") {
+        channel = args.events as FakeChannel;
+      }
+    },
+  };
+
+  const access = await requestDesktopAccess();
+  assert.ok(access);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "midi_start");
+  assert.ok(channel);
+
+  let stateChanges = 0;
+  access.onstatechange = () => {
+    stateChanges += 1;
+  };
+  channel.onmessage({ kind: "ports", ports: [KEYS] });
+  assert.equal(stateChanges, 1);
+  const [port] = [...access.inputs.values()];
+  assert.ok(port);
+  assert.equal(port.id, "1");
+  assert.equal(port.name, "Keys");
+
+  const received: number[][] = [];
+  port.onmidimessage = ({ data }) => received.push([...(data ?? [])]);
+  channel.onmessage({ kind: "message", portId: "1", data: [0x90, 60, 100] });
+  port.onmidimessage = null;
+
+  assert.deepEqual(received, [[0x90, 60, 100]]);
+  assert.deepEqual(calls.slice(1), [
+    ["midi_open", { id: "1" }],
+    ["midi_close", { id: "1" }],
+  ]);
+});
+
+test("desktop access fails when the native backend can't start", async () => {
+  globals.fakeTauri = {
+    isTauri: true,
+    invoke: () => Promise.reject(new Error("no MIDI backend")),
+  };
+
+  await assert.rejects(requestDesktopAccess(), /no MIDI backend/);
 });
