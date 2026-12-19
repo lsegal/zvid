@@ -7,6 +7,7 @@ import type { SynthWaveformRequest } from "./synth-waveform.worker.ts";
 import {
   SYNTH_WAVEFORM_SAMPLE_RATE,
   SynthWaveformLoader,
+  sharedSynthWaveformLoader,
 } from "./synth-waveform-loader.ts";
 import { peaksOfChannels } from "./waveform-peaks.ts";
 
@@ -128,5 +129,97 @@ describe("SynthWaveformLoader", () => {
     );
     const result = await instance.load("synth:a:1", SYNTH, 120);
     assert.deepEqual(result, { status: "no-audio" });
+  });
+});
+
+describe("SynthWaveformLoader's kept peaks", () => {
+  it("drops the least recently used performance past 64", async () => {
+    const { instance, renders } = loader();
+    await instance.load("synth:0:1", SYNTH, 120);
+    for (let index = 1; index <= 64; index += 1) {
+      await instance.load(`synth:${index}:1`, SYNTH, 120);
+    }
+    assert.equal(renders.length, 65);
+    // The newest is still kept; the oldest was dropped and renders again.
+    await instance.load("synth:64:1", SYNTH, 120);
+    assert.equal(renders.length, 65);
+    await instance.load("synth:0:1", SYNTH, 120);
+    assert.equal(renders.length, 66);
+  });
+
+  it("keeps a performance used again from being dropped", async () => {
+    const { instance, renders } = loader();
+    await instance.load("synth:0:1", SYNTH, 120);
+    await instance.load("synth:1:1", SYNTH, 120);
+    // Using the first again makes the second the least recently used.
+    await instance.load("synth:0:1", SYNTH, 120);
+    for (let index = 2; index <= 64; index += 1) {
+      await instance.load(`synth:${index}:1`, SYNTH, 120);
+    }
+    await instance.load("synth:0:1", SYNTH, 120);
+    assert.equal(renders.length, 65);
+    await instance.load("synth:1:1", SYNTH, 120);
+    assert.equal(renders.length, 66);
+  });
+});
+
+describe("SynthWaveformLoader's worker", () => {
+  it("draws no waveform when the worker fails while a clip renders", async () => {
+    let worker: FakeWorker | null = null;
+    let renders = 0;
+    const instance = new SynthWaveformLoader(
+      async (_synth, _bpm, sampleRate) => {
+        renders += 1;
+        worker?.onerror?.({ preventDefault() {} });
+        return squareAudio(sampleRate);
+      },
+      () => {
+        worker = new FakeWorker();
+        return worker as unknown as Worker;
+      },
+    );
+    assert.deepEqual(await instance.load("synth:a:1", SYNTH, 120), {
+      status: "no-audio",
+    });
+    assert.equal(renders, 1);
+    // The worker stays unavailable, so later clips do not render.
+    assert.deepEqual(await instance.load("synth:b:1", SYNTH, 120), {
+      status: "no-audio",
+    });
+    assert.equal(renders, 1);
+  });
+});
+
+describe("sharedSynthWaveformLoader", () => {
+  it("is one loader whose worker is the module worker", async (t) => {
+    const created: { url: unknown; options: unknown }[] = [];
+    const original = Object.getOwnPropertyDescriptor(globalThis, "Worker");
+    t.after(() => {
+      if (original) {
+        Object.defineProperty(globalThis, "Worker", original);
+      } else {
+        Reflect.deleteProperty(globalThis, "Worker");
+      }
+    });
+    Object.defineProperty(globalThis, "Worker", {
+      configurable: true,
+      writable: true,
+      value: class {
+        constructor(url: unknown, options: unknown) {
+          created.push({ url, options });
+          throw new Error("Workers are disabled");
+        }
+      },
+    });
+    const shared = sharedSynthWaveformLoader();
+    assert.equal(sharedSynthWaveformLoader(), shared);
+    assert.deepEqual(await shared.load("synth:a:1", SYNTH, 120), {
+      status: "no-audio",
+    });
+    assert.equal(created.length, 1);
+    const [{ url, options }] = created;
+    assert.ok(url instanceof URL);
+    assert.ok(url.href.endsWith("/synth-waveform.worker.ts"));
+    assert.deepEqual(options, { type: "module" });
   });
 });
