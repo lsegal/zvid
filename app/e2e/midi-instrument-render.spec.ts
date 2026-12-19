@@ -6,7 +6,8 @@ import { zvid } from "./control-surface.ts";
 // track's fx switch do, how the Clip panel's Length, Loop, Start Marker and
 // Loop Start place the hits, that Split at playhead keeps the notes and the
 // sound, that Granular and the Arpeggiator render the same every time, and
-// that moving the clip to a track with no instrument brings a Synth with it.
+// that moving the clip to a track with no instrument brings a Synth with it,
+// and that typing a loop field's current value adds no undo step (#2059).
 // The midi-lane and midi-clip-timeline component tests cover the editing
 // itself. The exported sound is the oracle: its peak level in quarter-second
 // windows, which are half a beat at 120 BPM.
@@ -31,8 +32,8 @@ type SourceClip = {
 type Session = {
   layers: { id: string }[];
   sourceClips: SourceClip[];
-  selectedClipId: string | null;
   effects: Effect[];
+  undo: string | null;
 };
 
 const BPM = 120;
@@ -105,9 +106,15 @@ function field(page: Page, label: string) {
 // Selects a source clip unless it is already selected: clicking a selected
 // one deselects it (#1482).
 async function selectSourceClip(page: Page, clipId: string) {
-  if ((await session(page)).selectedClipId !== clipId) {
-    await clipCard(page, clipId).click();
+  const card = clipCard(page, clipId);
+  if (
+    !(await card.evaluate((element) =>
+      element.classList.contains("source-span--selected"),
+    ))
+  ) {
+    await card.click();
   }
+  await expect(card).toHaveClass(/source-span--selected/);
   await expect(page.locator("[data-piano-roll-grid]")).toBeVisible();
 }
 
@@ -181,15 +188,16 @@ async function addEffect(
   });
 }
 
-// Bypasses a device on the FX panel with its power button.
+// Bypasses a device on the FX panel with its power button, which then
+// offers to enable it again.
 async function bypass(page: Page, group: "layer" | "clip", name: string) {
   const device = page.locator(
     `.fx-chain .fx-device-panel[data-fx-group="${group}"][aria-label="${name}"]`,
   );
-  const power = device.getByRole("button", { name: `Bypass ${name}` });
-  await expect(power).toHaveAttribute("aria-pressed", "true");
-  await power.click();
-  await expect(power).toHaveAttribute("aria-pressed", "false");
+  await device.getByRole("button", { name: `Bypass ${name}` }).click();
+  await expect(
+    device.getByRole("button", { name: `Enable ${name}` }),
+  ).toBeVisible();
 }
 
 // Exports the first EXPORT_BEATS beats into memory and decodes its sound,
@@ -457,4 +465,21 @@ test("a MIDI clip moved to a track with no instrument takes a Synth with it", as
   expect(names(s, target)).toContain("Synth");
   expect(names(s, trackId)).toContain("Synth");
   await expectHits(page, [0]);
+});
+
+test("typing a MIDI clip's current Loop Start, Loop End or MIDI Length adds no undo step (#2059)", async ({
+  page,
+}) => {
+  await openMidiSession(page);
+  const undo = (await session(page)).undo;
+  expect(undo).toBeTruthy();
+  for (const [label, value] of [
+    ["Loop Start", "1.1.1"],
+    ["Loop End", "2.1.1"],
+    ["MIDI Length", "1.0.0"],
+  ]) {
+    await expect(field(page, label)).toHaveAttribute("aria-valuetext", value);
+    await setField(page, label, value);
+    expect((await session(page)).undo).toBe(undo);
+  }
 });
