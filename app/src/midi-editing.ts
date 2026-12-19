@@ -56,7 +56,10 @@ export function setSourceSpanMidiTimeline(
   const target = current.sourceSpans.find((span) => span.id === spanId);
   // Committing the timeline a clip already has, such as typing a field's
   // current value, changes nothing, so it records no undo step (#2059).
-  if (target && sameMidiTimeline(midiTimelineOf(target, current.bpm), timeline)) {
+  if (
+    target &&
+    sameMidiTimeline(midiTimelineOf(target, current.bpm), timeline)
+  ) {
     return current;
   }
   return patchProjectState(current, {
