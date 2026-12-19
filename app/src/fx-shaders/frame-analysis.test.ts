@@ -1,7 +1,7 @@
 // The readback drives WebGL.
 /// <reference lib="dom" />
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import { EffectChainRenderer, wholeTexture } from "./chain.ts";
 import {
   FRAME_LEVELS,
@@ -9,6 +9,9 @@ import {
   type FrameSample,
   frameSampleSize,
   histogramCounts,
+  MEDIA_FRAME_ID,
+  PROGRAM_FRAME_ID,
+  publishFrame,
   waveformCounts,
 } from "./frame-analysis.ts";
 import { resolveEffectChain } from "./registry.ts";
@@ -353,5 +356,167 @@ describe("Levels in the effect chain", () => {
       renderer.run(SOURCE, 1920, 1080, steps, CONTEXT);
       assert.equal(reads.length, 0);
     }
+  });
+});
+
+// A 2D context stand-in for `publishFrame`'s readback canvas. Each row of
+// what it reads back has every byte at the row's index plus one, so a test
+// can tell the rows apart; `fail` makes drawing throw, as a cross-origin
+// picture does.
+function createReadbackContext() {
+  const canvas = { width: 0, height: 0 };
+  const draws: Array<{ source: unknown; width: number; height: number }> = [];
+  const context = {
+    canvas,
+    draws,
+    fail: false,
+    drawImage(source: unknown, _x: number, _y: number, w: number, h: number) {
+      if (context.fail) {
+        throw new DOMException("tainted", "SecurityError");
+      }
+      draws.push({ source, width: w, height: h });
+    },
+    getImageData(_x: number, _y: number, w: number, h: number) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let row = 0; row < h; row++) {
+        data.fill(row + 1, row * w * 4, (row + 1) * w * 4);
+      }
+      return { data };
+    },
+  };
+  return context;
+}
+
+describe("publishFrame", () => {
+  const readback = createReadbackContext();
+  const contextOptions: unknown[] = [];
+  let context: typeof readback | null = null;
+  const globals = globalThis as { document?: unknown };
+  const previousDocument = globals.document;
+  globals.document = {
+    createElement: (tag: string) => {
+      assert.equal(tag, "canvas");
+      return {
+        getContext: (kind: string, options: unknown) => {
+          assert.equal(kind, "2d");
+          contextOptions.push(options);
+          return context;
+        },
+      };
+    },
+  };
+  after(() => {
+    globals.document = previousDocument;
+  });
+
+  const canvasOf = (width: number, height: number) =>
+    ({ width, height }) as HTMLCanvasElement;
+
+  function subscribed(id: string) {
+    const { hub, clock } = createHub();
+    const samples: FrameSample[] = [];
+    hub.subscribe(id, (sample) => samples.push(sample));
+    return { hub, clock, samples };
+  }
+
+  it("does nothing without a hub or while nothing is subscribed", () => {
+    publishFrame(null, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    publishFrame(createHub().hub, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    // A hub busy with another id doesn't want this one.
+    const { hub } = createHub();
+    const samples: FrameSample[] = [];
+    hub.subscribe("other", (sample) => samples.push(sample));
+    publishFrame(hub, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    assert.equal(contextOptions.length, 0);
+    assert.equal(samples.length, 0);
+  });
+
+  it("publishes nothing when no 2D context is available, and asks again", () => {
+    const first = subscribed(PROGRAM_FRAME_ID);
+    publishFrame(first.hub, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    assert.equal(first.samples.length, 0);
+    assert.deepEqual(contextOptions, [{ willReadFrequently: true }]);
+    // The failed context isn't kept, so the next frame tries again.
+    context = readback;
+    const second = subscribed(PROGRAM_FRAME_ID);
+    publishFrame(second.hub, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    assert.equal(contextOptions.length, 2);
+    assert.equal(second.samples.length, 1);
+  });
+
+  it("reads a canvas back at sample size, bottom row first", () => {
+    const { hub, samples } = subscribed(PROGRAM_FRAME_ID);
+    const source = canvasOf(2, 3);
+    readback.draws.length = 0;
+    publishFrame(hub, PROGRAM_FRAME_ID, source);
+    assert.deepEqual(readback.draws, [{ source, width: 2, height: 3 }]);
+    assert.deepEqual(
+      { width: readback.canvas.width, height: readback.canvas.height },
+      { width: 2, height: 3 },
+    );
+    assert.equal(samples.length, 1);
+    const [sample] = samples;
+    assert.equal(sample.width, 2);
+    assert.equal(sample.height, 3);
+    // Rows 3, 2, 1 of the 2D readback (top first) land bottom-up.
+    assert.deepEqual(
+      [...sample.pixels],
+      [3, 2, 1].flatMap((level) => new Array(2 * 4).fill(level)),
+    );
+    // The context is made once and reused.
+    assert.equal(contextOptions.length, 2);
+  });
+
+  it("reads a large picture back at a reduced size", () => {
+    const { hub, samples } = subscribed(PROGRAM_FRAME_ID);
+    publishFrame(hub, PROGRAM_FRAME_ID, canvasOf(1920, 1080));
+    assert.equal(samples[0].width, 256);
+    assert.equal(samples[0].height, 144);
+    assert.equal(samples[0].pixels.length, 256 * 144 * 4);
+  });
+
+  it("sizes a video by its frame, and skips one without a frame yet", () => {
+    const { hub, clock, samples } = subscribed(MEDIA_FRAME_ID);
+    const video = { videoWidth: 0, videoHeight: 0, width: 640, height: 360 };
+    publishFrame(hub, MEDIA_FRAME_ID, video as unknown as HTMLVideoElement);
+    assert.equal(samples.length, 0);
+    video.videoWidth = 4;
+    video.videoHeight = 2;
+    clock.now = 1000;
+    publishFrame(hub, MEDIA_FRAME_ID, video as unknown as HTMLVideoElement);
+    assert.equal(samples.length, 1);
+    assert.equal(samples[0].width, 4);
+    assert.equal(samples[0].height, 2);
+  });
+
+  it("skips an empty canvas without taking the hub's sample", () => {
+    const { hub, samples } = subscribed(PROGRAM_FRAME_ID);
+    publishFrame(hub, PROGRAM_FRAME_ID, canvasOf(0, 10));
+    publishFrame(hub, PROGRAM_FRAME_ID, canvasOf(10, 0));
+    assert.equal(samples.length, 0);
+    // The skipped frames didn't use up the sample that's due.
+    assert.equal(hub.wants(PROGRAM_FRAME_ID), true);
+  });
+
+  it("publishes at most at the hub's rate", () => {
+    const { hub, clock, samples } = subscribed(PROGRAM_FRAME_ID);
+    publishFrame(hub, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    clock.now = 50;
+    publishFrame(hub, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    assert.equal(samples.length, 1);
+    clock.now = 100;
+    publishFrame(hub, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    assert.equal(samples.length, 2);
+  });
+
+  it("publishes nothing for a picture that can't be read back", () => {
+    const { hub, samples } = subscribed(PROGRAM_FRAME_ID);
+    readback.fail = true;
+    try {
+      publishFrame(hub, PROGRAM_FRAME_ID, canvasOf(4, 4));
+    } finally {
+      readback.fail = false;
+    }
+    assert.equal(samples.length, 0);
   });
 });
