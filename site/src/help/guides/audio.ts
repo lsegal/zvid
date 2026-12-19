@@ -148,7 +148,15 @@ export const audio: Guide = {
       blocks: [
         {
           type: "p",
-          text: "MIDI clips play through the instruments on their source track's stack, under **MIDI** in the Add menu; a new MIDI clip's track gets a Synth if it has no instrument. Arpeggiators rework the notes first, in stack order. Then the **first enabled instrument** plays them, and any instruments after it stay silent. To give one clip its own sound, add an instrument to the clip's own stack: that clip then plays through its own MIDI effects alone, while an Arpeggiator alone on a clip's stack runs ahead of the track's. The sound then runs through the clip's audio effects. Create a MIDI clip by right-clicking a source track's lane and choosing **Add MIDI Clip**.",
+          text: "MIDI clips play through the instruments on their source track's stack, under **MIDI** in the Add menu; a new MIDI clip's track gets a Synth and a Gain if it has no instrument, even on a video track. Arpeggiators rework the notes first, in stack order. Then the **first enabled instrument** plays them, and any instruments after it stay silent. To give one clip its own sound, add an instrument to the clip's own stack: that clip then plays through its own MIDI effects alone, while an Arpeggiator alone on a clip's stack runs ahead of the track's. The sound then runs through the clip's audio effects. Create a MIDI clip by right-clicking empty space in a source track's lane and choosing **Add MIDI Clip**; right-clicking a clip shows the clip's own menu instead. The new clip starts where you right-clicked, snapped like a drop, and is up to a bar long, shortened to end where the next clip begins. It can't start inside another clip: the status bar says the clip can't start there.",
+        },
+        {
+          type: "p",
+          text: "A clip whose own instrument is bypassed is **silent**; it doesn't fall back to the track's instrument. Any instrument on the clip's stack, enabled or bypassed, makes the clip play through its own stack alone. To hear the track's sound again, remove the clip's instrument.",
+        },
+        {
+          type: "p",
+          text: "Notes you click in the piano roll, and keys you play in, sound through the first enabled instrument. If every instrument is bypassed, they sound through the first one anyway, so a note you hear in the roll can still be silent on playback.",
         },
         {
           type: "p",
@@ -173,9 +181,10 @@ export const audio: Guide = {
         {
           type: "list",
           items: [
-            "Pick a bank from the **Bank** menu: **TR-808** (the default), **TR-909**, **CR-78** or **8-Bit**. Picking a bank resets every pad.",
+            "Pick a bank from the **Bank** menu: **TR-808** (the default), **TR-909**, **CR-78** or **8-Bit**. Picking a bank resets every pad, and you can undo it with **Undo Change Pads**.",
             "Pads follow the General MIDI drum map: pad 1 is note 36 (C1), and pad N plays note 35 + N. The TR-808 runs Kick, Rimshot, Snare, Clap, Snare Snappy, Low Tom, Closed Hat, Low Conga, Maracas, Mid Tom, Open Hat, Mid Conga, High Tom, Cymbal, High Conga and Cowbell.",
             "Click a pad to audition it. Its **…** menu loads a file, restores the bank's own sample, or picks any audio in your media library. You can also drag media straight onto a pad.",
+            "A file loaded with **Load file…** is also added to your media library, so it shows in every pad's **Media** list. Undoing it takes two steps, **Undo Change Pads** and then **Undo Import pad sample**, and the custom pad is saved with the session, so it's still there after a reload.",
             "Every hit plays the whole sample at a level set by the note's velocity. Closed, pedal and open hats choke each other, like the real thing.",
           ],
         },
@@ -234,11 +243,22 @@ export const audio: Guide = {
           type: "list",
           items: [
             "Click empty grid to add a note one cell long, or keep dragging to paint a run of them. Right-click a note to delete it, or right-drag across notes to delete them all. Drag a note to move it, or hold [[⌘/Ctrl]] while dragging to drop a copy. Drag an edge to change its length.",
-            "Arrow keys nudge the selection, [[Delete]] removes it, and [[⌘/Ctrl]] + [[D]], [[X]], [[C]] and [[V]] duplicate, cut, copy and paste. Paste lands at the playhead.",
+            "Arrow keys nudge the selection, [[Delete]] removes it, and [[⌘/Ctrl]] + [[D]], [[X]], [[C]] and [[V]] duplicate, cut, copy and paste. [[Shift]] + [[←]] or [[→]] nudges by half a grid cell.",
+            "Paste puts the first copied note at the note the playhead is sounding, snapped to the grid. That follows the clip's Start Marker and Loop, so with the playhead 9 beats into a clip looping bars 1–2, the paste lands on beat 2 of the clip. While the playhead is outside the clip, paste lands at the **Start Marker**.",
+            "Notes stay within the roll's range, C1 to C8, and can't move before the clip's content start. They can move right without limit: a note past **MIDI Length** stays in the clip, in the shaded area past the end, but doesn't play.",
             "Click a note or a piano key to hear it through the clip's instrument.",
             "Middle-drag the grid to pan in any direction, or drag the ruler above it to pan left and right. Right-drag the ruler up and down to zoom around the pointer.",
             "Drag the stems in the velocity lane along the bottom to set how hard each note hits.",
           ],
+        },
+        { type: "h3", text: "Clip length and loop" },
+        {
+          type: "p",
+          text: "Clip properties set what a MIDI clip plays, in bars and beats. **MIDI Length** is how long its notes run. Playback begins at the **Start Marker**. With **Loop** on, it plays from the Start Marker to **Loop End**, then repeats **Loop Start** to Loop End for the rest of the clip's length on the timeline. Notes before Loop Start play only on that first pass, and only if they come after the Start Marker. With Loop off, it plays from the Start Marker to the MIDI Length, and repeats that stretch if the clip on the timeline is longer.",
+        },
+        {
+          type: "p",
+          text: "Splitting a MIDI clip leaves every note in both halves, so each card shows the full note count. The right half gets an **Offset** equal to the split point, so each half still sounds just as it did before.",
         },
       ],
     },
@@ -478,6 +498,7 @@ export const audio: Guide = {
           type: "list",
           items: [
             "MP4 exports carry AAC; WebM exports carry Opus.",
+            "When nothing in the export range can make a sound, the file has **no audio track** at all. That happens when every MIDI instrument is bypassed, track fx are Off, Gains are at −∞, or there's no audio media. Some tools expect an audio stream, so check before you hand the file on.",
             "Bitrate is 128, 192 (default), 256 or 320 kbps.",
             "MP4 renders at 44.1 or 48 kHz (default 48). WebM is always 48 kHz.",
             "Exports are stereo. Mono media plays on both channels.",
