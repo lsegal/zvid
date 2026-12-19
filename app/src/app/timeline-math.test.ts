@@ -5,12 +5,14 @@ import { resolveRenderClips } from "../render-clips.ts";
 import {
   chooseSourceSpanForWindow,
   findClipAtPlayhead,
+  findClosestTimelineLaneId,
   findSourceTrackIdAt,
   getClipEndQ,
   getDropStartQ,
   getPlaybackRange,
   getPlaybackStopQ,
   getSelectionEndQ,
+  getSessionLengthQ,
   getSourceTrackEndQ,
   getTimelineContentEndQ,
   getTimelinePointerX,
@@ -18,6 +20,7 @@ import {
   isClipAtPlayhead,
   pointerToTimelineQ,
   quartersToSeconds,
+  resolveClipOverlapPreview,
   secondsToQuarters,
   snapQuarterValue,
 } from "./timeline-math.ts";
@@ -314,5 +317,131 @@ describe("getVisibleTimelineRange", () => {
       }).widthPx,
       0,
     );
+  });
+});
+
+describe("resolveClipOverlapPreview", () => {
+  it("leaves the clips unchanged when the dragged clip is missing", () => {
+    const clips = [clip({ id: "a" }), clip({ id: "b", startQ: 8 })];
+    assert.equal(resolveClipOverlapPreview(clips, "missing", 4, 4, 120), clips);
+  });
+
+  // At 120 bpm a quarter is half a second. `b` covers quarters 6–14.
+  const overlapping = [
+    clip({ id: "a", sourceWindowEndSeconds: 8 }),
+    clip({ id: "b", startQ: 6, durationSeconds: 4, sourceWindowEndSeconds: 4 }),
+  ];
+  const timing = (clips: ArrangementClip[]) =>
+    clips.map(({ id, laneId, startQ, durationSeconds }) => ({
+      id,
+      laneId,
+      startQ,
+      durationSeconds,
+    }));
+
+  it("trims the dragged clip on its layer and the clips it covers", () => {
+    assert.deepEqual(
+      timing(resolveClipOverlapPreview(overlapping, "a", 0, 8, 120)),
+      [
+        { id: "a", laneId: "1", startQ: 0, durationSeconds: 4 },
+        { id: "b", laneId: "1", startQ: 8, durationSeconds: 3 },
+      ],
+    );
+  });
+
+  it("moves the dragged clip, trimming what it covers on the target layer", () => {
+    assert.deepEqual(
+      timing(resolveClipOverlapPreview(overlapping, "a", 4, 0, 120, "1")),
+      [
+        { id: "a", laneId: "1", startQ: 4, durationSeconds: 2 },
+        { id: "b", laneId: "1", startQ: 8, durationSeconds: 3 },
+      ],
+    );
+    assert.deepEqual(
+      timing(resolveClipOverlapPreview(overlapping, "a", 4, 0, 120, "2")),
+      [
+        { id: "a", laneId: "2", startQ: 4, durationSeconds: 2 },
+        { id: "b", laneId: "1", startQ: 6, durationSeconds: 4 },
+      ],
+    );
+  });
+});
+
+describe("findClosestTimelineLaneId", () => {
+  // A scroller holding lane rows, each `[laneId, top, bottom]`; an
+  // undefined id is a row without a lane id.
+  const scroller = (rows: [string | undefined, number, number][]) =>
+    ({
+      querySelectorAll: (selector: string) => {
+        assert.equal(selector, "[data-timeline-lane-id]");
+        return rows.map(([laneId, top, bottom]) => ({
+          dataset: laneId === undefined ? {} : { timelineLaneId: laneId },
+          getBoundingClientRect: () => ({ top, bottom }),
+        }));
+      },
+    }) as unknown as HTMLElement;
+
+  const lanes = scroller([
+    ["1", 0, 40],
+    ["2", 50, 90],
+    ["3", 100, 140],
+  ]);
+
+  it("keeps the fallback when there are no lanes", () => {
+    assert.equal(findClosestTimelineLaneId(scroller([]), 20, "fb"), "fb");
+  });
+
+  it("picks the lane under the pointer, edges included", () => {
+    assert.equal(findClosestTimelineLaneId(lanes, 20, "fb"), "1");
+    assert.equal(findClosestTimelineLaneId(lanes, 50, "fb"), "2");
+    assert.equal(findClosestTimelineLaneId(lanes, 140, "fb"), "3");
+  });
+
+  it("picks the lane with the closest center between or outside lanes", () => {
+    assert.equal(findClosestTimelineLaneId(lanes, 46, "fb"), "2");
+    assert.equal(findClosestTimelineLaneId(lanes, 44, "fb"), "1");
+    assert.equal(findClosestTimelineLaneId(lanes, -100, "fb"), "1");
+    assert.equal(findClosestTimelineLaneId(lanes, 500, "fb"), "3");
+  });
+
+  it("prefers the earlier lane when two centers are equally close", () => {
+    assert.equal(findClosestTimelineLaneId(lanes, 45, "fb"), "1");
+  });
+
+  it("skips rows without a lane id", () => {
+    const withBlank = scroller([
+      [undefined, 0, 40],
+      ["", 0, 40],
+      ["2", 50, 90],
+    ]);
+    assert.equal(findClosestTimelineLaneId(withBlank, 20, "fb"), "2");
+    assert.equal(findClosestTimelineLaneId(withBlank, 70, "fb"), "2");
+  });
+
+  it("keeps the fallback when no row has a lane id", () => {
+    assert.equal(
+      findClosestTimelineLaneId(scroller([[undefined, 0, 40]]), 20, "fb"),
+      "fb",
+    );
+  });
+});
+
+describe("session length", () => {
+  it("converts a set length in frames to quarters", () => {
+    // 60 frames at 30 fps is 2 seconds: 4 quarters at 120 bpm.
+    assert.equal(getSessionLengthQ(60, 30, 120), 4);
+  });
+
+  it("has no set length without frames or a frame rate", () => {
+    assert.equal(getSessionLengthQ(undefined, 30, 120), undefined);
+    assert.equal(getSessionLengthQ(0, 30, 120), undefined);
+    assert.equal(getSessionLengthQ(-10, 30, 120), undefined);
+    assert.equal(getSessionLengthQ(60, 0, 120), undefined);
+  });
+
+  it("ends the timeline at a set length, ignoring the content", () => {
+    const clips = [clip({ startQ: 0, durationSeconds: 20 })];
+    assert.equal(getTimelineContentEndQ(clips, [], 120, 4, 12), 12);
+    assert.equal(getTimelineContentEndQ([], [], 120, 4, 12), 12);
   });
 });
