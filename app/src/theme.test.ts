@@ -4,9 +4,13 @@ import { describe, it } from "node:test";
 import { runInNewContext } from "node:vm";
 import {
   applyTheme,
+  getTheme,
   readTheme,
+  setTheme,
+  subscribeTheme,
   THEME_COLORS,
   THEME_STORAGE_KEY,
+  themeMenuItem,
   writeTheme,
 } from "./theme.ts";
 
@@ -36,6 +40,32 @@ function fakeDocument() {
             },
           }
         : null,
+  };
+}
+
+// Installs fake `document` and `localStorage` globals for getTheme/setTheme
+// and returns a restore function.
+function installGlobals(globals: {
+  document?: unknown;
+  localStorage?: unknown;
+}): () => void {
+  const saved = {
+    document: Object.getOwnPropertyDescriptor(globalThis, "document"),
+    localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
+  };
+  for (const key of ["document", "localStorage"] as const) {
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      writable: true,
+      value: globals[key],
+    });
+  }
+  return () => {
+    for (const key of ["document", "localStorage"] as const) {
+      const descriptor = saved[key];
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete (globalThis as Record<string, unknown>)[key];
+    }
   };
 }
 
@@ -104,5 +134,94 @@ describe("theme", () => {
     };
     runInNewContext(initScript, { localStorage, document });
     assert.equal(document.documentElement.dataset.theme, undefined);
+  });
+
+  it("reads the applied theme from the document root", () => {
+    const doc = fakeDocument();
+    const restore = installGlobals({ document: doc });
+    try {
+      assert.equal(getTheme(), "dark");
+      doc.documentElement.dataset.theme = "light";
+      assert.equal(getTheme(), "light");
+      doc.documentElement.dataset.theme = "dark";
+      assert.equal(getTheme(), "dark");
+    } finally {
+      restore();
+    }
+  });
+
+  it("reads dark when there is no document", () => {
+    const restore = installGlobals({});
+    try {
+      assert.equal(typeof document, "undefined");
+      assert.equal(getTheme(), "dark");
+    } finally {
+      restore();
+    }
+  });
+
+  it("saves, applies and announces a theme switch", () => {
+    const doc = fakeDocument();
+    const storage = memoryStorage();
+    const restore = installGlobals({ document: doc, localStorage: storage });
+    const seen: string[] = [];
+    const unsubscribe = subscribeTheme(() => seen.push(getTheme()));
+    try {
+      setTheme("light");
+      assert.equal(storage.getItem(THEME_STORAGE_KEY), "light");
+      assert.equal(doc.documentElement.dataset.theme, "light");
+      assert.equal(doc.meta.content, THEME_COLORS.light);
+      assert.deepEqual(seen, ["light"]);
+
+      setTheme("dark");
+      assert.equal(storage.getItem(THEME_STORAGE_KEY), "dark");
+      assert.equal(doc.documentElement.dataset.theme, "dark");
+      assert.equal(doc.meta.content, THEME_COLORS.dark);
+      assert.deepEqual(seen, ["light", "dark"]);
+
+      unsubscribe();
+      setTheme("light");
+      assert.equal(doc.documentElement.dataset.theme, "light");
+      assert.deepEqual(seen, ["light", "dark"]);
+    } finally {
+      unsubscribe();
+      restore();
+    }
+  });
+
+  it("notifies every subscriber and only those still subscribed", () => {
+    const doc = fakeDocument();
+    const restore = installGlobals({ document: doc });
+    let first = 0;
+    let second = 0;
+    const offFirst = subscribeTheme(() => first++);
+    const offSecond = subscribeTheme(() => second++);
+    try {
+      // No localStorage: the switch still applies.
+      setTheme("light");
+      assert.equal(doc.documentElement.dataset.theme, "light");
+      assert.deepEqual([first, second], [1, 1]);
+      offFirst();
+      offFirst();
+      setTheme("dark");
+      assert.deepEqual([first, second], [1, 2]);
+    } finally {
+      offFirst();
+      offSecond();
+      restore();
+    }
+  });
+
+  it("offers the other theme in the File menu", () => {
+    const chosen: string[] = [];
+    const toLight = themeMenuItem("dark", (theme) => chosen.push(theme));
+    assert.equal(toLight.type, "item");
+    assert.equal(toLight.label, "Light Theme");
+    const toDark = themeMenuItem("light", (theme) => chosen.push(theme));
+    assert.equal(toDark.label, "Dark Theme");
+    assert.equal(toLight.id, "theme");
+    toLight.onSelect?.();
+    toDark.onSelect?.();
+    assert.deepEqual(chosen, ["light", "dark"]);
   });
 });
