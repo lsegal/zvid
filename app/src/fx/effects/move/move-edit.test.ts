@@ -8,9 +8,12 @@ import { type LayerMove, parseLayerMove } from "./move.ts";
 import {
   appendMoveWaypoint,
   clampMovePoint,
+  describeMovePoint,
   insertMoveWaypoint,
   movePointParameters,
+  movePointPrefix,
   movePoints,
+  movePointTransform,
   removeMoveWaypoint,
 } from "./move-edit.ts";
 
@@ -118,5 +121,29 @@ describe("Move points", () => {
     assert.equal(clampMovePoint(3, 2), 2);
     assert.equal(clampMovePoint(1, 0), "start");
     assert.equal(clampMovePoint("end", 0), "end");
+  });
+
+  it("names each point for display", () => {
+    assert.equal(describeMovePoint("start"), "Start");
+    assert.equal(describeMovePoint("end"), "End");
+    assert.equal(describeMovePoint(3), "Waypoint 3");
+  });
+
+  it("prefixes each point's parameters by its key", () => {
+    assert.equal(movePointPrefix("start"), "Start");
+    assert.equal(movePointPrefix("end"), "End");
+    assert.equal(movePointPrefix(2), "Point2");
+  });
+
+  it("reads each point's placement from the Move", () => {
+    assert.equal(movePointTransform(MOVE, "start"), MOVE.start);
+    assert.equal(movePointTransform(MOVE, "end"), MOVE.end);
+    assert.equal(movePointTransform(MOVE, 1), MOVE.waypoints?.[0]);
+  });
+
+  it("places a missing waypoint at the Start", () => {
+    assert.equal(movePointTransform(MOVE, 2), MOVE.start);
+    const straight = { start: at(0), end: at(1), motion: "Linear" as const };
+    assert.equal(movePointTransform(straight, 1), straight.start);
   });
 });
