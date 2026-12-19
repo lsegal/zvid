@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
+import { AUDIO_ANALYSIS_STORAGE_KEY } from "./constants.ts";
 import {
   dbToIntensity,
   formatFrequency,
   frequencyToPosition,
   mergeChannelsDb,
   positionToFrequency,
+  readAudioAnalysisOpen,
   SPECTROGRAM_MAX_DB,
   SPECTROGRAM_MAX_HZ,
   SPECTROGRAM_MIN_DB,
@@ -13,6 +15,7 @@ import {
   SpectrogramClock,
   spectrogramColors,
   spectrumColumn,
+  writeAudioAnalysisOpen,
 } from "./spectrogram.ts";
 
 const SAMPLE_RATE = 48_000;
@@ -164,5 +167,91 @@ describe("SpectrogramClock", () => {
     clock.restart();
     assert.equal(clock.advance(10_000, 40), 0);
     assert.equal(clock.advance(10_100, 40), 4);
+  });
+});
+
+describe("audio analysis open state", () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+
+  // Installs a window whose localStorage is `storage`.
+  function installWindow(storage: Partial<Storage>) {
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: { localStorage: storage },
+      writable: true,
+    });
+  }
+
+  // A localStorage backed by a Map.
+  function memoryStorage() {
+    const values = new Map<string, string>();
+    return {
+      values,
+      storage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          values.set(key, value);
+        },
+      },
+    };
+  }
+
+  afterEach(() => {
+    if (originalWindow) {
+      Object.defineProperty(globalThis, "window", originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
+  it("reads closed without a window", () => {
+    Reflect.deleteProperty(globalThis, "window");
+    assert.equal(readAudioAnalysisOpen(), false);
+  });
+
+  it("reads closed when nothing is stored", () => {
+    installWindow(memoryStorage().storage);
+    assert.equal(readAudioAnalysisOpen(), false);
+  });
+
+  it("round-trips the open state through localStorage", () => {
+    const { storage, values } = memoryStorage();
+    installWindow(storage);
+
+    writeAudioAnalysisOpen(true);
+    assert.equal(values.get(AUDIO_ANALYSIS_STORAGE_KEY), "true");
+    assert.equal(readAudioAnalysisOpen(), true);
+
+    writeAudioAnalysisOpen(false);
+    assert.equal(values.get(AUDIO_ANALYSIS_STORAGE_KEY), "false");
+    assert.equal(readAudioAnalysisOpen(), false);
+  });
+
+  it("only reads the exact string true as open", () => {
+    const { storage, values } = memoryStorage();
+    installWindow(storage);
+    values.set(AUDIO_ANALYSIS_STORAGE_KEY, "1");
+    assert.equal(readAudioAnalysisOpen(), false);
+  });
+
+  it("reads closed when localStorage throws", () => {
+    installWindow({
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+    });
+    assert.equal(readAudioAnalysisOpen(), false);
+  });
+
+  it("ignores a localStorage that refuses writes", () => {
+    let attempts = 0;
+    installWindow({
+      setItem: () => {
+        attempts++;
+        throw new Error("QuotaExceededError");
+      },
+    });
+    assert.doesNotThrow(() => writeAudioAnalysisOpen(true));
+    assert.equal(attempts, 1);
   });
 });
