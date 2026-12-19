@@ -11,6 +11,7 @@ import {
   readTrackInputOverride,
   resolveTrackInputs,
   resolveTrackOverride,
+  subscribeRecordInputs,
   withBrowserDefaults,
   writeDefaultInput,
   writeTrackInputOverride,
@@ -267,5 +268,161 @@ describe("browser default device", () => {
       withBrowserDefaults({ video: undefined, audio: undefined }, []),
       { video: undefined, audio: undefined },
     );
+  });
+});
+
+function throwingStorage() {
+  const fail = () => {
+    throw new Error("storage unavailable");
+  };
+  return { getItem: fail, setItem: fail, removeItem: fail };
+}
+
+// A stand-in for the browser window: localStorage and storage events.
+function installWindow(localStorage: unknown) {
+  const target = new EventTarget();
+  const fakeWindow = {
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+  };
+  Object.defineProperty(fakeWindow, "localStorage", {
+    get: () => {
+      if (localStorage instanceof Error) throw localStorage;
+      return localStorage;
+    },
+  });
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: fakeWindow,
+  });
+  return {
+    storageEvent(key: string | null) {
+      const event = new Event("storage") as Event & { key: string | null };
+      event.key = key;
+      target.dispatchEvent(event);
+    },
+    uninstall() {
+      Reflect.deleteProperty(globalThis, "window");
+    },
+  };
+}
+
+describe("storage failures", () => {
+  it("keeps going when saving a default input fails", () => {
+    const before = getRecordInputsVersion();
+    assert.doesNotThrow(() =>
+      writeDefaultInput("video", "cam-a", throwingStorage()),
+    );
+    assert.doesNotThrow(() =>
+      writeDefaultInput("video", undefined, throwingStorage()),
+    );
+    assert.equal(getRecordInputsVersion(), before + 2);
+  });
+
+  it("reads no overrides when storage can't be read", () => {
+    assert.deepEqual(readTrackInputOverride("track-1", throwingStorage()), {});
+    assert.deepEqual(
+      resolveTrackInputs("track-1", AVAILABLE, throwingStorage()),
+      {
+        video: undefined,
+        audio: undefined,
+      },
+    );
+  });
+
+  it("ignores saved overrides that aren't an object", () => {
+    for (const stored of ["[1,2]", "null", '"track"', "{bad"]) {
+      const storage = memoryStorage();
+      storage.setItem(RECORD_TRACK_INPUTS_STORAGE_KEY, stored);
+      assert.deepEqual(readTrackInputOverride("0", storage), {});
+    }
+  });
+
+  it("keeps going when saving a track override fails", () => {
+    const storage = {
+      ...memoryStorage(),
+      setItem: () => {
+        throw new Error("quota exceeded");
+      },
+    };
+    const before = getRecordInputsVersion();
+    assert.doesNotThrow(() =>
+      writeTrackInputOverride("track-1", "audio", "mic-a", storage),
+    );
+    assert.deepEqual(readTrackInputOverride("track-1", storage), {});
+    assert.equal(getRecordInputsVersion(), before + 1);
+  });
+});
+
+describe("browser localStorage", () => {
+  it("reads and writes the window's localStorage by default", (t) => {
+    const storage = memoryStorage();
+    const browser = installWindow(storage);
+    t.after(() => browser.uninstall());
+    writeDefaultInput("audio", "mic-a");
+    writeTrackInputOverride("track-1", "video", null);
+    assert.equal(
+      storage.values.get(RECORD_INPUT_STORAGE_KEYS.audio),
+      JSON.stringify("mic-a"),
+    );
+    assert.equal(readDefaultInput("audio"), "mic-a");
+    assert.deepEqual(readTrackInputOverride("track-1"), { video: null });
+    assert.deepEqual(resolveTrackInputs("track-1"), {
+      video: null,
+      audio: "mic-a",
+    });
+  });
+
+  it("treats a blocked localStorage as no storage", (t) => {
+    const browser = installWindow(new Error("SecurityError"));
+    t.after(() => browser.uninstall());
+    assert.equal(readDefaultInput("video"), undefined);
+    assert.doesNotThrow(() => writeDefaultInput("video", "cam-a"));
+    assert.deepEqual(readTrackInputOverride("track-1"), {});
+  });
+
+  it("has no storage outside a browser", () => {
+    assert.equal(typeof window, "undefined");
+    assert.equal(readDefaultInput("video"), undefined);
+    assert.doesNotThrow(() => writeTrackInputOverride("t", "video", "cam-a"));
+    assert.deepEqual(readTrackInputOverride("t"), {});
+  });
+});
+
+describe("subscribeRecordInputs", () => {
+  it("notifies on local changes until unsubscribed", () => {
+    let calls = 0;
+    const unsubscribe = subscribeRecordInputs(() => {
+      calls += 1;
+    });
+    writeDefaultInput("video", "cam-a", memoryStorage());
+    writeTrackInputOverride("track-1", "audio", null, memoryStorage());
+    assert.equal(calls, 2);
+    unsubscribe();
+    writeDefaultInput("video", "cam-b", memoryStorage());
+    assert.equal(calls, 2);
+  });
+
+  it("notifies when another tab changes an input choice", (t) => {
+    const browser = installWindow(memoryStorage());
+    t.after(() => browser.uninstall());
+    let calls = 0;
+    const unsubscribe = subscribeRecordInputs(() => {
+      calls += 1;
+    });
+    const before = getRecordInputsVersion();
+    browser.storageEvent(RECORD_INPUT_STORAGE_KEYS.video);
+    browser.storageEvent(RECORD_INPUT_STORAGE_KEYS.audio);
+    browser.storageEvent(RECORD_TRACK_INPUTS_STORAGE_KEY);
+    // A cleared localStorage has no key.
+    browser.storageEvent(null);
+    assert.equal(calls, 4);
+    browser.storageEvent("some-other-key");
+    assert.equal(calls, 4);
+    assert.equal(getRecordInputsVersion(), before + 4);
+    unsubscribe();
+    browser.storageEvent(RECORD_INPUT_STORAGE_KEYS.video);
+    assert.equal(calls, 4);
   });
 });
