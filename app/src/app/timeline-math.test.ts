@@ -12,6 +12,7 @@ import {
   getPlaybackRange,
   getPlaybackStopQ,
   getSelectionEndQ,
+  getSessionLengthQ,
   getSourceTrackEndQ,
   getTimelineContentEndQ,
   getTimelinePointerX,
@@ -324,6 +325,46 @@ describe("resolveClipOverlapPreview", () => {
     const clips = [clip({ id: "a" }), clip({ id: "b", startQ: 8 })];
     assert.equal(resolveClipOverlapPreview(clips, "missing", 4, 4, 120), clips);
   });
+
+  // At 120 bpm a quarter is half a second. `b` covers quarters 6–14.
+  const overlapping = [
+    clip({ id: "a", sourceWindowEndSeconds: 8 }),
+    clip({ id: "b", startQ: 6, durationSeconds: 4, sourceWindowEndSeconds: 4 }),
+  ];
+  const timing = (clips: ArrangementClip[]) =>
+    clips.map(({ id, laneId, startQ, durationSeconds }) => ({
+      id,
+      laneId,
+      startQ,
+      durationSeconds,
+    }));
+
+  it("trims the dragged clip on its layer and the clips it covers", () => {
+    assert.deepEqual(
+      timing(resolveClipOverlapPreview(overlapping, "a", 0, 8, 120)),
+      [
+        { id: "a", laneId: "1", startQ: 0, durationSeconds: 4 },
+        { id: "b", laneId: "1", startQ: 8, durationSeconds: 3 },
+      ],
+    );
+  });
+
+  it("moves the dragged clip, trimming what it covers on the target layer", () => {
+    assert.deepEqual(
+      timing(resolveClipOverlapPreview(overlapping, "a", 4, 0, 120, "1")),
+      [
+        { id: "a", laneId: "1", startQ: 4, durationSeconds: 2 },
+        { id: "b", laneId: "1", startQ: 8, durationSeconds: 3 },
+      ],
+    );
+    assert.deepEqual(
+      timing(resolveClipOverlapPreview(overlapping, "a", 4, 0, 120, "2")),
+      [
+        { id: "a", laneId: "2", startQ: 4, durationSeconds: 2 },
+        { id: "b", laneId: "1", startQ: 6, durationSeconds: 4 },
+      ],
+    );
+  });
 });
 
 describe("findClosestTimelineLaneId", () => {
@@ -382,5 +423,25 @@ describe("findClosestTimelineLaneId", () => {
       findClosestTimelineLaneId(scroller([[undefined, 0, 40]]), 20, "fb"),
       "fb",
     );
+  });
+});
+
+describe("session length", () => {
+  it("converts a set length in frames to quarters", () => {
+    // 60 frames at 30 fps is 2 seconds: 4 quarters at 120 bpm.
+    assert.equal(getSessionLengthQ(60, 30, 120), 4);
+  });
+
+  it("has no set length without frames or a frame rate", () => {
+    assert.equal(getSessionLengthQ(undefined, 30, 120), undefined);
+    assert.equal(getSessionLengthQ(0, 30, 120), undefined);
+    assert.equal(getSessionLengthQ(-10, 30, 120), undefined);
+    assert.equal(getSessionLengthQ(60, 0, 120), undefined);
+  });
+
+  it("ends the timeline at a set length, ignoring the content", () => {
+    const clips = [clip({ startQ: 0, durationSeconds: 20 })];
+    assert.equal(getTimelineContentEndQ(clips, [], 120, 4, 12), 12);
+    assert.equal(getTimelineContentEndQ([], [], 120, 4, 12), 12);
   });
 });
