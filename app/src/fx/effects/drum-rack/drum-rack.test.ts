@@ -11,9 +11,12 @@ import {
 } from "./banks.ts";
 import {
   drumRackParams,
+  getDrumSampleMedia,
+  getDrumSampleMediaVersion,
   importDrumSample,
   setDrumSampleImporter,
   setDrumSampleMedia,
+  subscribeDrumSampleMedia,
 } from "./drum-media.ts";
 import {
   DEFAULT_DRUM_RACK,
@@ -192,6 +195,51 @@ describe("drumRackParams", () => {
       null,
       drumBankPadUrl(DEFAULT_DRUM_BANK, 4),
     ]);
+  });
+});
+
+describe("drum sample media", () => {
+  it("keeps only the session's audio, with the fields pads read", () => {
+    setDrumSampleMedia([
+      audio("kick.wav", { sourcePath: "/drums/kick.wav" }),
+      audio("clip.mp4", { kind: "video" }),
+    ]);
+    assert.deepEqual(getDrumSampleMedia(), [
+      {
+        id: "kick.wav",
+        name: "kick.wav",
+        sourcePath: "/drums/kick.wav",
+        previewUrl: "blob:kick.wav",
+        availability: "ready",
+      },
+    ]);
+  });
+
+  it("notifies subscribers and bumps the version only when the list changes", () => {
+    let calls = 0;
+    const unsubscribe = subscribeDrumSampleMedia(() => {
+      calls++;
+    });
+    const start = getDrumSampleMediaVersion();
+
+    setDrumSampleMedia([audio("kick.wav")]);
+    assert.equal(calls, 1);
+    assert.equal(getDrumSampleMediaVersion(), start + 1);
+
+    // The same media, and fields pads don't read, are not a change.
+    setDrumSampleMedia([audio("kick.wav", { durationSeconds: 2 })]);
+    assert.equal(calls, 1);
+    assert.equal(getDrumSampleMediaVersion(), start + 1);
+
+    setDrumSampleMedia([audio("kick.wav", { availability: "offline" })]);
+    assert.equal(calls, 2);
+    assert.equal(getDrumSampleMediaVersion(), start + 2);
+
+    unsubscribe();
+    setDrumSampleMedia([]);
+    assert.equal(calls, 2);
+    assert.equal(getDrumSampleMediaVersion(), start + 3);
+    assert.deepEqual(getDrumSampleMedia(), []);
   });
 });
 
