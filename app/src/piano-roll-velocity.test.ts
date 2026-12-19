@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import type { MidiNote } from "./midi-clip.ts";
 import {
   clampVelocityLaneHeight,
   paintVelocities,
   readVelocityLaneHeight,
+  saveVelocityLaneHeight,
   shiftVelocities,
   stemsBetween,
   VELOCITY_LANE_DEFAULT_PX,
   VELOCITY_LANE_MAX_PX,
   VELOCITY_LANE_MIN_PX,
+  VELOCITY_LANE_STORAGE_KEY,
   velocityAt,
 } from "./piano-roll-velocity.ts";
 
@@ -63,6 +65,20 @@ describe("paintVelocities", () => {
     );
   });
 
+  it("returns an unchanged copy when the stroke crosses no stem", () => {
+    const painted = paintVelocities(
+      NOTES,
+      { x: 20, velocity: 5 },
+      { x: 40, velocity: 5 },
+      QUARTER_PX,
+    );
+    assert.notEqual(painted, NOTES);
+    assert.deepEqual(painted, NOTES);
+    for (const [index, note] of painted.entries()) {
+      assert.equal(note, NOTES[index]);
+    }
+  });
+
   it("keeps notes it doesn't change", () => {
     const painted = paintVelocities(
       NOTES,
@@ -103,5 +119,72 @@ describe("the velocity lane's height", () => {
 
   it("defaults without storage", () => {
     assert.equal(readVelocityLaneHeight(), VELOCITY_LANE_DEFAULT_PX);
+  });
+});
+
+// A stand-in `window` whose localStorage keeps items in `items`, or throws
+// from every call when `failing`.
+function installWindow(items: Map<string, string>, failing = false) {
+  const storage = {
+    getItem(key: string) {
+      if (failing) {
+        throw new Error("storage unavailable");
+      }
+      return items.get(key) ?? null;
+    },
+    setItem(key: string, value: string) {
+      if (failing) {
+        throw new Error("quota exceeded");
+      }
+      items.set(key, value);
+    },
+  };
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { localStorage: storage },
+  });
+}
+
+describe("the velocity lane's stored height", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "window");
+  });
+
+  it("reads a stored height, clamped to the lane's range", () => {
+    const items = new Map([[VELOCITY_LANE_STORAGE_KEY, "90.6"]]);
+    installWindow(items);
+    assert.equal(readVelocityLaneHeight(), 91);
+    items.set(VELOCITY_LANE_STORAGE_KEY, "5000");
+    assert.equal(readVelocityLaneHeight(), VELOCITY_LANE_MAX_PX);
+    items.set(VELOCITY_LANE_STORAGE_KEY, "3");
+    assert.equal(readVelocityLaneHeight(), VELOCITY_LANE_MIN_PX);
+  });
+
+  it("defaults when nothing or junk is stored", () => {
+    const items = new Map<string, string>();
+    installWindow(items);
+    assert.equal(readVelocityLaneHeight(), VELOCITY_LANE_DEFAULT_PX);
+    items.set(VELOCITY_LANE_STORAGE_KEY, "tall");
+    assert.equal(readVelocityLaneHeight(), VELOCITY_LANE_DEFAULT_PX);
+  });
+
+  it("defaults when storage throws", () => {
+    installWindow(new Map(), true);
+    assert.equal(readVelocityLaneHeight(), VELOCITY_LANE_DEFAULT_PX);
+  });
+
+  it("saves a height that reads back", () => {
+    const items = new Map<string, string>();
+    installWindow(items);
+    saveVelocityLaneHeight(120);
+    assert.equal(items.get(VELOCITY_LANE_STORAGE_KEY), "120");
+    assert.equal(readVelocityLaneHeight(), 120);
+  });
+
+  it("ignores a storage failure when saving", () => {
+    const items = new Map<string, string>();
+    installWindow(items, true);
+    assert.doesNotThrow(() => saveVelocityLaneHeight(120));
+    assert.equal(items.size, 0);
   });
 });
