@@ -148,7 +148,7 @@ export const audio: Guide = {
       blocks: [
         {
           type: "p",
-          text: "MIDI clips play through the instruments on their source track's stack, under **MIDI** in the Add menu; a new MIDI clip's track gets a Synth if it has no instrument. Arpeggiators rework the notes first, in stack order. Then the **first enabled instrument** plays them, and any instruments after it stay silent. To give one clip its own sound, add an instrument to the clip's own stack: that clip then plays through its own MIDI effects alone, while an Arpeggiator alone on a clip's stack runs ahead of the track's. The sound then runs through the clip's audio effects. Create a MIDI clip by right-clicking a source track's lane and choosing **Add MIDI Clip**.",
+          text: "MIDI clips play through the instruments on their source track's stack, under **MIDI** in the Add menu; a new MIDI clip's track gets a Synth and a Gain if it has no instrument, even on a video track. Arpeggiators rework the notes first, in stack order. Then the **first enabled instrument** plays them, and any instruments after it stay silent. To give one clip its own sound, add an instrument to the clip's own stack: that clip then plays through its own MIDI effects alone, while an Arpeggiator alone on a clip's stack runs ahead of the track's. The sound then runs through the clip's audio effects. Create a MIDI clip by right-clicking empty space in a source track's lane and choosing **Add MIDI Clip**; right-clicking a clip shows the clip's own menu instead. The new clip starts where you right-clicked, snapped like a drop, and is up to a bar long, shortened to end where the next clip begins. It can't start inside another clip: the status bar says the clip can't start there.",
         },
         {
           type: "p",
@@ -173,9 +173,10 @@ export const audio: Guide = {
         {
           type: "list",
           items: [
-            "Pick a bank from the **Bank** menu: **TR-808** (the default), **TR-909**, **CR-78** or **8-Bit**. Picking a bank resets every pad.",
+            "Pick a bank from the **Bank** menu: **TR-808** (the default), **TR-909**, **CR-78** or **8-Bit**. Picking a bank resets every pad, and you can undo it with **Undo Change Pads**.",
             "Pads follow the General MIDI drum map: pad 1 is note 36 (C1), and pad N plays note 35 + N. The TR-808 runs Kick, Rimshot, Snare, Clap, Snare Snappy, Low Tom, Closed Hat, Low Conga, Maracas, Mid Tom, Open Hat, Mid Conga, High Tom, Cymbal, High Conga and Cowbell.",
             "Click a pad to audition it. Its **…** menu loads a file, restores the bank's own sample, or picks any audio in your media library. You can also drag media straight onto a pad.",
+            "A file loaded with **Load file…** is also added to your media library, so it shows in every pad's **Media** list. Undoing it takes two steps, **Undo Change Pads** and then **Undo Import pad sample**, and the custom pad is saved with the session, so it's still there after a reload.",
             "Every hit plays the whole sample at a level set by the note's velocity. Closed, pedal and open hats choke each other, like the real thing.",
           ],
         },
@@ -234,7 +235,9 @@ export const audio: Guide = {
           type: "list",
           items: [
             "Click empty grid to add a note one cell long, or keep dragging to paint a run of them. Right-click a note to delete it, or right-drag across notes to delete them all. Drag a note to move it, or hold [[⌘/Ctrl]] while dragging to drop a copy. Drag an edge to change its length.",
-            "Arrow keys nudge the selection, [[Delete]] removes it, and [[⌘/Ctrl]] + [[D]], [[X]], [[C]] and [[V]] duplicate, cut, copy and paste. Paste lands at the playhead.",
+            "Arrow keys nudge the selection, [[Delete]] removes it, and [[⌘/Ctrl]] + [[D]], [[X]], [[C]] and [[V]] duplicate, cut, copy and paste. [[Shift]] + [[←]] or [[→]] nudges by half a grid cell.",
+            "Paste puts the first copied note at the note the playhead is sounding, snapped to the grid. That follows the clip's Start Marker and Loop, so with the playhead 9 beats into a clip looping bars 1–2, the paste lands on beat 2 of the clip. While the playhead is outside the clip, paste lands at the **Start Marker**.",
+            "Notes stay within the roll's range, C1 to C8, and can't move before the clip's content start. They can move right without limit: a note past **MIDI Length** stays in the clip, in the shaded area past the end, but doesn't play.",
             "Click a note or a piano key to hear it through the clip's instrument.",
             "Middle-drag the grid to pan in any direction, or drag the ruler above it to pan left and right. Right-drag the ruler up and down to zoom around the pointer.",
             "Drag the stems in the velocity lane along the bottom to set how hard each note hits.",
