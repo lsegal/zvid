@@ -5,6 +5,7 @@ import {
   isFontFaceReady,
   loadFontFace,
   loadGoogleStylesheet,
+  loadTextFaces,
   MISSING_FONT_RETRY_MS,
   resolveFontFace,
   retryMissingFonts,
@@ -127,5 +128,53 @@ describe("loadGoogleStylesheet", () => {
     assert.notEqual(second, first);
     assert.equal(await second, true);
     assert.equal(loadGoogleStylesheet(url), second);
+  });
+});
+
+describe("loadTextFaces", () => {
+  it("loads each style's face at its nearest weight and skips empty slots", async () => {
+    const specs: string[] = [];
+    mock.method(document.fonts, "load", async (spec: string) => {
+      specs.push(spec);
+      return [{}];
+    });
+    function* styles() {
+      yield undefined;
+      yield { font: "Bebas Neue", weight: 700, italic: true };
+      yield { font: "Anton", weight: 400, italic: false };
+    }
+    const loaded = await loadTextFaces(styles());
+    assert.deepEqual(loaded, [undefined, undefined, undefined]);
+    assert.deepEqual(specs.map((spec) => spec.split(",")[0]).sort(), [
+      '400 32px "Anton"',
+      'italic 400 32px "Bebas Neue"',
+    ]);
+    const bebas = resolveFontFace("Bebas Neue", 700, true);
+    assert.equal(bebas.weight, 400);
+    assert.equal(isFontFaceReady(bebas), true);
+  });
+
+  it("resolves at once for no styles", async () => {
+    assert.deepEqual(await loadTextFaces([]), []);
+    assert.deepEqual(await loadTextFaces([undefined]), [undefined]);
+  });
+
+  it("loads the default font in place of a missing one", async () => {
+    network.up = false;
+    await loadFontFace(face("google:Nosifer"));
+    assert.ok(getMissingFonts().has("google:Nosifer"));
+    network.up = true;
+    const before = appended.length;
+    const specs: string[] = [];
+    mock.method(document.fonts, "load", async (spec: string) => {
+      specs.push(spec);
+      return [{}];
+    });
+    await loadTextFaces([
+      { font: "google:Nosifer", weight: 600, italic: false },
+    ]);
+    assert.equal(appended.length, before, "fetched the missing font again");
+    assert.ok(specs.every((spec) => !spec.includes("Nosifer")));
+    assert.equal(resolveFontFace("google:Nosifer", 600, false).value, "Inter");
   });
 });
