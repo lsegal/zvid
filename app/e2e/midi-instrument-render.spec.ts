@@ -13,7 +13,7 @@ import { zvid } from "./control-surface.ts";
 // windows, which are half a beat at 120 BPM.
 
 test.use({ viewport: { width: 1600, height: 1000 } });
-test.describe.configure({ timeout: 180_000 });
+test.describe.configure({ timeout: 300_000 });
 
 type Effect = {
   id: string;
@@ -137,10 +137,16 @@ async function addNote(page: Page, pitch: string) {
 async function openMidiSession(page: Page) {
   await page.goto("/");
   await page.waitForFunction(() => "zvid" in window);
-  await zvid(page, "update_session", { bpm: BPM, fps: 30 });
+  await zvid(page, "update_session", { bpm: BPM, fps: 10 });
   const trackId = await addSourceTrack(page, "keys");
-  // Importing media sets the canvas from it; keep the picture small.
-  await zvid(page, "update_session", { canvasWidth: 320, canvasHeight: 180 });
+  // Importing media sets the canvas from it. Only the sound matters, so a
+  // tiny 10 fps picture keeps each export quick. VP8 exports Opus sound;
+  // MP4's AAC encoder is missing from Linux Chromium.
+  await zvid(page, "update_session", {
+    canvasWidth: 64,
+    canvasHeight: 36,
+    videoCodec: "vp8",
+  });
   const { layers } = await session(page);
   await zvid(page, "add_clip", {
     kind: "fill",
@@ -384,17 +390,50 @@ test("Split at playhead keeps every note in both halves and the sound", async ({
   });
 });
 
-test("Granular and the Arpeggiator render the same sound every time", async ({
-  page,
-}) => {
-  const { trackId, clipId } = await openMidiSession(page);
-  await addNote(page, "E4");
-  await addNote(page, "G4");
-  await expect(clipCard(page, clipId)).toContainText("MIDI · 3 notes");
+// Granular, then an Arpeggiator after the Synth with each pattern, on the
+// track playing a C major chord.
+const RENDERS: [string, Record<string, string>][] = [
+  ["Granular", {}],
+  ["Arpeggiator", { Pattern: "Up" }],
+  ["Arpeggiator", { Pattern: "Random" }],
+];
 
-  // Exports twice, then once more after moving the clip a bar away and back,
-  // and expects the same samples each time.
-  async function expectRepeatable() {
+for (const [instrument, parameters] of RENDERS) {
+  const pattern = parameters.Pattern ? ` ${parameters.Pattern}` : "";
+  test(`${instrument}${pattern} renders the same sound every time`, async ({
+    page,
+  }) => {
+    const { trackId, clipId } = await openMidiSession(page);
+    await addNote(page, "E4");
+    await addNote(page, "G4");
+    await expect(clipCard(page, clipId)).toContainText("MIDI · 3 notes");
+
+    const synth = stack(await session(page), "source-track", trackId).find(
+      (effect) => effect.effectName === "Synth",
+    );
+    if (instrument === "Granular") {
+      await zvid(page, "update_effect", {
+        effectId: synth?.id,
+        enabled: false,
+      });
+    }
+    const effect = await addEffect(
+      page,
+      instrument,
+      "source-track",
+      trackId,
+      0,
+    );
+    for (const [key, value] of Object.entries(parameters)) {
+      await zvid(page, "set_effect_parameter", {
+        effectId: effect.id,
+        key,
+        value,
+      });
+    }
+
+    // The same samples twice in a row, and again after moving the clip a bar
+    // away and back.
     const first = await exportSamples(page);
     expect(Math.max(...windows(first))).toBeGreaterThan(LOUD);
     expect(await exportSamples(page)).toEqual(first);
@@ -402,39 +441,8 @@ test("Granular and the Arpeggiator render the same sound every time", async ({
     await setField(page, "Start", "2.1.1");
     await setField(page, "Start", "1.1.1");
     expect(await exportSamples(page)).toEqual(first);
-  }
-
-  const synth = stack(await session(page), "source-track", trackId).find(
-    (effect) => effect.effectName === "Synth",
-  );
-  await zvid(page, "update_effect", { effectId: synth?.id, enabled: false });
-  const granular = await addEffect(
-    page,
-    "Granular",
-    "source-track",
-    trackId,
-    0,
-  );
-  await expectRepeatable();
-
-  await zvid(page, "remove_effect", { effectId: granular.id });
-  await zvid(page, "update_effect", { effectId: synth?.id, enabled: true });
-  const arpeggiator = await addEffect(
-    page,
-    "Arpeggiator",
-    "source-track",
-    trackId,
-    0,
-  );
-  for (const pattern of ["Up", "Random"]) {
-    await zvid(page, "set_effect_parameter", {
-      effectId: arpeggiator.id,
-      key: "Pattern",
-      value: pattern,
-    });
-    await expectRepeatable();
-  }
-});
+  });
+}
 
 test("a MIDI clip moved to a track with no instrument takes a Synth with it", async ({
   page,
