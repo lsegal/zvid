@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { readGranularEffect } from "../fx/effects/granular/granular.ts";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+  GRANULAR_KEYS,
+  readGranularEffect,
+} from "../fx/effects/granular/granular.ts";
 import { DEFAULT_GRANULAR_PARAMS, type MidiNote } from "../midi-clip.ts";
 import {
+  filterGranular,
   GRANULAR_VOICE_LEVEL,
   granularGrains,
   granularLoop,
@@ -187,6 +191,191 @@ describe("mixGrainsOffThread", () => {
       await mixGrainsOffThread(grains, 8000, 8000),
       mixGrains(grains, 8000, 8000),
     );
+  });
+});
+
+// A Worker that records what it is sent and answers as `reply` has it.
+class FakeWorker {
+  static created: FakeWorker[] = [];
+  static reply: (worker: FakeWorker) => void = () => {};
+  url: URL;
+  options: WorkerOptions | undefined;
+  sent: unknown[] = [];
+  terminated = false;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { preventDefault: () => void }) => void) | null = null;
+  constructor(url: URL, options?: WorkerOptions) {
+    this.url = url;
+    this.options = options;
+    FakeWorker.created.push(this);
+  }
+  postMessage(message: unknown) {
+    this.sent.push(message);
+    queueMicrotask(() => FakeWorker.reply(this));
+  }
+  terminate() {
+    this.terminated = true;
+  }
+}
+
+describe("mixGrainsOffThread, with a worker", () => {
+  const globals = globalThis as Record<string, unknown>;
+  let saved: unknown;
+  beforeEach(() => {
+    saved = globals.Worker;
+    globals.Worker = FakeWorker;
+    FakeWorker.created = [];
+  });
+  afterEach(() => {
+    globals.Worker = saved;
+  });
+
+  const grains = granularGrains(
+    [BASE_NOTE],
+    { ...DEFAULT_GRANULAR_PARAMS, grainSize: 0.5, density: 10 },
+    BPM,
+    1.5,
+  );
+
+  it("sends the grains to a module worker and resolves with its mix", async () => {
+    const fromWorker = new Float32Array([0.25, -0.25]);
+    FakeWorker.reply = (worker) => worker.onmessage?.({ data: fromWorker });
+    const mixed = await mixGrainsOffThread(grains, 8000, 2);
+    assert.equal(mixed, fromWorker);
+    const [worker] = FakeWorker.created;
+    assert.equal(FakeWorker.created.length, 1);
+    assert.match(worker.url.href, /granular\.worker\.ts$/);
+    assert.deepEqual(worker.options, { type: "module" });
+    assert.deepEqual(worker.sent, [{ grains, sampleRate: 8000, length: 2 }]);
+    assert.equal(worker.terminated, true);
+  });
+
+  it("mixes here instead when the worker fails, keeping the error quiet", async () => {
+    let prevented = false;
+    FakeWorker.reply = (worker) =>
+      worker.onerror?.({
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+    const mixed = await mixGrainsOffThread(grains, 8000, 8000);
+    assert.deepEqual(mixed, mixGrains(grains, 8000, 8000));
+    assert.equal(prevented, true);
+    assert.equal(FakeWorker.created[0].terminated, true);
+  });
+
+  it("gives each mix a worker of its own", async () => {
+    FakeWorker.reply = (worker) =>
+      worker.onmessage?.({ data: new Float32Array(1) });
+    await Promise.all([
+      mixGrainsOffThread(grains, 8000, 1),
+      mixGrainsOffThread(grains, 8000, 1),
+    ]);
+    assert.equal(FakeWorker.created.length, 2);
+  });
+});
+
+// An AudioParam that records the curve scheduled on it.
+class FakeParam {
+  value = 0;
+  points: { seconds: number; value: number }[] = [];
+  setValueAtTime(value: number, seconds: number) {
+    this.points.push({ seconds, value });
+  }
+  linearRampToValueAtTime(value: number, seconds: number) {
+    this.points.push({ seconds, value });
+  }
+}
+
+// An OfflineAudioContext that records its lowpass and renders `samples`
+// halved, so the result can be told from its input.
+class FakeOfflineAudioContext {
+  static created: FakeOfflineAudioContext[] = [];
+  copied: Float32Array | undefined;
+  filter = {
+    type: "",
+    frequency: new FakeParam(),
+    Q: new FakeParam(),
+    connect: (node: unknown) => node,
+  };
+  destination = {};
+  started = false;
+  constructor() {
+    FakeOfflineAudioContext.created.push(this);
+  }
+  createBuffer() {
+    return {
+      copyToChannel: (samples: Float32Array) => {
+        this.copied = samples;
+      },
+    };
+  }
+  createBufferSource() {
+    return {
+      buffer: undefined as unknown,
+      connect: () => this.filter,
+      start: () => {
+        this.started = true;
+      },
+    };
+  }
+  createBiquadFilter() {
+    return this.filter;
+  }
+  async startRendering() {
+    const data = Float32Array.from(this.copied ?? [], (sample) => sample / 2);
+    return { getChannelData: () => data };
+  }
+}
+
+describe("filterGranular", () => {
+  const globals = globalThis as Record<string, unknown>;
+  let saved: unknown;
+  beforeEach(() => {
+    saved = globals.OfflineAudioContext;
+    globals.OfflineAudioContext = FakeOfflineAudioContext;
+    FakeOfflineAudioContext.created = [];
+  });
+  afterEach(() => {
+    globals.OfflineAudioContext = saved;
+  });
+
+  const samples = new Float32Array([1, 0.5, -1, 0]);
+  const params = { cutoff: 2000, resonance: 3 };
+
+  it("renders the samples through a still lowpass at the knobs", async () => {
+    const filtered = await filterGranular(samples, params, 4);
+    const [context] = FakeOfflineAudioContext.created;
+    assert.deepEqual([...filtered], [0.5, 0.25, -0.5, 0]);
+    assert.equal(context.started, true);
+    assert.equal(context.filter.type, "lowpass");
+    assert.equal(context.filter.frequency.value, 2000);
+    assert.equal(context.filter.Q.value, 3);
+    assert.deepEqual(context.filter.frequency.points, []);
+    assert.deepEqual(context.filter.Q.points, []);
+  });
+
+  it("sweeps only the knobs the modulator moves, over the samples' length", async () => {
+    const asked: string[] = [];
+    const modulator = {
+      moves: (key: string) => {
+        asked.push(key);
+        return key === GRANULAR_KEYS.cutoff;
+      },
+      value: (_key: string, base: number, seconds: number) =>
+        base + seconds * 1000,
+    };
+    await filterGranular(samples, params, 4, modulator);
+    const [context] = FakeOfflineAudioContext.created;
+    assert.deepEqual(asked, [GRANULAR_KEYS.cutoff, GRANULAR_KEYS.resonance]);
+    const { points } = context.filter.frequency;
+    assert.ok(points.length > 1);
+    assert.deepEqual(points[0], { seconds: 0, value: 2000 });
+    assert.deepEqual(points.at(-1), { seconds: 1, value: 3000 });
+    for (const point of points) {
+      assert.equal(point.value, 2000 + point.seconds * 1000);
+    }
+    assert.deepEqual(context.filter.Q.points, []);
   });
 });
 
