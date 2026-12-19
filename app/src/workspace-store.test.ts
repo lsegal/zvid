@@ -3,8 +3,12 @@ import { describe, it } from "node:test";
 import { IDBFactory } from "fake-indexeddb";
 import {
   CURRENT_SESSION_KEY,
+  clearCurrentSession,
   createWorkspaceStore,
+  getWorkspaceStore,
+  loadCurrentSession,
   migrateWorkspaceRecord,
+  saveCurrentSession,
   WORKSPACE_SCHEMA_VERSION,
 } from "./workspace-store.ts";
 
@@ -98,6 +102,29 @@ describe("workspace store", () => {
     assert.equal(records[0]?.record.payload, "{broken");
   });
 
+  it("returns null when setting aside with nothing saved", async () => {
+    const factory = new IDBFactory();
+    const store = createWorkspaceStore(factory);
+
+    assert.equal(await store.setAsideCurrentSession(1234), null);
+    store.close();
+    assert.deepEqual(await readAll(factory), []);
+  });
+
+  it("sets aside a non-object record as-is", async () => {
+    const factory = new IDBFactory();
+    await putRaw(factory, { id: CURRENT_SESSION_KEY });
+    const store = createWorkspaceStore(factory);
+
+    await assert.rejects(store.loadCurrentSession(), /schema version/);
+    assert.equal(await store.setAsideCurrentSession(99), "corrupt-99");
+    assert.equal(await store.loadCurrentSession(), null);
+    store.close();
+    assert.deepEqual(await readAll(factory), [
+      { id: "corrupt-99", record: { id: CURRENT_SESSION_KEY } },
+    ]);
+  });
+
   it("rejects records from an unknown schema version", async () => {
     const factory = new IDBFactory();
     await putRaw(factory, {
@@ -150,5 +177,38 @@ describe("workspace store", () => {
         payload: "{}",
       },
     );
+  });
+});
+
+describe("default workspace store", () => {
+  it("uses the global indexedDB through a single shared store", async () => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+    const factory = new IDBFactory();
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true,
+      value: factory,
+    });
+    try {
+      const store = getWorkspaceStore();
+      assert.equal(getWorkspaceStore(), store);
+
+      assert.equal(await loadCurrentSession(), null);
+      await saveCurrentSession({ savedAt: 5, payload: "shared" });
+      assert.deepEqual(await loadCurrentSession(), {
+        id: CURRENT_SESSION_KEY,
+        schemaVersion: WORKSPACE_SCHEMA_VERSION,
+        savedAt: 5,
+        payload: "shared",
+      });
+      await clearCurrentSession();
+      assert.equal(await loadCurrentSession(), null);
+      store.close();
+    } finally {
+      if (previous) {
+        Object.defineProperty(globalThis, "indexedDB", previous);
+      } else {
+        delete (globalThis as { indexedDB?: unknown }).indexedDB;
+      }
+    }
   });
 });
