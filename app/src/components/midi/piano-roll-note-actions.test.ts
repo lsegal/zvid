@@ -3,7 +3,10 @@ import { describe, it } from "node:test";
 import type { MidiNote } from "../../midi-clip.ts";
 import { midiHistoryLabels } from "../../midi-editing.ts";
 import { noteKey } from "../../midi-piano-roll.ts";
-import { setNoteClipboard } from "../../piano-roll-actions.ts";
+import {
+  getNoteClipboard,
+  setNoteClipboard,
+} from "../../piano-roll-actions.ts";
 import {
   type NoteActionContext,
   runNoteAction,
@@ -83,5 +86,44 @@ describe("runNoteAction", () => {
       ),
     );
     setNoteClipboard(undefined);
+  });
+
+  it("duplicates the selection right after it and selects the copies", () => {
+    const { value, edits, selections } = context([C4, E4]);
+    assert.equal(runNoteAction(value, "duplicate"), true);
+    const copies = [
+      { ...C4, start: 2 },
+      { ...E4, start: 3 },
+    ];
+    assert.equal(edits.length, 1);
+    assert.equal(edits[0]?.label, midiHistoryLabels.duplicateNotes);
+    assert.deepEqual(
+      [...(edits[0]?.notes ?? [])].sort((a, b) => a.start - b.start),
+      [C4, E4, ...copies],
+    );
+    assert.deepEqual(
+      [...(selections[0] ?? [])].sort(),
+      copies.map(noteKey).sort(),
+    );
+  });
+
+  it("copies the selection to the clipboard without editing", () => {
+    setNoteClipboard(undefined);
+    const { value, edits, selections } = context([E4]);
+    assert.equal(runNoteAction(value, "copy"), true);
+    assert.deepEqual(getNoteClipboard(), {
+      notes: [{ ...E4, start: 0 }],
+      lengthQ: 1,
+    });
+    assert.deepEqual(edits, []);
+    assert.deepEqual(selections, []);
+    setNoteClipboard(undefined);
+  });
+
+  it("applies but records no edit when a shift cannot move the notes", () => {
+    const { value, edits, selections } = context([C4]);
+    assert.equal(runNoteAction(value, "nudgeLeft"), true);
+    assert.deepEqual(edits, []);
+    assert.deepEqual(selections, []);
   });
 });
