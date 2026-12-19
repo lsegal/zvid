@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createFillClip } from "../fill-clip.ts";
 import { createFxClip } from "../fx-clip.ts";
+import { midiTimelineOf } from "../midi-panel-model.ts";
 import { createTextClip } from "../text-clip.ts";
 import { INITIAL_PROJECT_STATE } from "./constants.ts";
 import { changeProjectTempo } from "./project-tempo.ts";
-import { midiTimelineOf } from "../midi-panel-model.ts";
 import { getClipDurationQ, secondsToQuarters } from "./timeline-math.ts";
 import type { ArrangementClip, ProjectState, SourceSpan } from "./types.ts";
 

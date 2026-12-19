@@ -50,9 +50,7 @@ export function changeProjectTempo(
     ),
   );
   const sourceSpans = current.sourceSpans.some((span) => span.notes)
-    ? current.sourceSpans.map((span) =>
-        retimeMidiSpan(span, current.bpm, bpm),
-      )
+    ? current.sourceSpans.map((span) => retimeMidiSpan(span, current.bpm, bpm))
     : current.sourceSpans;
   return patchProjectState(current, { bpm, clips, sourceSpans });
 }
