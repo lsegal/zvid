@@ -125,3 +125,68 @@ describe("undo and redo during a gesture", () => {
     assert.deepEqual(redone.present, { bpm: 130, opacity: 1 });
   });
 });
+
+describe("swapping in a whole session", () => {
+  const history: ProjectHistoryState<number> = {
+    past: [{ snapshot: 1, label: "One" }],
+    present: 2,
+    future: [{ snapshot: 3, label: "Three" }],
+  };
+
+  it("replaces the present and clears undo and redo", () => {
+    assert.deepEqual(
+      projectHistoryReducer(history, { type: "replace", snapshot: 9 }),
+      { past: [], present: 9, future: [] },
+    );
+  });
+
+  it("keeps the history when the replacement is the present state", () => {
+    assert.equal(
+      projectHistoryReducer(history, { type: "replace", snapshot: 2 }),
+      history,
+    );
+  });
+
+  it("drops an in-progress gesture when replacing", () => {
+    const gesture = projectHistoryReducer(history, {
+      type: "transient",
+      updater: () => 20,
+    });
+    const replaced = projectHistoryReducer(gesture, {
+      type: "replace",
+      snapshot: 9,
+    });
+    assert.equal(replaced.transientBase, undefined);
+    assert.deepEqual(replaced.past, []);
+  });
+
+  it("restores a whole history, dropping any gesture in progress", () => {
+    const gesture = projectHistoryReducer(history, {
+      type: "transient",
+      updater: () => 20,
+    });
+    const saved: ProjectHistoryState<number> = {
+      past: [{ snapshot: 5, label: "Five" }],
+      present: 6,
+      future: [{ snapshot: 7, label: "Seven" }],
+      transientBase: 4,
+    };
+    const restored = projectHistoryReducer(gesture, {
+      type: "restore",
+      history: saved,
+    });
+    assert.deepEqual(restored, {
+      past: saved.past,
+      present: 6,
+      future: saved.future,
+    });
+    assert.equal("transientBase" in restored, false);
+  });
+
+  it("ignores an unknown action", () => {
+    const unknown = { type: "bogus" } as unknown as Parameters<
+      typeof projectHistoryReducer<number>
+    >[1];
+    assert.equal(projectHistoryReducer(history, unknown), history);
+  });
+});
