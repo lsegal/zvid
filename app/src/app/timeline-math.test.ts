@@ -5,6 +5,7 @@ import { resolveRenderClips } from "../render-clips.ts";
 import {
   chooseSourceSpanForWindow,
   findClipAtPlayhead,
+  findClosestTimelineLaneId,
   findSourceTrackIdAt,
   getClipEndQ,
   getDropStartQ,
@@ -18,6 +19,7 @@ import {
   isClipAtPlayhead,
   pointerToTimelineQ,
   quartersToSeconds,
+  resolveClipOverlapPreview,
   secondsToQuarters,
   snapQuarterValue,
 } from "./timeline-math.ts";
@@ -313,6 +315,72 @@ describe("getVisibleTimelineRange", () => {
         labelWidth: 200,
       }).widthPx,
       0,
+    );
+  });
+});
+
+describe("resolveClipOverlapPreview", () => {
+  it("leaves the clips unchanged when the dragged clip is missing", () => {
+    const clips = [clip({ id: "a" }), clip({ id: "b", startQ: 8 })];
+    assert.equal(resolveClipOverlapPreview(clips, "missing", 4, 4, 120), clips);
+  });
+});
+
+describe("findClosestTimelineLaneId", () => {
+  // A scroller holding lane rows, each `[laneId, top, bottom]`; an
+  // undefined id is a row without a lane id.
+  const scroller = (rows: [string | undefined, number, number][]) =>
+    ({
+      querySelectorAll: (selector: string) => {
+        assert.equal(selector, "[data-timeline-lane-id]");
+        return rows.map(([laneId, top, bottom]) => ({
+          dataset: laneId === undefined ? {} : { timelineLaneId: laneId },
+          getBoundingClientRect: () => ({ top, bottom }),
+        }));
+      },
+    }) as unknown as HTMLElement;
+
+  const lanes = scroller([
+    ["1", 0, 40],
+    ["2", 50, 90],
+    ["3", 100, 140],
+  ]);
+
+  it("keeps the fallback when there are no lanes", () => {
+    assert.equal(findClosestTimelineLaneId(scroller([]), 20, "fb"), "fb");
+  });
+
+  it("picks the lane under the pointer, edges included", () => {
+    assert.equal(findClosestTimelineLaneId(lanes, 20, "fb"), "1");
+    assert.equal(findClosestTimelineLaneId(lanes, 50, "fb"), "2");
+    assert.equal(findClosestTimelineLaneId(lanes, 140, "fb"), "3");
+  });
+
+  it("picks the lane with the closest center between or outside lanes", () => {
+    assert.equal(findClosestTimelineLaneId(lanes, 46, "fb"), "2");
+    assert.equal(findClosestTimelineLaneId(lanes, 44, "fb"), "1");
+    assert.equal(findClosestTimelineLaneId(lanes, -100, "fb"), "1");
+    assert.equal(findClosestTimelineLaneId(lanes, 500, "fb"), "3");
+  });
+
+  it("prefers the earlier lane when two centers are equally close", () => {
+    assert.equal(findClosestTimelineLaneId(lanes, 45, "fb"), "1");
+  });
+
+  it("skips rows without a lane id", () => {
+    const withBlank = scroller([
+      [undefined, 0, 40],
+      ["", 0, 40],
+      ["2", 50, 90],
+    ]);
+    assert.equal(findClosestTimelineLaneId(withBlank, 20, "fb"), "2");
+    assert.equal(findClosestTimelineLaneId(withBlank, 70, "fb"), "2");
+  });
+
+  it("keeps the fallback when no row has a lane id", () => {
+    assert.equal(
+      findClosestTimelineLaneId(scroller([[undefined, 0, 40]]), 20, "fb"),
+      "fb",
     );
   });
 });
