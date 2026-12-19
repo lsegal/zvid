@@ -7,6 +7,7 @@ import type {
   MidiClipTimeline,
   MidiTimelineField,
 } from "./midi-clip-timeline.ts";
+import { midiTimelineOf } from "./midi-panel-model.ts";
 
 export const midiHistoryLabels = {
   addNote: "Add Note",
@@ -52,9 +53,28 @@ export function setSourceSpanMidiTimeline(
   spanId: string,
   timeline: MidiClipTimeline,
 ): ProjectState {
+  const target = current.sourceSpans.find((span) => span.id === spanId);
+  // Committing the timeline a clip already has, such as typing a field's
+  // current value, changes nothing, so it records no undo step (#2059).
+  if (
+    target &&
+    sameMidiTimeline(midiTimelineOf(target, current.bpm), timeline)
+  ) {
+    return current;
+  }
   return patchProjectState(current, {
     sourceSpans: current.sourceSpans.map((span) =>
       span.id === spanId ? { ...span, midiTimeline: { ...timeline } } : span,
     ),
   });
+}
+
+function sameMidiTimeline(a: MidiClipTimeline, b: MidiClipTimeline) {
+  return (
+    a.length === b.length &&
+    a.start === b.start &&
+    a.loopStart === b.loopStart &&
+    a.loopEnd === b.loopEnd &&
+    a.loop === b.loop
+  );
 }
