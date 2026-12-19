@@ -3,12 +3,20 @@ import { describe, it } from "node:test";
 import { INITIAL_PROJECT_STATE } from "./app/constants.ts";
 import type { ProjectState, SourceSpan } from "./app/types.ts";
 import type { MidiNote } from "./midi-clip.ts";
-import type { MidiClipTimeline } from "./midi-clip-timeline.ts";
+import {
+  type MidiClipTimeline,
+  setMidiTimelineField,
+} from "./midi-clip-timeline.ts";
 import {
   midiHistoryLabels,
   setSourceSpanMidiTimeline,
   setSourceSpanNotes,
 } from "./midi-editing.ts";
+import { midiTimelineOf } from "./midi-panel-model.ts";
+import {
+  createProjectHistoryState,
+  projectHistoryReducer,
+} from "./project-history.ts";
 
 function span(id: string, extra: Partial<SourceSpan> = {}): SourceSpan {
   return {
@@ -124,5 +132,54 @@ describe("setSourceSpanMidiTimeline", () => {
     const timeline = { ...oldTimeline, loop: true };
     const next = setSourceSpanMidiTimeline(current, "plain", timeline);
     assert.deepEqual(next.sourceSpans[0]?.midiTimeline, timeline);
+  });
+
+  it("leaves the project as it is when the timeline is unchanged (#2059)", () => {
+    const current = project();
+    assert.equal(
+      setSourceSpanMidiTimeline(current, "midi-b", { ...oldTimeline }),
+      current,
+    );
+  });
+
+  it("records a typed current value as no undo step (#2059)", () => {
+    const history = createProjectHistoryState(project());
+    for (const field of ["length", "loopStart", "loopEnd"] as const) {
+      const next = projectHistoryReducer(history, {
+        type: "commit",
+        label: midiHistoryLabels.timeline[field],
+        updater: (state) =>
+          setSourceSpanMidiTimeline(
+            state,
+            "midi-b",
+            setMidiTimelineField(oldTimeline, field, oldTimeline[field]),
+          ),
+      });
+      assert.equal(next, history);
+    }
+  });
+
+  it("still records a drag that ends where its preview left it", () => {
+    const moved = { ...oldTimeline, loopStart: oldTimeline.loopStart + 1 };
+    const update = (state: ProjectState) =>
+      setSourceSpanMidiTimeline(state, "midi-b", moved);
+    const dragged = projectHistoryReducer(createProjectHistoryState(project()), {
+      type: "transient",
+      updater: update,
+    });
+    const committed = projectHistoryReducer(dragged, {
+      type: "commit",
+      label: midiHistoryLabels.timeline.loopStart,
+      updater: update,
+    });
+    assert.equal(committed.past.length, 1);
+    assert.equal(committed.past[0]?.label, "Move Loop Start");
+    assert.deepEqual(committed.present.sourceSpans[1]?.midiTimeline, moved);
+  });
+
+  it("gives a clip without a timeline its default one as no change", () => {
+    const current = { ...project(), sourceSpans: [span("plain")] };
+    const shown = midiTimelineOf(current.sourceSpans[0]!, current.bpm);
+    assert.equal(setSourceSpanMidiTimeline(current, "plain", shown), current);
   });
 });
