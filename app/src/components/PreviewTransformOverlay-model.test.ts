@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import type { LayerTransform } from "../composition-transform.ts";
+import { afterEach, describe, it } from "node:test";
+import type { BoxCorners, LayerTransform } from "../composition-transform.ts";
+import type { PreviewLayer } from "../preview-edit.ts";
 import {
   type DragState,
+  dragDelta,
   dragValues,
+  editTarget,
+  guidesInCanvas,
+  isCanvasBox,
   isDragModifierKey,
+  isFartherThan,
+  isMacPlatform,
   isPastDragThreshold,
+  matrixScale,
   readoutTransform,
   resolveResizeSnap,
 } from "./PreviewTransformOverlay-model.ts";
@@ -100,5 +108,109 @@ describe("preview transform overlay model", () => {
       resolveResizeSnap({ ...IDENTITY, b: 1 }, canvas, 6),
       undefined,
     );
+  });
+
+  it("measures a drag's travel at its start scale, inside its parent", () => {
+    const scaled = { ...drag("move"), scale: { x: 2, y: 3 } };
+    assert.deepEqual(dragDelta(scaled, { x: 15, y: 12 }), { x: 10, y: 6 });
+    const parent = { a: 2, b: 0, c: 0, d: 4, e: 50, f: 60 };
+    assert.deepEqual(dragDelta({ ...scaled, parent }, { x: 15, y: 12 }), {
+      x: 5,
+      y: 1.5,
+    });
+  });
+
+  it("tells whether two points are more than a distance apart", () => {
+    assert.equal(isFartherThan({ x: 0, y: 0 }, { x: 3, y: 4 }, 5), false);
+    assert.equal(isFartherThan({ x: 0, y: 0 }, { x: 3, y: 4 }, 4.9), true);
+  });
+
+  it("recognizes the canvas's own corners to within half a pixel", () => {
+    const canvas = { width: 200, height: 100 };
+    const corners: BoxCorners = [
+      { x: 0.5, y: -0.5 },
+      { x: 199.6, y: 0 },
+      { x: 200, y: 100.4 },
+      { x: 0, y: 100 },
+    ];
+    assert.equal(isCanvasBox(corners, canvas), true);
+    const off: BoxCorners = [...corners];
+    off[2] = { x: 200, y: 100.6 };
+    assert.equal(isCanvasBox(off, canvas), false);
+    const shifted: BoxCorners = [...corners];
+    shifted[1] = { x: 198, y: 0 };
+    assert.equal(isCanvasBox(shifted, canvas), false);
+  });
+
+  it("edits the clip's Transform or the layer's", () => {
+    const layer = { laneId: "lane", clipId: "clip" } as PreviewLayer;
+    assert.deepEqual(editTarget(layer, true), {
+      laneId: "lane",
+      clipId: "clip",
+    });
+    assert.deepEqual(editTarget(layer, false), { laneId: "lane" });
+  });
+
+  it("averages a parent's scale over its axes, never reaching zero", () => {
+    assert.equal(matrixScale({ ...IDENTITY, a: 2, d: 4 }), 3);
+    assert.equal(matrixScale({ ...IDENTITY, a: 0, b: 3, c: 4, d: 0 }), 3.5);
+    assert.equal(matrixScale({ ...IDENTITY, a: 0, d: 0 }), 1e-6);
+  });
+
+  it("maps snapped guides from the edited Transform back onto the canvas", () => {
+    assert.deepEqual(
+      guidesInCanvas(
+        { ...IDENTITY, a: 2, d: 3, e: 10, f: 20 },
+        {
+          x: [0, 5],
+          y: [1, -2],
+        },
+      ),
+      { x: [10, 20], y: [23, 14] },
+    );
+  });
+
+  describe("isMacPlatform", () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+    afterEach(() => {
+      if (original) {
+        Object.defineProperty(globalThis, "window", original);
+      } else {
+        delete (globalThis as { window?: unknown }).window;
+      }
+    });
+
+    function withNavigator(navigator: object) {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        writable: true,
+        value: { navigator },
+      });
+    }
+
+    it("prefers the user-agent data platform", () => {
+      withNavigator({
+        userAgentData: { platform: "macOS" },
+        platform: "Win32",
+      });
+      assert.equal(isMacPlatform(), true);
+      withNavigator({
+        userAgentData: { platform: "Windows" },
+        platform: "Mac",
+      });
+      assert.equal(isMacPlatform(), false);
+    });
+
+    it("falls back to navigator.platform", () => {
+      withNavigator({ platform: "MacIntel" });
+      assert.equal(isMacPlatform(), true);
+      withNavigator({ userAgentData: {}, platform: "Linux x86_64" });
+      assert.equal(isMacPlatform(), false);
+    });
+
+    it("is not a Mac when no platform is reported", () => {
+      withNavigator({});
+      assert.equal(isMacPlatform(), false);
+    });
   });
 });
