@@ -232,7 +232,10 @@ describe("AudioDiagnostics limits and report", () => {
     ]);
     const report = diagnostics.report("Agent");
     assert.match(report, /Drift \(ms, latest last\): 12 -4$/m);
-    assert.match(report, /offline: suspended, 44100 Hz, base n\/a, output n\/a/);
+    assert.match(
+      report,
+      /offline: suspended, 44100 Hz, base n\/a, output n\/a/,
+    );
     assert.match(report, /v: video, rate 0\.500, paused$/m);
   });
 
