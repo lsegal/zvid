@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { WebDriver } from "../web/driver.ts";
 import { MockBackend } from "../web/mock-backend.ts";
-import { Client, CommandError } from "./client.ts";
-import type { UiEvent } from "./types.ts";
+import { Client, CommandError, hostConfig } from "./client.ts";
+import type { EventBatch, UiEvent } from "./types.ts";
 
 type Call = { url: string; init?: RequestInit };
 
@@ -218,4 +218,162 @@ test("fetches host-decoded take frames", async () => {
     code: "internal",
     message: "frame failed (404)",
   });
+});
+
+/** Yields to pending I/O without timers, which some tests mock. */
+async function settle(check: () => boolean): Promise<void> {
+  while (!check()) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+/** A fetch that never answers until its request's signal aborts. */
+function hang(init?: RequestInit): Promise<Response> {
+  return new Promise((_, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+  });
+}
+
+test("reads the host configuration from the window", () => {
+  assert.equal(hostConfig(), undefined);
+  const config = connect().driver.config;
+  const global = globalThis as { window?: unknown };
+  global.window = { __ZVID__: config };
+  try {
+    assert.equal(hostConfig(), config);
+    global.window = {};
+    assert.equal(hostConfig(), undefined);
+  } finally {
+    delete global.window;
+  }
+});
+
+test("rejoins the event stream after a failed poll", async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const batch = (value: EventBatch) =>
+    new Response(JSON.stringify(value), { status: 200 });
+  const status = (phase: "ready" | "capturing") =>
+    ({ event: "status", payload: { phase } }) as unknown as UiEvent;
+  const responses: Array<() => Response | Promise<Response>> = [
+    () => batch({ cursor: 2, resync: false, events: [status("ready")] }),
+    () => new Response("down", { status: 503 }),
+    () => {
+      throw new TypeError("network down");
+    },
+    () => batch({ cursor: 7, resync: false, events: [status("capturing")] }),
+  ];
+  const urls: string[] = [];
+  const client = new Client(connect().driver.config, (async (
+    url: string,
+    init?: RequestInit,
+  ) => {
+    urls.push(url);
+    const next = responses.shift();
+    return next ? next() : hang(init);
+  }) as typeof fetch);
+  const controller = new AbortController();
+  const events: UiEvent[] = [];
+  let resyncs = 0;
+  const done = client.listen(
+    (event) => events.push(event),
+    () => {
+      resyncs++;
+    },
+    controller.signal,
+  );
+  await settle(() => urls.length === 2);
+  // The 503 waits a second before polling again.
+  t.mock.timers.tick(999);
+  await settle(() => true);
+  assert.equal(urls.length, 2);
+  t.mock.timers.tick(1);
+  await settle(() => urls.length === 3);
+  t.mock.timers.tick(1000);
+  await settle(() => urls.length === 5);
+  controller.abort();
+  await done;
+  assert.deepEqual(urls, [
+    "zvid://ipc/events",
+    "zvid://ipc/events?after=2",
+    // A failure forgets the cursor, so the page rejoins and reloads.
+    "zvid://ipc/events",
+    "zvid://ipc/events",
+    "zvid://ipc/events?after=7",
+  ]);
+  assert.deepEqual(events, [status("ready"), status("capturing")]);
+  assert.equal(resyncs, 2);
+});
+
+test("stops retrying events when aborted during the backoff", async () => {
+  let polls = 0;
+  const client = new Client(connect().driver.config, (async () => {
+    polls++;
+    return new Response("", { status: 500 });
+  }) as typeof fetch);
+  const controller = new AbortController();
+  let resyncs = 0;
+  const done = client.listen(
+    () => undefined,
+    () => {
+      resyncs++;
+    },
+    controller.signal,
+  );
+  await settle(() => polls === 1);
+  // Aborting cancels the one-second wait instead of sitting it out.
+  const started = Date.now();
+  controller.abort();
+  await done;
+  assert.ok(Date.now() - started < 500);
+  assert.equal(polls, 1);
+  assert.equal(resyncs, 0);
+});
+
+test("skips empty preview polls and recovers from errors", async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const responses: Array<() => Response> = [
+    () => new Response(null, { status: 204 }),
+    // No X-Frame-Seq header: the next poll asks for the following frame.
+    () => new Response(new Uint8Array([1]), { status: 200 }),
+    () => new Response("gone", { status: 500 }),
+    () =>
+      new Response(new Uint8Array([2]), {
+        status: 200,
+        headers: { "X-Frame-Seq": "9" },
+      }),
+  ];
+  const urls: string[] = [];
+  const client = new Client(connect().driver.config, (async (
+    url: string,
+    init?: RequestInit,
+  ) => {
+    urls.push(url);
+    const next = responses.shift();
+    return next ? next() : hang(init);
+  }) as typeof fetch);
+  const controller = new AbortController();
+  const frames: Array<string | null> = [];
+  const done = client.streamPreview(
+    (url) => frames.push(url),
+    controller.signal,
+  );
+  await settle(() => frames.length === 2);
+  // The preview went away; nothing is fetched until the backoff ends.
+  assert.equal(frames[1], null);
+  assert.equal(urls.length, 3);
+  t.mock.timers.tick(1000);
+  await settle(() => urls.length === 5);
+  controller.abort();
+  await done;
+  assert.deepEqual(urls, [
+    "zvid://preview/frame?after=0",
+    "zvid://preview/frame?after=0",
+    "zvid://preview/frame?after=1",
+    "zvid://preview/frame?after=1",
+    "zvid://preview/frame?after=9",
+  ]);
+  assert.equal(frames.length, 3);
+  assert.match(frames[0] ?? "", /^blob:/);
+  assert.match(frames[2] ?? "", /^blob:/);
+  for (const url of frames) if (url) URL.revokeObjectURL(url);
 });
