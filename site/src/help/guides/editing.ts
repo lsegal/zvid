@@ -267,7 +267,7 @@ export const editing: Guide = {
         },
         {
           type: "p",
-          text: "Clips are placed in beats. When you change the tempo, every clip keeps its bar and beat position, so it starts earlier or later in time. Most clips also keep their length in beats, so they get shorter or longer and clips that were back to back stay back to back. Media clips on source tracks are the exception: they keep their length in seconds, so the video or audio inside still plays at its own speed. When you change the time signature, clips stay at the same moment and the bar lines move around them, so a clip can start in a different bar.",
+          text: "Clips are placed in beats. When you change the tempo, every clip keeps its bar and beat position, so it starts earlier or later in time. Most clips also keep their length in beats, so they get shorter or longer and clips that were back to back stay back to back. MIDI clips keep their **Length**, **MIDI Length** and loop in beats, so all their notes still play and a looped clip still plays its whole loop. Media clips on source tracks are the exception: they keep their length in seconds, so the video or audio inside still plays at its own speed. When you change the time signature, clips stay at the same moment and the bar lines move around them, so a clip can start in a different bar.",
         },
         {
           type: "p",
