@@ -32,9 +32,9 @@ const FIXTURES = {
   other: "landscape-320x240-25.mp4",
 };
 
-async function probeFixture(name: string) {
+async function probeFixture(name: string, dir = "video") {
   const bytes = readFileSync(
-    new URL(`../test/fixtures/video/${name}`, import.meta.url),
+    new URL(`../test/fixtures/${dir}/${name}`, import.meta.url),
   );
   const input = new Input({
     formats: ALL_FORMATS,
@@ -105,6 +105,10 @@ describe("probeVideoInput", () => {
     assert.equal(probe.numFrames, 90);
     assert.equal(snapFrameRate(probe.frameRate), NTSC);
     assert.deepEqual(displayedSize(probe), { width: 180, height: 320 });
+  });
+
+  it("gives null for a file with no video track", async () => {
+    assert.equal(await probeFixture("tone-8khz-mono-3s.wav", "audio"), null);
   });
 });
 
