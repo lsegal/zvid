@@ -44,6 +44,9 @@ const WINDOWS_PER_BEAT = 2;
 // A hit's window is well above this, and silence well below it.
 const LOUD = 0.05;
 const QUIET = 0.005;
+// Renders of the same notes differ by float rounding alone, under a millionth
+// (-110 dB); a different note or grain differs by tenths.
+const SAME_SOUND = 1e-4;
 
 const session = (page: Page) => zvid<Session>(page, "get_session");
 
@@ -265,6 +268,19 @@ function hitBeats(levels: number[]) {
   return hits;
 }
 
+// Expects two exports to have the same samples, to within float rounding.
+function expectSameSound(actual: number[] | null, expected: number[] | null) {
+  expect(actual?.length).toBe(expected?.length);
+  let difference = 0;
+  expected?.forEach((sample, index) => {
+    difference = Math.max(
+      difference,
+      Math.abs(sample - (actual?.[index] ?? 0)),
+    );
+  });
+  expect(difference).toBeLessThan(SAME_SOUND);
+}
+
 async function exportLevels(page: Page) {
   return windows(await exportSamples(page));
 }
@@ -436,11 +452,11 @@ for (const [instrument, parameters] of RENDERS) {
     // away and back.
     const first = await exportSamples(page);
     expect(Math.max(...windows(first))).toBeGreaterThan(LOUD);
-    expect(await exportSamples(page)).toEqual(first);
+    expectSameSound(await exportSamples(page), first);
     await selectSourceClip(page, clipId);
     await setField(page, "Start", "2.1.1");
     await setField(page, "Start", "1.1.1");
-    expect(await exportSamples(page)).toEqual(first);
+    expectSameSound(await exportSamples(page), first);
   });
 }
 
