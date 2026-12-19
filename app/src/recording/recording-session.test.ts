@@ -487,12 +487,9 @@ describe("getBrowserRecordingDeps", () => {
   }
 
   it("is null without getUserMedia", async () => {
-    await withGlobals(
-      { navigator: {}, MediaRecorder: StubRecorder },
-      () => {
-        assert.equal(getBrowserRecordingDeps(resolveInputs), null);
-      },
-    );
+    await withGlobals({ navigator: {}, MediaRecorder: StubRecorder }, () => {
+      assert.equal(getBrowserRecordingDeps(resolveInputs), null);
+    });
     await withGlobals(
       { navigator: undefined, MediaRecorder: StubRecorder },
       () => {
@@ -532,7 +529,10 @@ describe("getBrowserRecordingDeps", () => {
         assert.equal(await deps.enumerateDevices(), devices);
 
         // Opening goes through the shared device captures.
-        const constraints = { video: false, audio: { deviceId: { exact: "mic" } } };
+        const constraints = {
+          video: false,
+          audio: { deviceId: { exact: "mic" } },
+        };
         await assert.rejects(deps.getUserMedia(constraints), {
           name: "NotAllowedError",
         });
@@ -540,14 +540,18 @@ describe("getBrowserRecordingDeps", () => {
 
         // A stream the shared captures don't know is simply stopped.
         const track = new FakeTrack("audio");
-        deps.releaseStream?.({ getTracks: () => [track] } as unknown as MediaStream);
+        deps.releaseStream?.({
+          getTracks: () => [track],
+        } as unknown as MediaStream);
         assert.equal(track.stopped, true);
 
         assert.equal(deps.isTypeSupported("video/webm"), true);
         assert.equal(deps.isTypeSupported("audio/ogg"), false);
 
         const stream = fakeStream({ audio: true });
-        const recorder = deps.createRecorder(stream, { mimeType: "audio/webm" });
+        const recorder = deps.createRecorder(stream, {
+          mimeType: "audio/webm",
+        });
         assert.ok(recorder instanceof StubRecorder);
         assert.equal((recorder as unknown as StubRecorder).stream, stream);
         assert.deepEqual((recorder as unknown as StubRecorder).options, {
