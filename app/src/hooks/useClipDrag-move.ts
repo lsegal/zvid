@@ -13,8 +13,8 @@ import {
   type ClipEditDrag,
   type ClipMoveDrag,
   groupMembers,
-  movedSpanGroup,
   isSingleDuplicate,
+  movedSpanGroup,
   passedClickThreshold,
 } from "./useClipDrag-context.ts";
 import {

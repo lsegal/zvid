@@ -223,3 +223,48 @@ test("dragging selected layer clips moves no source clip", {
     ]);
   expect(spanStarts(state())).toEqual([0, 12, 28]);
 });
+
+// Locked source tracks keep a selected source clip in place while the layer
+// clip selected with it moves (#2128).
+test("dragging a layer clip with a source clip selected leaves locked source clips in place", {
+  timeout: EDITOR_TEST_TIMEOUT,
+}, async () => {
+  const state: { current?: EditorState } = {};
+  await renderEditor({
+    project: patchProjectState(project(), { sourceTracksLocked: true }),
+    onState: (next) => {
+      state.current = next;
+    },
+  });
+  await expect
+    .poll(() => document.querySelectorAll(".source-span").length)
+    .toBe(3);
+  const current = () => {
+    if (!state.current) {
+      throw new Error("The editor never rendered");
+    }
+    return state.current;
+  };
+  await select(clipBody("a"), sourceSpan(1));
+  await expect
+    .poll(selectedIds)
+    .toEqual(["a", current().project.sourceSpans[1].id].sort());
+
+  await dragBy(clipBody("a"), 4 * quarterPx());
+  await expect
+    .poll(() => layerClips(current()).map((clip) => clip.slice(0, 3)))
+    .toEqual([
+      ["a", "1", 4],
+      ["b", "2", 8],
+      ["w", "3", 12],
+    ]);
+  expect(spanStarts(current())).toEqual([0, 12, 28]);
+  expect(current().project.sourceTracksLocked).toBe(true);
+
+  await undo();
+  await expect
+    .poll(() => layerClips(current())[0].slice(0, 3))
+    .toEqual(["a", "1", 0]);
+  expect(current().status).toBe("Undid: Move clip.");
+  expect(spanStarts(current())).toEqual([0, 12, 28]);
+});

@@ -611,3 +611,44 @@ test("the Clip widget warns when the media is offline", async () => {
   await dragField("Offset", -200);
   await expectField("Offset", "aria-valuenow", "0");
 }, 120_000);
+
+// Locked source tracks lock the Clip widget's Start, Length and Offset, as
+// they lock moving and trimming the clip on the timeline (#2128).
+test("the Clip widget's fields are disabled while source tracks are locked", async () => {
+  await renderApp();
+  await dropVideos(1);
+  await expectCount(".source-span", 1);
+  const quarterPx = box(spans()[0]).width / 8;
+  await userEvent.click(query(".source-header__lock"));
+  await expect
+    .element(query(".source-header__lock"))
+    .toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(spans()[0]);
+  await expect.element(query(".source-clip-properties")).toBeVisible();
+
+  await expect
+    .element(query(".source-clip-properties [role=status]"))
+    .toHaveTextContent(
+      "Source tracks are locked: Start, Length and Offset can't change.",
+    );
+  for (const name of ["Start", "Length", "Offset"]) {
+    await expectField(name, "aria-disabled", "true");
+    await expect.element(fieldLocator(name).getByRole("button")).toBeDisabled();
+  }
+
+  // Dragging a field changes nothing.
+  await dragField("Length", 40);
+  await expectField("Length", "aria-valuenow", "8");
+  expect(layout(quarterPx)).toEqual([[0, 8]]);
+
+  // Unlocking enables them again.
+  await userEvent.click(query(".source-header__lock"));
+  await expect
+    .poll(() => document.querySelector(".source-clip-properties [role=status]"))
+    .toBeNull();
+  await expect
+    .poll(() => field("Length")?.getAttribute("aria-disabled") ?? null)
+    .toBeNull();
+  await dragField("Length", 40);
+  await expectField("Length", "aria-valuenow", "5.5");
+}, 60_000);
