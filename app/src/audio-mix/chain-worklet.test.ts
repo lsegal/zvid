@@ -375,6 +375,55 @@ describe("chain worklet", () => {
     assert.equal(out[0][0], 0);
   });
 
+  it("plays from the timeline time a transport message sets", () => {
+    const processor = createProcessor({
+      channels: 1,
+      settings: { stages: [testStage(CLOCK)], inputGain: 1, delayFrames: 0 },
+      tempo: { bpm: 120, signature: DEFAULT_TIME_SIGNATURE },
+    });
+    const ones = [new Float32Array(BLOCK_FRAMES).fill(1)];
+    const out = [new Float32Array(BLOCK_FRAMES)];
+    scope.currentTime = 2;
+    // Stopped at the timeline's start until told otherwise.
+    processor.process([ones], [out]);
+    assert.equal(out[0][0], 0);
+    // A quarter note lasts half a second at 120 BPM: a quarter second in,
+    // the clock is halfway through it.
+    send(processor, {
+      type: "transport",
+      contextTime: 2,
+      timelineSeconds: 0.25,
+      rate: 1,
+    });
+    processor.process([ones], [out]);
+    assert.ok(Math.abs(out[0][0] - 0.5) < 1e-6, `${out[0][0]}`);
+    // The timeline advances with the context's clock at the transport's
+    // rate.
+    scope.currentTime = 2.125;
+    processor.process([ones], [out]);
+    assert.ok(Math.abs(out[0][0] - 0.75) < 1e-6, `${out[0][0]}`);
+  });
+
+  it("keeps running through a render quantum with no output frames", () => {
+    const processor = createProcessor({
+      channels: 1,
+      settings: {
+        stages: [testStage(ONE_POLE, { Cutoff: 10 })],
+        inputGain: 1,
+        delayFrames: 0,
+      },
+      tempo: { bpm: 120, signature: DEFAULT_TIME_SIGNATURE },
+      watch: ["filter"],
+    });
+    assert.equal(processor.process([], []), true);
+    assert.equal(processor.process([[]], [[new Float32Array(0)]]), true);
+    // Nothing played, so its filter holds no state.
+    const out = [new Float32Array(BLOCK_FRAMES)];
+    processor.process([[new Float32Array(BLOCK_FRAMES)]], [out]);
+    assert.equal(out[0][0], 0);
+    assert.deepEqual(posted(processor), []);
+  });
+
   it("reports watched Transient levels, about TRANSIENT_REPORT_RATE times a second", () => {
     const transient = {
       mode: "transient" as const,
