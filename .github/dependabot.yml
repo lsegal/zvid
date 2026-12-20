@@ -16,3 +16,22 @@ updates:
       github-actions:
         patterns:
           - "*"
+  # JavaScript/TypeScript dependencies from the root package.json and
+  # pnpm-lock.yaml (Dependabot's npm ecosystem also handles pnpm).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Same week-long wait as github-actions, so a compromised release is
+    # usually yanked before Dependabot picks it up.
+    cooldown:
+      default-days: 7
+    # Batch minor and patch bumps into one PR per run. Major updates match no
+    # group, so each gets its own PR for manual review; nothing auto-merges.
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
