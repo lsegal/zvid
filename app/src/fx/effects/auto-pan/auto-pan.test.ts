@@ -21,8 +21,10 @@ import {
   autoPanGains,
   autoPanLfo,
   autoPanShape,
+  autoPanSyncedPeriod,
   DEPTH_DEFAULT,
   DEPTH_KEY,
+  NOTE_DEFAULT,
   NOTE_KEY,
   RATE_DEFAULT,
   RATE_KEY,
@@ -457,6 +459,19 @@ describe("autoPanGains", () => {
     const out: [number, number] = [0, 0];
     assert.equal(autoPanGains(0.3, out), out);
     assert.deepEqual(out, autoPanGains(0.3));
+  });
+});
+
+describe("autoPanSyncedPeriod", () => {
+  it("is undefined with Sync off and the note's length with it on", () => {
+    assert.equal(autoPanSyncedPeriod("Off", "1/4", TEMPO), undefined);
+    assert.equal(autoPanSyncedPeriod("On", "1/4", TEMPO), 0.5);
+    assert.equal(autoPanSyncedPeriod("on", "1/8T", TEMPO), 0.25 * (2 / 3));
+  });
+
+  it("falls back to the default note for a note with no length", () => {
+    assert.equal(NOTE_DEFAULT, "1 bar");
+    assert.equal(autoPanSyncedPeriod("On", "Bogus", TEMPO), 2);
   });
 });
 
