@@ -222,10 +222,10 @@ describe(MobileShellChrome.name, { timeout: PLAYWRIGHT_TEST_TIMEOUT }, () => {
     await renderApp();
     const readout = () => query(".mobile-transport__position");
     const rulerLabel = () => query(".ruler-marker span").textContent;
-    expect(readout().innerText).toBe("1.1.1");
+    expect(readout().textContent).toBe("1.1.1");
     expect(rulerLabel()).toBe("1");
     await tap(readout());
-    await expect.poll(() => readout().innerText).toBe("00:00:00");
+    await expect.poll(() => readout().textContent).toBe("00:00:00");
     expect(rulerLabel()).toBe("00:00:00");
     // A project change, so Undo swaps it back like the desktop switch.
     const undo = visibleByRole("button", /^Undo/, {
@@ -233,10 +233,10 @@ describe(MobileShellChrome.name, { timeout: PLAYWRIGHT_TEST_TIMEOUT }, () => {
     })[0];
     expect(undo.getAttribute("aria-label")).toBe("Undo Change timeline scale");
     await tap(readout());
-    await expect.poll(() => readout().innerText).toBe("1.1.1");
+    await expect.poll(() => readout().textContent).toBe("1.1.1");
     expect(rulerLabel()).toBe("1");
     await tap(undo);
-    await expect.poll(() => readout().innerText).toBe("00:00:00");
+    await expect.poll(() => readout().textContent).toBe("00:00:00");
   });
 
   describe("landscape phone", () => {

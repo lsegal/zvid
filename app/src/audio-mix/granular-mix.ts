@@ -66,7 +66,7 @@ export function mixGrains(
       const sign = forward ? rate : -rate;
       let read = forward ? at : period - at;
       for (; index < stop; index++, read += sign) {
-        const clamped = read < 0 ? 0 : read;
+        const clamped = Math.max(read, 0);
         const whole = clamped < last ? clamped | 0 : last - 1;
         const before = source[whole];
         const sample =
