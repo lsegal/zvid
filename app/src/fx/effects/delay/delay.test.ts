@@ -268,6 +268,26 @@ describe("Delay", () => {
     assert.deepEqual(nonzero(output), [[4 * SAMPLE_RATE, 1]]);
   });
 
+  it("grows its line for a tempo slower than the session offers", () => {
+    const stages = [
+      delay({ [FEEDBACK_KEY]: 0 }, { [SYNC_KEY]: "On", [NOTE_KEY]: "1 bar" }),
+    ];
+    // A click at 0.5 s, then at 1 s the tempo drops from 60 to 20 BPM: a
+    // bar of 12 s, past the line made up front. The click written before
+    // the line grew still repeats a bar after it.
+    const click = 0.5 * SAMPLE_RATE;
+    const [output] = render([impulse(13, click)], {
+      tempo: { bpm: 60, signature: DEFAULT_TIME_SIGNATURE },
+      stages,
+      change: {
+        atSeconds: 1,
+        stages,
+        tempo: { bpm: 20, signature: DEFAULT_TIME_SIGNATURE },
+      },
+    });
+    assert.deepEqual(nonzero(output), [[click + 12 * SAMPLE_RATE, 1]]);
+  });
+
   it("follows a tempo change, gliding to the new length", () => {
     const synced = { [SYNC_KEY]: "On", [NOTE_KEY]: "1/4" };
     const stages = [delay({ [FEEDBACK_KEY]: 0 }, synced)];
@@ -330,6 +350,17 @@ describe("Delay", () => {
     });
     assert.deepEqual(nonzero(right), []);
     assert.ok(Math.abs(sum(left, 2 * TIME_FRAMES) - 0.5) < 1e-6);
+  });
+
+  it("keeps channels past the first two on themselves with Ping-pong", () => {
+    const silent = new Float32Array(SAMPLE_RATE);
+    const [left, right, third] = render([silent, silent, impulse(1)], {
+      stages: [delay({}, { [PING_PONG_KEY]: "On" })],
+    });
+    assert.deepEqual(nonzero(left), []);
+    assert.deepEqual(nonzero(right), []);
+    assert.equal(third[TIME_FRAMES], 1);
+    assert.ok(Math.abs(sum(third, 2 * TIME_FRAMES) - 0.5) < 1e-6);
   });
 
   it("passes the input through bit for bit when bypassed or removed", () => {
@@ -451,9 +482,9 @@ describe("Delay reset", () => {
       { [SYNC_KEY]: "On", [NOTE_KEY]: "1 bar" },
     );
     const used = processor.createProcessor(SAMPLE_RATE, 1);
-    // A bar at 30 BPM is 8 s, past the line made up front.
+    // A bar at 20 BPM is 12 s, past the line made up front.
     runProcessor(used, [noise(1)], bar, {
-      bpm: 30,
+      bpm: 20,
       signature: DEFAULT_TIME_SIGNATURE,
     });
     used.reset();
