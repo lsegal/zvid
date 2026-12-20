@@ -217,7 +217,7 @@ export const editing: Guide = {
             "Rename with **Rename…** or by double-clicking the name.",
             "Reorder by dragging the grip, by pressing [[Enter]] on the grip and using the arrow keys, or with **Move up** and **Move down**.",
             "The eye button hides a row's picture. The **fx** button bypasses its effects.",
-            "**Lock source tracks** (the lock in the Source Tracks header) stops source clips being moved, trimmed or deleted while you arrange.",
+            "The lock in the Source Tracks header keeps the takes in place while you arrange; see **Lock source tracks** below.",
           ],
         },
         {
@@ -225,6 +225,39 @@ export const editing: Guide = {
           shot: "editing-layer-menu",
           alt: "A layer header's right-click menu with Rename, Duplicate, Delete, Disable FX, Add FX, Insert text at playhead, Insert FX clip at playhead, Insert layer above and below, and Move up and down.",
           width: 560,
+        },
+        { type: "h3", text: "Lock source tracks" },
+        {
+          type: "p",
+          text: "The lock in the Source Tracks header stops edits that would change the source tracks' timing or contents, so you can cut between takes without nudging them. Click it again to unlock. While locked, the source tracks look less saturated, and zvid refuses:",
+        },
+        {
+          type: "list",
+          items: [
+            "Moving or trimming a source clip, by dragging or with **Start**, **Length** and **Offset** in the Clip panel.",
+            "**Cut**, **Duplicate**, **Split at playhead** and **Delete** on a source clip, **Paste** into a source track, and **Add MIDI Clip**. Their menu items are disabled, and the shortcuts show **Source tracks are locked** in the status bar.",
+            "Reordering or deleting a source track. Its grip, **Move up**, **Move down** and **Delete** are disabled.",
+          ],
+        },
+        {
+          type: "p",
+          text: "Everything that leaves the takes where they are still works:",
+        },
+        {
+          type: "list",
+          items: [
+            "Selecting and copying source clips, **Copy to layer**, and [[⌘/Ctrl]]-clicking a source clip to send it to the arrangement.",
+            "Committing windows with [[1]]–[[9]].",
+            "Adding, duplicating and renaming source tracks, the eye and **fx** buttons, and editing a source track's or source clip's effects.",
+          ],
+        },
+        {
+          type: "p",
+          text: "Two things still add to locked tracks. Media dropped on a locked track goes after its last clip instead of where you dropped it, and recorded takes land where they were recorded.",
+        },
+        {
+          type: "p",
+          text: "The lock is saved with the session, so it's still on when you reopen it. Imported Live sets start locked, as described in [Opening a Live Set](../ableton/#import).",
         },
       ],
     },
