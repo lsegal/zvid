@@ -294,6 +294,12 @@ describe("dispatching shortcuts", () => {
     ]);
   });
 
+  it("leaves Escape unhandled with no selection and no selected clip", () => {
+    const event = dispatch(press("Escape"));
+    assert.equal(event.defaultPrevented, false);
+    assert.deepEqual(calls, []);
+  });
+
   it("skips timeline editing while dragging or once a control handled the key", () => {
     dispatch(press("Delete"), {
       selectedClip: clip,
