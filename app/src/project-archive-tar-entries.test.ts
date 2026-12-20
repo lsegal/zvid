@@ -59,7 +59,10 @@ function readerOf(...blocks: Uint8Array[][]) {
   );
 }
 
-async function collect(reader: ChunkReader, wantData = () => true) {
+async function collect(
+  reader: ChunkReader,
+  wantData: (path: string) => boolean = () => true,
+) {
   const entries: { path: string; type: string; text: string }[] = [];
   for await (const { path, type, parts } of tarEntries(reader, wantData)) {
     const text = parts.map((part) => decoder.decode(part)).join("");
