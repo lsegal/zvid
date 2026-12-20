@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { EFFECT_PASSES } from "../fx/effects/index.generated.ts";
 import { EffectChainRenderer, wholeTexture } from "./chain.ts";
-import { isPerPixelPass, mergedSource } from "./merge.ts";
+import { isPerPixelPass, MergedPrograms, mergedSource } from "./merge.ts";
 import { getEffectPass, resolveEffectChain } from "./registry.ts";
+import type { EffectPass } from "./types.ts";
 
 // A WebGLRenderingContext stand-in recording shader sources and the float
 // uniforms each draw is given. Every program compiles unless
@@ -157,6 +158,164 @@ describe("mergedSource", () => {
       2,
     );
     assert.match(fragmentSource, /gl_FragColor = fxColor;\s*}\s*$/);
+  });
+
+  // A pass with `fragmentSource` and `uniforms`, for shapes no effect has.
+  function pass(fragmentSource: string, uniforms: string[] = []): EffectPass {
+    return {
+      effectName: "Custom",
+      fragmentSource,
+      uniforms,
+      setUniforms() {},
+    };
+  }
+
+  it("prefixes a function prototype's name along with its definition", () => {
+    const { fragmentSource } = mergedSource([
+      pixelate,
+      pass(`float fxShade(float value);
+void main() {
+  gl_FragColor = vec4(fxShade(texture2D(uTex, vUv).r));
+}
+float fxShade(float value) { return value * 0.5; }
+`),
+    ]);
+    assert.match(fragmentSource, /float fx1_fxShade\(float value\);/);
+    assert.match(fragmentSource, /float fx1_fxShade\(float value\) \{/);
+    assert.match(fragmentSource, /vec4\(fx1_fxShade\(fxInput\.r\)\)/);
+    assert.doesNotMatch(fragmentSource, /[^_]fxShade\(/);
+  });
+
+  it("prefixes constants whose values call constructors", () => {
+    const { fragmentSource, uniforms } = mergedSource([
+      pass(
+        `uniform float uLow, uHigh;
+const vec2 OFFSET = vec2(max(1.0, 2.0), 3.0), SCALE = vec2(4.0);
+void main() {
+  gl_FragColor = texture2D(uTex, vUv * SCALE + OFFSET) * uLow + uHigh;
+}
+`,
+        ["uLow", "uHigh"],
+      ),
+    ]);
+    assert.deepEqual(uniforms, [{ uLow: "fx0_uLow", uHigh: "fx0_uHigh" }]);
+    assert.match(
+      fragmentSource,
+      /const vec2 fx0_OFFSET = vec2\(max\(1\.0, 2\.0\), 3\.0\), fx0_SCALE = vec2\(4\.0\);/,
+    );
+    assert.match(fragmentSource, /uniform float fx0_uLow, fx0_uHigh;/);
+    assert.match(
+      fragmentSource,
+      /texture2D\(uTex, vUv \* fx0_SCALE \+ fx0_OFFSET\) \* fx0_uLow \+ fx0_uHigh/,
+    );
+    // Constructor and type names are left as they are.
+    assert.doesNotMatch(fragmentSource, /fx0_(vec2|max|float)\b/);
+  });
+
+  it("declares nothing for precision or varying statements left in a pass", () => {
+    // Shapes the precision and varying stripping doesn't match.
+    const { fragmentSource } = mergedSource([
+      pass(`precision mediump float, int;
+void main() {
+  gl_FragColor = texture2D(uTex, vUv);
+}
+`),
+    ]);
+    assert.match(fragmentSource, /precision mediump float, int;/);
+    assert.doesNotMatch(fragmentSource, /fx0_(mediump|float|int)\b/);
+  });
+});
+
+// A WebGLRenderingContext stand-in for MergedPrograms, recording the
+// shaders and programs it deletes. `createProgram` fails when `noPrograms`.
+function createProgramGl({ noPrograms = false } = {}) {
+  let nextId = 1;
+  const deletedShaders: unknown[] = [];
+  const deletedPrograms: unknown[] = [];
+  const methods: Record<string, (...args: never[]) => unknown> = {
+    createShader: () => ({ id: nextId++ }),
+    createProgram: () => (noPrograms ? null : { id: nextId++ }),
+    getShaderParameter: () => true,
+    getProgramParameter: () => true,
+    getUniformLocation: (_program: unknown, name: string) => ({ name }),
+    deleteShader: (shader: unknown) => {
+      deletedShaders.push(shader);
+    },
+    deleteProgram: (program: unknown) => {
+      deletedPrograms.push(program);
+    },
+  };
+  const gl = new Proxy(methods, {
+    get(target, property) {
+      if (typeof property !== "string") return undefined;
+      if (property in target) return target[property];
+      if (/^[A-Z0-9_]+$/.test(property)) return property;
+      return () => undefined;
+    },
+  }) as unknown as WebGLRenderingContext;
+  return { gl, deletedShaders, deletedPrograms };
+}
+
+describe("MergedPrograms", () => {
+  const colorize = getEffectPass("Colorize");
+  const pixelate = getEffectPass("Pixelate");
+  const negativeSplit = getEffectPass("NegativeSplit");
+  assert.ok(colorize && pixelate && negativeSplit);
+
+  function programs(gl: WebGLRenderingContext) {
+    return new MergedPrograms(
+      gl,
+      null,
+      (source) => source,
+      () => ({ program: {} as WebGLProgram, locations: {} }),
+    );
+  }
+
+  it("deletes compiling and compiled programs, and forgets them", () => {
+    const recording = createProgramGl();
+    const merged = programs(recording.gl);
+    // Compiled.
+    assert.equal(merged.get([pixelate, colorize]), null);
+    const compiled = merged.get([pixelate, colorize]);
+    assert.ok(compiled);
+    // Still compiling.
+    assert.equal(merged.get([pixelate, negativeSplit]), null);
+    const compiledShaders = recording.deletedShaders.length;
+    assert.equal(compiledShaders, 2);
+    merged.dispose();
+    // The compiling program's shaders and program, and the compiled program.
+    assert.equal(recording.deletedShaders.length, compiledShaders + 2);
+    assert.equal(recording.deletedPrograms.length, 2);
+    assert.equal(new Set(recording.deletedPrograms).size, 2);
+    // Started again from scratch.
+    assert.equal(merged.get([pixelate, colorize]), null);
+  });
+
+  it("skips runs that failed when disposing", (t) => {
+    t.mock.method(console, "warn", () => {});
+    const recording = createProgramGl({ noPrograms: true });
+    const merged = programs(recording.gl);
+    merged.get([pixelate, colorize]);
+    const deletedShaders = recording.deletedShaders.length;
+    merged.dispose();
+    assert.equal(recording.deletedShaders.length, deletedShaders);
+    assert.equal(recording.deletedPrograms.length, 0);
+  });
+
+  it("leaves a run unmerged when its program can't be started", (t) => {
+    const warn = t.mock.method(console, "warn", () => {});
+    const recording = createProgramGl({ noPrograms: true });
+    const merged = programs(recording.gl);
+    for (let frame = 0; frame < 3; frame++) {
+      assert.equal(merged.get([pixelate, colorize]), null);
+    }
+    // Warned once, and not tried again.
+    assert.equal(warn.mock.callCount(), 1);
+    const [message, error] = warn.mock.calls[0].arguments as [string, Error];
+    assert.equal(message, 'Merged effects "Pixelate + Colorize" failed to compile.');
+    assert.equal(error.message, "Failed to allocate WebGL program.");
+    // The started shaders are released.
+    assert.equal(recording.deletedShaders.length, 2);
   });
 });
 
