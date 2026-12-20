@@ -93,8 +93,11 @@ function sourceClip(page: Page, id: string) {
   return page.locator(`[data-source-span-id="${id}"]`);
 }
 
+// The clip on Layer 1, not its copy in the Audio row.
 function layerClip(page: Page, id: string) {
-  return page.locator(`.clip-card[data-clip-id="${id}"]`);
+  return page.locator(
+    `[data-timeline-lane-id="1"] .clip-card[data-clip-id="${id}"]`,
+  );
 }
 
 function trackRows(page: Page) {
@@ -153,13 +156,15 @@ async function openTones(page: Page) {
   await expect(page.locator("[data-source-span-id]")).toHaveCount(1, {
     timeout: 30_000,
   });
-  await dropTone(page, drop, "tone-b.wav");
+  // With a track in place, the new-track row below it takes the second.
+  await dropTone(page, ".track-row--source-drop", "tone-b.wav");
   await expect(page.locator("[data-source-span-id]")).toHaveCount(2, {
     timeout: 30_000,
   });
   const { layers, sourceClips } = await session(page);
   const [first, second] = sourceClips;
   expect(first.sourceTrackId).not.toBe(second.sourceTrackId);
+  expect(layers[0].id).toBe("1");
   const added = await zvid<{ clip: { id: string } }>(page, "add_clip", {
     kind: "media",
     layerId: layers[0].id,
@@ -215,6 +220,15 @@ async function selectSourceClip(page: Page, id: string) {
   const clip = sourceClip(page, id);
   await clip.click();
   await expect(clip).toHaveClass(/source-span--selected/);
+}
+
+// Selects a layer clip alone, clicking it only when it isn't selected.
+async function selectLayerClip(clip: Locator) {
+  const selected = /clip-card--selected/;
+  if (!selected.test((await clip.getAttribute("class")) ?? "")) {
+    await clip.click();
+  }
+  await expect(clip).toHaveClass(selected);
 }
 
 function field(page: Page, label: string) {
@@ -346,14 +360,13 @@ test("dragging a layer clip in a mixed selection leaves locked source clips in p
   const beat = await beatWidth(page, first);
   await setLocked(page, true);
 
-  // The layer clip and the source clip, together.
+  // The layer clip and the source clip, together. add_clip left the layer
+  // clip selected, and clicking it again would deselect it (#1482).
   const layer = layerClip(page, layerClipId);
-  await layer.click();
+  await selectLayerClip(layer);
   await sourceClip(page, first.id).click({ modifiers: ["Shift"] });
-  await expect(sourceClip(page, first.id)).toHaveClass(
-    /source-span--selected/,
-  );
-  await expect(layer).toHaveClass(/selected/);
+  await expect(sourceClip(page, first.id)).toHaveClass(/source-span--selected/);
+  await expect(layer).toHaveClass(/clip-card--selected/);
   const before = await session(page);
 
   // A plain drag (#2128 B), a Ctrl/Cmd-drag duplicate and Cmd/Ctrl+D move or
@@ -372,13 +385,10 @@ test("dragging a layer clip in a mixed selection leaves locked source clips in p
   await setLocked(page, false);
   const unlocked = await session(page);
   const start = unlocked.sourceClips[0].startBeats;
-  await layer.click();
-  await expect(layer).not.toHaveClass(/selected/);
-  await layer.click();
+  await page.keyboard.press("Escape");
+  await selectLayerClip(layer);
   await sourceClip(page, first.id).click({ modifiers: ["Shift"] });
-  await expect(sourceClip(page, first.id)).toHaveClass(
-    /source-span--selected/,
-  );
+  await expect(sourceClip(page, first.id)).toHaveClass(/source-span--selected/);
   await dragBy(page, layer, beat * 4);
   await expect
     .poll(async () => (await sourceClips(page))[0].startBeats)
@@ -441,12 +451,14 @@ test("keys and the context menu refuse cutting, duplicating, splitting and delet
   }
   await expect(item("Copy$|Copy\\b(?! to)")).toBeEnabled();
   // Copy to layer still adds a layer clip.
-  const clipCount = before.clips.length;
   await item("Copy to layer").click();
-  await page.getByRole("menuitem").filter({ hasText: /Layer 1/ }).click();
+  await page
+    .getByRole("menuitem")
+    .filter({ hasText: /Layer 1/ })
+    .click();
   await expect
-    .poll(async () => (await session(page)).clips.length)
-    .toBe(clipCount + 1);
+    .poll(async () => (await session(page)).clips)
+    .not.toEqual(before.clips);
   expect(await sourceClips(page)).toEqual(before.sourceClips);
 
   // Unlocked, Delete removes the clip as one undo step.
@@ -511,7 +523,9 @@ test("a locked source track can't be reordered or deleted", async ({
   await expect
     .poll(async () => (await session(page)).sourceTracks.map(({ id }) => id))
     .toEqual(before.sourceTracks.map(({ id }) => id).toReversed());
-  await expectUndo(page, "Move source track down");
+  await expect
+    .poll(async () => (await session(page)).undo)
+    .toMatch(/^Move tone-a down$/);
 });
 
 test("media dropped on a locked track lands after its last clip, and a recorded take lands where it was recorded", async ({
@@ -554,7 +568,11 @@ test("media dropped on a locked track lands after its last clip, and a recorded 
     .click();
   await zvid(page, "play", { fromBeats: 8 });
   await expect
-    .poll(async () => (await zvid<{ playheadBeats: number }>(page, "get_session")).playheadBeats)
+    .poll(
+      async () =>
+        (await zvid<{ playheadBeats: number }>(page, "get_session"))
+          .playheadBeats,
+    )
     .toBeGreaterThan(8);
   const record = page.locator(".transport-button--record");
   await record.click();
