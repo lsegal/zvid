@@ -9,11 +9,7 @@ import type { ControlInput, ControlInputSchema } from "./schema.ts";
 // session can't do right now (`unavailable`, such as playing with no clips or
 // editing a read-only tab), or failed while running (`failed`).
 export type ControlErrorCode =
-  | "invalid_input"
-  | "unknown_command"
-  | "not_found"
-  | "unavailable"
-  | "failed";
+  "invalid_input" | "unknown_command" | "not_found" | "unavailable" | "failed";
 
 export type ControlError = {
   code: ControlErrorCode;
@@ -25,8 +21,7 @@ export type ControlError = {
 // Every command resolves to one of these and never throws, so a tool-calling
 // loop can hand the result straight back to the model.
 export type ControlResult =
-  | { ok: true; result: unknown }
-  | { ok: false; error: ControlError };
+  { ok: true; result: unknown } | { ok: false; error: ControlError };
 
 /** Thrown by a command to fail with `code`; the surface turns it into a result. */
 export class ControlFailure extends Error {

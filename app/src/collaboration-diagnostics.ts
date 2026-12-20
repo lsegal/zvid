@@ -43,11 +43,7 @@ export type CollaborationDiagnostics = {
 };
 
 export type CollaborationTone =
-  | "idle"
-  | "pending"
-  | "waiting"
-  | "live"
-  | "error";
+  "idle" | "pending" | "waiting" | "live" | "error";
 
 export const EMPTY_COLLABORATION_DIAGNOSTICS: CollaborationDiagnostics = {
   signaling: [],

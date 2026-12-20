@@ -2,14 +2,7 @@
 // headline with a fast-cut loop from public/videos.
 
 export type Accent =
-  | "amber"
-  | "pink"
-  | "blue"
-  | "mint"
-  | "violet"
-  | "cyan"
-  | "orange"
-  | "lime";
+  "amber" | "pink" | "blue" | "mint" | "violet" | "cyan" | "orange" | "lime";
 
 export type FeatureSlide = {
   id: string;

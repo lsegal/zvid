@@ -37,9 +37,7 @@ export function canSplitAt(startQ: number, endQ: number, playheadQ: number) {
 // Where "Copy to layer" puts a source clip: the automatic choice, a
 // specific layer, or a new one.
 export type CopyToLayerTarget =
-  | { kind: "auto" }
-  | { kind: "lane"; laneId: string }
-  | { kind: "new" };
+  { kind: "auto" } | { kind: "lane"; laneId: string } | { kind: "new" };
 
 /**
  * Adds `clip` on a specific layer, even when it overlaps clips there, with

@@ -1,12 +1,7 @@
 // Mirrors daw/crates/zvid-daw-ui/src/model.rs. Keep the two in sync.
 
 export type Transport =
-  | "builtIn"
-  | "usb"
-  | "continuity"
-  | "virtual"
-  | "network"
-  | "unknown";
+  "builtIn" | "usb" | "continuity" | "virtual" | "network" | "unknown";
 
 export type Camera = {
   id: string;

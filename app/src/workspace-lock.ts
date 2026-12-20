@@ -27,8 +27,7 @@ type ChannelLike = {
 };
 
 type LockMessage =
-  | { type: "flush-request"; id: string }
-  | { type: "flushed"; id: string };
+  { type: "flush-request"; id: string } | { type: "flushed"; id: string };
 
 export type WorkspaceLockOptions = {
   locks?: LockManagerLike | null;

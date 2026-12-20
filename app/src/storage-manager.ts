@@ -23,8 +23,7 @@ export type CachedMediaRecord = {
 };
 
 export type CacheWriteResult =
-  | { status: "cached" }
-  | { status: "skipped"; reason: "quota" };
+  { status: "cached" } | { status: "skipped"; reason: "quota" };
 
 // Kept free on top of the file itself so a write that only just fits doesn't
 // leave the origin at its quota.

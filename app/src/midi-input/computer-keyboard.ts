@@ -33,8 +33,7 @@ const OCTAVE = 12;
 const DEFAULT_BASE_PITCH = 60;
 
 export type ComputerKeyboardKey =
-  | { kind: "note"; offset: number }
-  | { kind: "octave"; direction: -1 | 1 };
+  { kind: "note"; offset: number } | { kind: "octave"; direction: -1 | 1 };
 
 /** What the key at the physical position `code` does, if it's one of ours. */
 export function computerKeyboardKey(

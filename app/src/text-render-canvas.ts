@@ -6,8 +6,7 @@ import { type FontFace, formatFontSpec } from "./text-fonts.ts";
 import type { TextPaint, TextStyle } from "./text-style.ts";
 
 export type Context2D =
-  | OffscreenCanvasRenderingContext2D
-  | CanvasRenderingContext2D;
+  OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 // The text box's size in pixels, and the scale from the style's 1080p pixel
 // sizes to the output.

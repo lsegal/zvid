@@ -47,8 +47,7 @@ export function movableSectionsFor(
 }
 
 type TitleKeyAction =
-  | { type: "move"; direction: -1 | 1; toStack: boolean }
-  | { type: "remove" };
+  { type: "move"; direction: -1 | 1; toStack: boolean } | { type: "remove" };
 
 function hasCommandModifier(event: ReactKeyboardEvent<HTMLElement>) {
   return event.ctrlKey || event.metaKey;

@@ -27,11 +27,7 @@ export type SavedWorkspaceSession = WorkspaceSession<
 // "read-only" and "taken-over" leave the saved session to another tab.
 // "joiner" opened an invite link and saves nothing over its own session.
 export type WorkspaceAccess =
-  | "owner"
-  | "blocked"
-  | "read-only"
-  | "taken-over"
-  | "joiner";
+  "owner" | "blocked" | "read-only" | "taken-over" | "joiner";
 
 export type WorkspaceBoot = {
   session: SavedWorkspaceSession | null;
