@@ -10,6 +10,7 @@ import {
   newMidiTimeline,
   performMidiNotes,
   readMidiTimeline,
+  sameMidiTimeline,
   setMidiTimelineField,
   setMidiTimelineLoop,
 } from "./midi-clip-timeline.ts";
@@ -190,6 +191,37 @@ describe("the timeline's markers", () => {
       loopStart: 1,
       loopEnd: 9,
     });
+  });
+});
+
+describe("sameMidiTimeline", () => {
+  const timeline: MidiClipTimeline = {
+    length: 8,
+    start: 1,
+    loopStart: 2,
+    loopEnd: 6,
+    loop: true,
+  };
+
+  it("matches a timeline with every field the same", () => {
+    assert.equal(sameMidiTimeline(timeline, { ...timeline }), true);
+  });
+
+  it("tells timelines apart by any one field", () => {
+    const changes: Partial<MidiClipTimeline>[] = [
+      { length: 9 },
+      { start: 0 },
+      { loopStart: 1 },
+      { loopEnd: 7 },
+      { loop: false },
+    ];
+    for (const change of changes) {
+      assert.equal(
+        sameMidiTimeline(timeline, { ...timeline, ...change }),
+        false,
+        JSON.stringify(change),
+      );
+    }
   });
 });
 
