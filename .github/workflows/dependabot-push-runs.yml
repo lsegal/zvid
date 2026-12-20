@@ -1,0 +1,48 @@
+name: Dependabot push runs
+
+# Dependabot auto-merge (dependabot-auto-merge.yml) turns on auto-merge with
+# the job's GITHUB_TOKEN, so GitHub attributes the merge to that token and
+# starts none of main's push workflows for it: GitHub starts no workflow runs
+# for events GITHUB_TOKEN causes, except workflow_dispatch and
+# repository_dispatch. This sweep finds recent Dependabot commits on main and,
+# for each workflow that a push of that commit would have started, dispatches
+# the workflow on main unless it already ran (pushed or dispatched) at that
+# commit or a later one. A dispatched run builds main's head, which includes
+# the missed commit. See #2181.
+#
+# The sweep runs on a schedule because the merge itself, being the token's,
+# can't trigger anything; a workflow without a workflow_dispatch trigger
+# can't be dispatched and is reported as a warning instead.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dependabot-push-runs
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
+      - name: Dispatch push workflows missed by Dependabot merges
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          # How far back to look. Older misses are left alone: a later push
+          # to main has long since run everything.
+          LOOKBACK: 3 days ago
+        run: bash .github/scripts/dependabot-push-runs.sh
