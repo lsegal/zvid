@@ -7,7 +7,9 @@ import { undoLabel } from "./edit-menu.ts";
 // drags, source clip drags and trims, keys and the context menu, track
 // reorder and delete, media drops and recording. While locked, each edit
 // leaves the source clips as they were and adds no undo step past the lock
-// itself; once unlocked, each edit works again as one undo step. The
+// itself; once unlocked, each edit works again as one undo step. The MIDI
+// clip fields are the exception: they edit the clip's content, so they stay
+// editable and never move the clip. The
 // component tests (source-track-lock.component.test.tsx and its neighbors)
 // cover the header toggle and the menus alone; this checks the whole app.
 //
@@ -312,7 +314,10 @@ test("the Clip panel's Start, Length and Offset refuse edits while locked", asyn
   await expectUndo(page, "Set source clip start");
 });
 
-test("a MIDI clip's Length, Start Marker and loop refuse edits while locked", async ({
+// The MIDI fields beside the Clip fields stay editable while locked, by
+// design (#2128): like the piano roll's ruler, they edit the MIDI clip's
+// content timeline, not where the source clip sits or how long it is.
+test("a locked MIDI clip's Length, Start Marker and loop edit its content, not its place", async ({
   page,
 }) => {
   await page.goto("/");
@@ -326,31 +331,31 @@ test("a MIDI clip's Length, Start Marker and loop refuse edits while locked", as
   });
   await setLocked(page, true);
   await selectSourceClip(page, "source-bass");
-  const fields = ["MIDI Length", "Start Marker", "Loop Start", "Loop End"];
   await expect(spinButton(page, "MIDI Length")).toBeVisible();
-  const before = await session(page);
-  const shown = await fieldValues(page, fields);
-
-  await typeField(page, "MIDI Length", "6.0.0");
-  await typeField(page, "Start Marker", "2.1.1");
-  await typeField(page, "Loop Start", "2.1.1");
-  await typeField(page, "Loop End", "5.1.1");
-  for (const label of fields) {
-    await stepField(page, label);
+  // The clip's own fields are locked.
+  for (const label of ["Start", "Length", "Offset"]) {
+    await expect(field(page, label)).toBeDisabled();
   }
-  await expectRefused(page, before);
-  expect(await fieldValues(page, fields)).toEqual(shown);
+  const before = await session(page);
 
-  // Unlocked, a typed Loop End is one undo step.
-  await setLocked(page, false);
-  await typeField(page, "Loop End", "5.1.1");
-  await expect(spinButton(page, "Loop End")).toHaveAttribute(
-    "aria-valuetext",
-    "5.1.1",
-  );
-  await expect
-    .poll(async () => (await session(page)).undo)
-    .not.toBe("Unlock source tracks");
+  // Each MIDI field edit is one undo step and leaves every source clip
+  // where it was.
+  const edits = [
+    ["Loop End", "5.1.1"],
+    ["Loop Start", "2.1.1"],
+    ["Start Marker", "2.1.1"],
+    ["MIDI Length", "6.0.0"],
+  ];
+  for (const [label, value] of edits) {
+    const undo = (await session(page)).undo;
+    expect(await typeField(page, label, value)).toBe(true);
+    await expect(spinButton(page, label)).toHaveAttribute(
+      "aria-valuetext",
+      value,
+    );
+    await expect.poll(async () => (await session(page)).undo).not.toBe(undo);
+    expect(await sourceClips(page)).toEqual(before.sourceClips);
+  }
 });
 
 test("dragging a layer clip in a mixed selection leaves locked source clips in place", async ({
