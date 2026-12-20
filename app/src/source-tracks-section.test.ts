@@ -6,6 +6,7 @@ import {
   isSourceTracksSectionCollapsed,
   readSourceTracksCollapsed,
   SOURCE_TRACKS_COLLAPSED_STORAGE_KEY,
+  sourceTracksLockLabel,
   writeSourceTracksCollapsed,
 } from "./source-tracks-section.ts";
 
@@ -58,6 +59,11 @@ describe("source tracks section", () => {
   it("summarizes the hidden track count", () => {
     assert.equal(formatSourceTracksSummary(1), "1 track");
     assert.equal(formatSourceTracksSummary(3), "3 tracks");
+  });
+
+  it("labels the lock toggle by the state it switches to", () => {
+    assert.equal(sourceTracksLockLabel(true), "Lock source tracks");
+    assert.equal(sourceTracksLockLabel(false), "Unlock source tracks");
   });
 
   it("counts source tracks, not media items, in the header", () => {
