@@ -413,6 +413,32 @@ describe("driving a session end to end", () => {
     );
   });
 
+  it("plays from fromBeats and rejects a half-open loop", async () => {
+    const { host } = createTestHost();
+    const zvid = createControlSurface(host);
+    ok(
+      await zvid.call("add_clip", {
+        kind: "fx",
+        layerId: host.getProject().lanes[0].id,
+        startBeats: 0,
+        durationBeats: 4,
+      }),
+    );
+    assert.deepEqual(ok(await zvid.call("play", { fromBeats: 3 })), {
+      playheadBeats: 3,
+      isPlaying: true,
+      loop: null,
+    });
+    ok(await zvid.call("pause"));
+    ok(await zvid.call("set_loop", { startBeats: 1, endBeats: 2 }));
+    for (const input of [{ startBeats: 1 }, { endBeats: 3 }]) {
+      const error = failure(await zvid.call("set_loop", input));
+      assert.equal(error.code, "invalid_input");
+      assert.match(error.message, /Pass both "startBeats" and "endBeats"/);
+    }
+    assert.deepEqual(host.getLoop(), { startQ: 1, endQ: 2 });
+  });
+
   it("runs commands in the order they are called", async () => {
     const { host } = createTestHost();
     const zvid = createControlSurface(host);
