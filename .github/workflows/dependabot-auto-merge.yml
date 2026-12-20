@@ -1,0 +1,90 @@
+name: Dependabot auto-merge
+
+# Turns on auto-merge (squash) for Dependabot's patch and minor updates, so
+# they merge themselves once the required checks pass. Major updates, and
+# any update that touches workflow or composite-action code, are left open
+# for manual review. The 7-day cooldown in .github/dependabot.yml still
+# applies, so a compromised release is usually yanked before a PR exists.
+#
+# This uses pull_request, not pull_request_target: a Dependabot PR from this
+# repository gets the job's write permissions, and a fork PR never does.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  dependabot:
+    # Only Dependabot's own PRs, from its branch prefix in this repository;
+    # a fork PR claiming to be an update never matches.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      startsWith(github.event.pull_request.head.ref, 'dependabot/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      # For a grouped PR, update-type is the largest update in the group, so
+      # a group holding any major update is never auto-merged. Every commit
+      # must be Dependabot's: a push from anyone else (a person fixing up the
+      # branch) turns auto-merge back off, so that change gets reviewed.
+      - name: Enable auto-merge for patch and minor updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+        run: |
+          reason=""
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch | version-update:semver-minor) ;;
+            *) reason="update type is '${UPDATE_TYPE:-unknown}'" ;;
+          esac
+          if [ -z "$reason" ]; then
+            other_authors=$(gh api --paginate \
+              "repos/$REPO/pulls/$PR_NUMBER/commits" \
+              --jq '.[] | select(.author.login != "dependabot[bot]") | .author.login // .commit.author.name' |
+              sort -u)
+            if [ -n "$other_authors" ]; then
+              reason="it has commits by $(echo "$other_authors" | tr '\n' ' ')"
+            fi
+          fi
+          if [ -z "$reason" ]; then
+            workflow_files=$(gh api --paginate \
+              "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename' |
+              grep -E '^\.github/(workflows|actions)/' || true)
+            if [ -n "$workflow_files" ]; then
+              reason="it changes workflow code: $(echo "$workflow_files" | tr '\n' ' ')"
+            fi
+          fi
+          if [ -n "$reason" ]; then
+            echo "Leaving for manual review: $reason"
+            gh pr merge --disable-auto "$PR_URL" 2>/dev/null || true
+            exit 0
+          fi
+          echo "Enabling auto-merge: $UPDATE_TYPE"
+          gh pr merge --auto --squash "$PR_URL"
+
+      # If the metadata or the checks above fail, make sure an earlier run's
+      # auto-merge doesn't merge the PR anyway.
+      - name: Disable auto-merge on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --disable-auto "$PR_URL" 2>/dev/null || true

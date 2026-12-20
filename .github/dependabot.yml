@@ -26,8 +26,9 @@ updates:
     # usually yanked before Dependabot picks it up.
     cooldown:
       default-days: 7
-    # Batch minor and patch bumps into one PR per run. Major updates match no
-    # group, so each gets its own PR for manual review; nothing auto-merges.
+    # Batch minor and patch bumps into one PR per run, which the Dependabot
+    # auto-merge workflow merges once CI passes. Major updates match no group,
+    # so each gets its own PR, left open for manual review.
     groups:
       npm-minor-patch:
         patterns:
