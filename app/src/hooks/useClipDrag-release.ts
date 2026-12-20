@@ -14,6 +14,7 @@ import {
   type ClipMoveDrag,
   groupMembers,
   isSingleDuplicate,
+  movedSpanGroup,
   passedClickThreshold,
 } from "./useClipDrag-context.ts";
 
@@ -104,7 +105,7 @@ function releaseLaneSelection(
   ctx.setIsPlaying(false);
 }
 
-function clipDragHistoryLabel(drag: ClipEditDrag) {
+function clipDragHistoryLabel(ctx: ClipDragContext, drag: ClipEditDrag) {
   if (drag.kind === "resize-start") {
     return "Trim clip start";
   }
@@ -112,8 +113,9 @@ function clipDragHistoryLabel(drag: ClipEditDrag) {
     return "Trim clip end";
   }
   const verb = drag.duplicateOnDrag ? "Duplicate" : "Move";
-  if (drag.group) {
-    const count = groupMembers(drag).length + (drag.spanGroup?.length ?? 0);
+  const count =
+    groupMembers(drag).length + (movedSpanGroup(ctx, drag)?.length ?? 0);
+  if (drag.group && count > 1) {
     return `${verb} ${count} clips`;
   }
   return `${verb} clip`;
@@ -140,7 +142,7 @@ function commitClipDrag(
   previewClips: ArrangementClip[],
   movedSpans: SourceSpan[] | null | undefined,
 ) {
-  ctx.commitProjectChange(clipDragHistoryLabel(drag), (current) =>
+  ctx.commitProjectChange(clipDragHistoryLabel(ctx, drag), (current) =>
     patchProjectState(current, {
       // Moved source clips change only what the other clips' windows hold,
       // never where those clips are.

@@ -18,6 +18,7 @@ import {
   type SourceClipField,
 } from "../source-clip-properties.ts";
 import { syncClipsToSourceSpans } from "../source-track-content.ts";
+import { SOURCE_TRACKS_LOCKED_TITLE } from "../source-tracks-section.ts";
 import type { TimeValueFormat } from "../time-value.ts";
 import { useMediaDurationSeconds } from "./useMediaDurationSeconds.ts";
 
@@ -36,6 +37,10 @@ export type SourceClipPropertiesInputs = {
   totalQuarters: number;
   isWorkspaceReadOnlyRef: { current: boolean };
   refuseReadOnlyEdit: () => void;
+  // Locked source tracks refuse edits to a source clip's Start, Length and
+  // Offset, as they refuse moving or trimming it on the timeline (#2128).
+  sourceTracksLocked: boolean;
+  setStatus: (status: string) => void;
   commitProjectChange: (
     label: string,
     update: (current: ProjectState) => ProjectState,
@@ -59,6 +64,8 @@ export function useSourceClipProperties({
   totalQuarters,
   isWorkspaceReadOnlyRef,
   refuseReadOnlyEdit,
+  sourceTracksLocked,
+  setStatus,
   commitProjectChange,
 }: SourceClipPropertiesInputs) {
   const spanId = sourceSelection?.sourceSpanId;
@@ -85,6 +92,13 @@ export function useSourceClipProperties({
   const setField = useCallback(
     (field: SourceClipField, valueQ: number, commit: boolean) => {
       if (!spanId) {
+        return;
+      }
+      if (sourceTracksLocked) {
+        setDragPreviewSourceSpans(null);
+        if (commit) {
+          setStatus(`${SOURCE_TRACKS_LOCKED_TITLE}.`);
+        }
         return;
       }
       if (!commit) {
@@ -129,6 +143,8 @@ export function useSourceClipProperties({
       isWorkspaceReadOnlyRef,
       refuseReadOnlyEdit,
       setDragPreviewSourceSpans,
+      setStatus,
+      sourceTracksLocked,
       sourceSpans,
       spanId,
     ],
@@ -152,6 +168,7 @@ export function useSourceClipProperties({
     // unknown length is not offline, though its limits still fall back to the
     // clip's current values until its length is known.
     mediaOffline: isSourceClipMediaOffline(committedSpan, media),
+    locked: sourceTracksLocked,
     setField,
   };
 }

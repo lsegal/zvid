@@ -32,6 +32,9 @@ export type ClipDragInputs = {
   beatUnit: number;
   snapUnit: number;
   snapEnabled: boolean;
+  // Locked source tracks keep selected source clips in place while the
+  // layer clips selected with them move (#2128).
+  sourceTracksLocked: boolean;
   quarterPx: number;
   totalQuarters: number;
   labelWidth: number;
@@ -84,6 +87,15 @@ export type ClipTrimDrag = Extract<
   { kind: "resize-start" | "resize-end" }
 >;
 export type ClipEditDrag = ClipMoveDrag | ClipTrimDrag;
+
+// The selected source clips a move drags along, or none while the source
+// tracks are locked (#2128).
+export function movedSpanGroup(
+  ctx: Pick<ClipDragContext, "sourceTracksLocked">,
+  dragState: ClipMoveDrag,
+): string[] | undefined {
+  return ctx.sourceTracksLocked ? undefined : dragState.spanGroup;
+}
 
 // Every clip a move drags, the grabbed one last.
 export function groupMembers(dragState: ClipMoveDrag): ClipGroupMember[] {

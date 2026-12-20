@@ -589,6 +589,7 @@ export function useTimelineEditing({
     beatUnit,
     snapUnit,
     snapEnabled,
+    sourceTracksLocked,
     quarterPx,
     totalQuarters,
     labelWidth,

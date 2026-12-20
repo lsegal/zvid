@@ -13,6 +13,7 @@ import {
   type ClipEditDrag,
   type ClipMoveDrag,
   groupMembers,
+  movedSpanGroup,
   isSingleDuplicate,
   passedClickThreshold,
 } from "./useClipDrag-context.ts";
@@ -128,9 +129,10 @@ function previewGroupMove(
   const moved = laneShift !== 0 || Math.abs(deltaQ) > TIMELINE_DRAG_EPSILON;
   // Selected source clips take the same time offset, clamped on their own,
   // and stay on their source tracks (#1483).
+  const spanGroup = movedSpanGroup(ctx, drag);
   const movedSpans =
-    moved && drag.spanGroup
-      ? moveSourceSpanGroup(ctx.sourceSpans, new Set(drag.spanGroup), {
+    moved && spanGroup
+      ? moveSourceSpanGroup(ctx.sourceSpans, new Set(spanGroup), {
           deltaQ,
           trackShift: 0,
           trackIds: [],
