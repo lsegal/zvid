@@ -111,7 +111,7 @@ describe("useSaveFailure", () => {
   async function render(health?: SaveHealth) {
     renders = [];
     function Probe() {
-      renders.push(health ? useSaveFailure(health) : useSaveFailure());
+      renders.push(useSaveFailure(health));
       return null;
     }
     root = createRoot(stubContainer());
