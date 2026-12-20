@@ -4,6 +4,7 @@ import {
   formatFrequency,
   HighCutFilter,
   type HighCutSettings,
+  highCutCoefficients,
   highCutResponseDb,
   highCutSlope,
 } from "./high-cut.ts";
@@ -47,6 +48,19 @@ describe("High Cut response", () => {
 
   it("is about −24 dB an octave above at 24 dB/oct", () => {
     near(highCutResponseDb(TWENTY_FOUR, 2000, RATE), -24, 1);
+  });
+
+  it("passes DC at unity and blocks Nyquist", () => {
+    const c = highCutCoefficients(1000, Math.SQRT1_2, RATE);
+    near((c.b0 + c.b1 + c.b2) / (1 + c.a1 + c.a2), 1, 1e-12);
+    near(c.b0 - c.b1 + c.b2, 0, 1e-12);
+  });
+
+  it("keeps a 20 kHz cutoff stable at 44.1 kHz with the most resonance", () => {
+    const c = highCutCoefficients(20_000, 18, 44_100);
+    // A biquad is stable when its poles lie inside the unit circle.
+    assert.ok(Math.abs(c.a2) < 1);
+    assert.ok(Math.abs(c.a1) < 1 + c.a2);
   });
 
   it("stays finite at the top of the range at 44.1 kHz", () => {
