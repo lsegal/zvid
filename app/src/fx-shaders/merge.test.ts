@@ -267,7 +267,10 @@ describe("MergedPrograms", () => {
       gl,
       null,
       (source) => source,
-      () => ({ program: {} as WebGLProgram, locations: {} }),
+      (program) =>
+        ({ program, locations: {} }) as unknown as ReturnType<
+          ConstructorParameters<typeof MergedPrograms>[3]
+        >,
     );
   }
 
@@ -312,7 +315,10 @@ describe("MergedPrograms", () => {
     // Warned once, and not tried again.
     assert.equal(warn.mock.callCount(), 1);
     const [message, error] = warn.mock.calls[0].arguments as [string, Error];
-    assert.equal(message, 'Merged effects "Pixelate + Colorize" failed to compile.');
+    assert.equal(
+      message,
+      'Merged effects "Pixelate + Colorize" failed to compile.',
+    );
     assert.equal(error.message, "Failed to allocate WebGL program.");
     // The started shaders are released.
     assert.equal(recording.deletedShaders.length, 2);
