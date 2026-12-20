@@ -77,7 +77,7 @@ export function shapeSoft(x: number) {
 }
 
 export function shapeHard(x: number) {
-  return x > 1 ? 1 : x < -1 ? -1 : x;
+  return x > 1 ? 1 : Math.max(x, -1);
 }
 
 export function shapeTape(x: number) {

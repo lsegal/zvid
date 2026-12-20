@@ -294,7 +294,7 @@ export async function settled(selector: string) {
 }
 
 export function playheadQ() {
-  const text = query(".mobile-transport__position").innerText;
+  const text = query(".mobile-transport__position").textContent;
   const [bar, beat, sixteenth] = text.split(".").map(Number);
   return (bar - 1) * 4 + (beat - 1) + (sixteenth - 1) / 4;
 }
