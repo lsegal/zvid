@@ -234,6 +234,8 @@ export function Editor({
     totalQuarters: timeline.totalQuarters,
     isWorkspaceReadOnlyRef: store.isWorkspaceReadOnlyRef,
     refuseReadOnlyEdit: store.refuseReadOnlyEdit,
+    sourceTracksLocked: project.sourceTracksLocked === true,
+    setStatus,
     commitProjectChange,
   });
   const [audioMixRevision, setAudioMixRevision] = useState(0);

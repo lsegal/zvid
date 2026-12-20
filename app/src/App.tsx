@@ -203,6 +203,8 @@ function App({ boot }: { boot: WorkspaceBoot }) {
     totalQuarters,
     isWorkspaceReadOnlyRef: store.isWorkspaceReadOnlyRef,
     refuseReadOnlyEdit,
+    sourceTracksLocked: project.sourceTracksLocked === true,
+    setStatus,
     commitProjectChange,
   });
   // The Audio row draws the mix the preview plays.

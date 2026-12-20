@@ -13,6 +13,7 @@ import {
   SOURCE_CLIP_FIELD_LABELS,
   SOURCE_CLIP_FIELDS,
 } from "../source-clip-properties.ts";
+import { SOURCE_TRACKS_LOCKED_TITLE } from "../source-tracks-section.ts";
 import { useDeviceFit } from "./fx/use-device-fit";
 import { MidiClipTimelineFields } from "./MidiClipTimelineFields";
 import type { SetMidiClipTimeline } from "./midi/PianoRoll";
@@ -43,14 +44,22 @@ export function SourceClipProperties({
   midiClip,
   onSetMidiTimeline,
 }: SourceClipPropertiesProps) {
-  const { accent, clipName, format, limits, mediaOffline, setField, values } =
-    model;
+  const {
+    accent,
+    clipName,
+    format,
+    limits,
+    locked,
+    mediaOffline,
+    setField,
+    values,
+  } = model;
   const label = `${clipName} properties`;
   const sectionRef = useRef<HTMLElement>(null);
   // On a short panel, the fields take two rows.
   const layout = useDeviceFit(
     sectionRef,
-    `${Boolean(midiClip)}|${mediaOffline}`,
+    `${Boolean(midiClip)}|${mediaOffline}|${locked}`,
     2,
     !collapsed,
   );
@@ -116,6 +125,11 @@ export function SourceClipProperties({
           <ChevronLeftIcon aria-hidden="true" />
         </button>
       </header>
+      {locked ? (
+        <p className="fx-device-panel__warning" role="status">
+          {SOURCE_TRACKS_LOCKED_TITLE}: Start, Length and Offset can't change.
+        </p>
+      ) : null}
       {mediaOffline ? (
         <p className="fx-device-panel__warning" role="status">
           Media offline: Length and Offset can't grow past their current values.
@@ -128,6 +142,7 @@ export function SourceClipProperties({
               key={field}
               {...format}
               accent={accent}
+              disabled={locked}
               kind={field === "start" ? "position" : "duration"}
               label={SOURCE_CLIP_FIELD_LABELS[field]}
               max={limits[field].max}
