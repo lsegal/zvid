@@ -8,6 +8,7 @@ import {
   capHistory,
   parseWorkspaceSession,
   serializeWorkspaceSession,
+  toProjectHistoryState,
   type WorkspaceSession,
 } from "./workspace-session.ts";
 
@@ -253,5 +254,136 @@ describe("workspace session serialization", () => {
     );
 
     assert.deepEqual(restored.source, { kind: "none" });
+  });
+
+  it("stores functions, symbols and bigints inside arrays as null", () => {
+    const history = createProjectHistoryState<State>({
+      name: "Set",
+      bpm: 120,
+      clips: [],
+    });
+    const view = {
+      playheadQ: 1,
+      extras: [() => 1, Symbol("marker"), 10n, null, "kept"],
+    } as unknown as View;
+    let decodedView: unknown;
+    parseWorkspaceSession<State, View>(
+      serializeWorkspaceSession({ ...session(history), view }),
+      {
+        ...options,
+        normalizeView(value) {
+          decodedView = value;
+          return options.normalizeView(value);
+        },
+      },
+    );
+
+    assert.deepEqual(decodedView, {
+      playheadQ: 1,
+      extras: [null, null, null, null, "kept"],
+    });
+  });
+
+  it("rejects a payload without a node table", () => {
+    assert.throws(
+      () =>
+        parseWorkspaceSession(
+          JSON.stringify({ past: [], present: null, future: [] }),
+          options,
+        ),
+      /Saved session has no node table/,
+    );
+  });
+
+  it("rejects a node that is neither an array nor an object", () => {
+    for (const node of [{}, { a: "items" }, { o: null }]) {
+      assert.throws(
+        () =>
+          parseWorkspaceSession(
+            JSON.stringify({
+              nodes: [node],
+              past: [],
+              present: [0],
+              future: [],
+            }),
+            options,
+          ),
+        /Saved session node 0 is malformed/,
+      );
+    }
+  });
+
+  it("rejects history that is not a list of entries", () => {
+    const payload = JSON.parse(
+      serializeWorkspaceSession(session(buildHistory(1))),
+    );
+    for (const key of ["past", "future"]) {
+      assert.throws(
+        () =>
+          parseWorkspaceSession(
+            JSON.stringify({ ...payload, [key]: { 0: payload.past[0] } }),
+            options,
+          ),
+        /Saved session history is malformed/,
+      );
+    }
+  });
+
+  it("labels history entries without a label as Edit", () => {
+    const payload = JSON.parse(
+      serializeWorkspaceSession(session(buildHistory(1))),
+    );
+    delete payload.past[0].label;
+    const restored = parseWorkspaceSession<State, View>(
+      JSON.stringify(payload),
+      options,
+    );
+
+    assert.equal(restored.history.past[0]?.label, "Edit");
+  });
+
+  it("falls back to no source when the saved source is missing or invalid", () => {
+    const payload = JSON.parse(
+      serializeWorkspaceSession(session(buildHistory(0))),
+    );
+    for (const source of [undefined, null, "file", 3]) {
+      const restored = parseWorkspaceSession<State, View>(
+        JSON.stringify({ ...payload, source }),
+        options,
+      );
+      assert.deepEqual(restored.source, { kind: "none" });
+    }
+  });
+
+  it("falls back to no source for a path source without a path", () => {
+    const payload = JSON.parse(
+      serializeWorkspaceSession(session(buildHistory(0))),
+    );
+    payload.source = { kind: "path", name: "Set.lvp", libraryId: "s-5" };
+    const restored = parseWorkspaceSession<State, View>(
+      JSON.stringify(payload),
+      options,
+    );
+
+    assert.deepEqual(restored.source, { kind: "none", libraryId: "s-5" });
+  });
+
+  it("converts restored history into reducer state with undo and redo", () => {
+    let history = buildHistory(3);
+    history = projectHistoryReducer(history, { type: "undo" });
+    const restored = parseWorkspaceSession<State, View>(
+      serializeWorkspaceSession(session(history)),
+      options,
+    );
+    const state = toProjectHistoryState(restored.history);
+
+    assert.deepEqual(Object.keys(state).sort(), ["future", "past", "present"]);
+    assert.equal(state.past, restored.history.past);
+    assert.equal(state.present, restored.history.present);
+    assert.equal(state.future, restored.history.future);
+    const redone = projectHistoryReducer(state, { type: "redo" });
+    assert.deepEqual(redone.present, buildHistory(3).present);
+    const undone = projectHistoryReducer(state, { type: "undo" });
+    assert.deepEqual(undone.present, history.past.at(-1)?.snapshot);
   });
 });
