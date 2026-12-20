@@ -74,6 +74,95 @@ describe("probeMediaDetails", () => {
   });
 });
 
+// A stand-in for mediabunny's Input whose size read and per-track packet
+// stats are scripted, for the fallbacks a real file rarely hits.
+function fakeInput({
+  size,
+  video,
+  audio,
+}: {
+  size: () => Promise<number | null>;
+  video?: { codec: string | null; averageBitrate: number };
+  audio?: { codec: string | null; averageBitrate: number };
+}) {
+  const packetStatCalls: number[] = [];
+  const track = (t?: { codec: string | null; averageBitrate: number }) =>
+    t && {
+      codec: t.codec,
+      computePacketStats: async (count: number) => {
+        packetStatCalls.push(count);
+        return { averageBitrate: t.averageBitrate };
+      },
+    };
+  const input = {
+    source: { getSizeOrNull: size },
+    getFormat: async () => ({ name: "Matroska" }),
+    getPrimaryVideoTrack: async () => track(video) ?? null,
+    getPrimaryAudioTrack: async () => track(audio) ?? null,
+  } as unknown as Input;
+  return { input, packetStatCalls };
+}
+
+describe("probeMediaDetails fallbacks", () => {
+  it("measures the tracks' bitrate when the size read fails", async () => {
+    const { input, packetStatCalls } = fakeInput({
+      size: () => Promise.reject(new Error("range request refused")),
+      video: { codec: "vp9", averageBitrate: 1_000_000.4 },
+      audio: { codec: "opus", averageBitrate: 96_000.3 },
+    });
+    const details = await probeMediaDetails(input, 3);
+    assert.equal(details.fileSizeBytes, undefined);
+    assert.equal(details.container, "Matroska / MKV");
+    assert.equal(details.videoCodec, "VP9");
+    assert.equal(details.audioCodec, "Opus");
+    assert.equal(details.bitrate, 1_096_001);
+    assert.deepEqual(packetStatCalls, [240, 240]);
+  });
+
+  it("measures the tracks' bitrate when the size is unknown", async () => {
+    const { input, packetStatCalls } = fakeInput({
+      size: async () => null,
+      audio: { codec: "flac", averageBitrate: 700_000 },
+    });
+    const details = await probeMediaDetails(input, 3);
+    assert.equal(details.fileSizeBytes, undefined);
+    assert.equal(details.videoCodec, undefined);
+    assert.equal(details.audioCodec, "FLAC");
+    assert.equal(details.bitrate, 700_000);
+    assert.deepEqual(packetStatCalls, [240]);
+  });
+
+  it("measures the tracks' bitrate when the duration is unknown", async () => {
+    const { input, packetStatCalls } = fakeInput({
+      size: async () => 5_000,
+      video: { codec: "av1", averageBitrate: 250_000 },
+    });
+    const details = await probeMediaDetails(input, 0);
+    assert.equal(details.fileSizeBytes, 5_000);
+    assert.equal(details.videoCodec, "AV1");
+    assert.equal(details.bitrate, 250_000);
+    assert.deepEqual(packetStatCalls, [240]);
+  });
+
+  it("leaves the bitrate unknown when no track measures one", async () => {
+    const { input } = fakeInput({
+      size: async () => null,
+      video: { codec: null, averageBitrate: 0 },
+    });
+    const details = await probeMediaDetails(input, 3);
+    assert.equal(details.videoCodec, undefined);
+    assert.equal(details.audioCodec, undefined);
+    assert.equal(details.bitrate, undefined);
+  });
+
+  it("leaves the bitrate unknown without any tracks", async () => {
+    const { input, packetStatCalls } = fakeInput({ size: async () => null });
+    const details = await probeMediaDetails(input, 3);
+    assert.equal(details.bitrate, undefined);
+    assert.deepEqual(packetStatCalls, []);
+  });
+});
+
 describe("display names", () => {
   it("names containers", () => {
     assert.equal(
@@ -123,6 +212,7 @@ describe("formatting", () => {
     assert.equal(formatMediaAudio(48_000, 2), "48 kHz · Stereo");
     assert.equal(formatMediaAudio(44_100, 1), "44.1 kHz · Mono");
     assert.equal(formatMediaAudio(48_000, 6), "48 kHz · 5.1");
+    assert.equal(formatMediaAudio(48_000, 8), "48 kHz · 7.1");
     assert.equal(formatMediaAudio(48_000, 3), "48 kHz · 3 ch");
     assert.equal(formatMediaAudio(48_000, undefined), "48 kHz");
     assert.equal(formatMediaAudio(undefined, undefined), MISSING_DETAIL);
