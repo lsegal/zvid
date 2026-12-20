@@ -70,6 +70,35 @@ describe("seekMediaElement", () => {
     await Promise.resolve();
     assert.equal(isDone(), true);
   });
+
+  it("resolves when the element refuses the seek", async () => {
+    const element = fakeElement(0, 4);
+    Object.defineProperty(element, "currentTime", {
+      get: () => 0,
+      set: () => {
+        throw new Error("not seekable");
+      },
+    });
+    await seekMediaElement(element as unknown as HTMLMediaElement, 2);
+  });
+
+  it("settles only once when the seek fails after an error event", async () => {
+    const element = fakeElement(0, 4);
+    let resolutions = 0;
+    Object.defineProperty(element, "currentTime", {
+      get: () => 0,
+      set: () => {
+        element.fire("error");
+        throw new Error("decode failed");
+      },
+    });
+    await seekMediaElement(element as unknown as HTMLMediaElement, 2).then(
+      () => {
+        resolutions += 1;
+      },
+    );
+    assert.equal(resolutions, 1);
+  });
 });
 
 describe("needsPlaybackSeek", () => {
@@ -222,5 +251,78 @@ describe("syncPlaybackElement for a Retime", () => {
     );
     assert.equal(media.paused, false);
     assert.equal(media.playbackRate, 2.5);
+  });
+});
+
+describe("syncPlaybackElement", () => {
+  const element = (currentTime: number, paused: boolean) => {
+    const fake = {
+      currentTime,
+      paused,
+      seeking: false,
+      playbackRate: 1,
+      pause() {
+        fake.paused = true;
+      },
+      play() {
+        fake.paused = false;
+        return Promise.resolve();
+      },
+    };
+    return fake;
+  };
+  const playing = { isPlaying: true, isScrubbing: false };
+  const paused = { isPlaying: false, isScrubbing: false };
+
+  it("pauses playing media whose clip isn't at the playhead", () => {
+    const media = element(2, false);
+    syncPlaybackElement(
+      media as unknown as HTMLMediaElement,
+      undefined,
+      playing,
+    );
+    assert.equal(media.paused, true);
+
+    syncPlaybackElement(
+      media as unknown as HTMLMediaElement,
+      { mediaTime: 2, playbackRate: 1, isInBounds: false },
+      playing,
+    );
+    assert.equal(media.paused, true);
+    assert.equal(media.currentTime, 2);
+  });
+
+  it("leaves media playing near its time unseeked", () => {
+    const media = element(2, false);
+    syncPlaybackElement(
+      media as unknown as HTMLMediaElement,
+      { mediaTime: 2.01, playbackRate: 1, isInBounds: true },
+      playing,
+    );
+    assert.equal(media.paused, false);
+    assert.equal(media.currentTime, 2);
+    assert.equal(media.playbackRate, 1);
+  });
+
+  it("pauses and seeks media once playback stops", () => {
+    const media = element(2, false);
+    syncPlaybackElement(
+      media as unknown as HTMLMediaElement,
+      { mediaTime: 3, playbackRate: 1, isInBounds: true },
+      paused,
+    );
+    assert.equal(media.paused, true);
+    assert.equal(media.currentTime, 3);
+  });
+
+  it("leaves paused media at its time alone", () => {
+    const media = element(3, true);
+    syncPlaybackElement(
+      media as unknown as HTMLMediaElement,
+      { mediaTime: 3, playbackRate: 1, isInBounds: true },
+      paused,
+    );
+    assert.equal(media.paused, true);
+    assert.equal(media.currentTime, 3);
   });
 });
