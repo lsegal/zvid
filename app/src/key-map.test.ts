@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { DRUM_RACK_KEY } from "./fx/effects/drum-rack/drum-rack.ts";
 import {
   createEffect,
   GLOBAL_EFFECT_TRACK_ID,
@@ -136,6 +137,67 @@ describe("key mappings", () => {
       [{ key: "q", target: POWER }],
     );
   });
+
+  it("reads back toggle, flag, option and pad buttons", () => {
+    const toggle: KeyMapTarget = {
+      kind: "toggle",
+      effectId: "a",
+      parameter: "Mute",
+    };
+    const flag: KeyMapTarget = {
+      kind: "flag",
+      effectId: "a",
+      parameter: "FontStyle",
+      value: "Bold",
+    };
+    const option: KeyMapTarget = {
+      kind: "option",
+      effectId: "a",
+      parameter: "Align",
+      value: "Left",
+    };
+    const pad: KeyMapTarget = {
+      kind: "pad",
+      effectId: "a",
+      parameter: DRUM_RACK_KEY,
+      pad: 3,
+    };
+    const mappings = [
+      { key: "q", target: toggle },
+      { key: "w", target: flag },
+      { key: "e", target: option },
+      { key: "r", target: pad },
+    ];
+    assert.deepEqual(
+      readKeyMappings(mappings, [effect("Gain", "a")]),
+      mappings,
+    );
+  });
+
+  it("refuses flag, option and pad buttons missing what they press", () => {
+    const effects = [effect("Gain", "a")];
+    assert.equal(
+      readKeyMappings(
+        [
+          {
+            key: "q",
+            target: { kind: "flag", effectId: "a", parameter: "FontStyle" },
+          },
+          {
+            key: "w",
+            target: { kind: "option", effectId: "a", parameter: "A", value: 1 },
+          },
+          {
+            key: "e",
+            target: { kind: "pad", effectId: "a", parameter: "P", pad: 1.5 },
+          },
+          { key: "r", target: { kind: "toggle", effectId: "a" } },
+        ],
+        effects,
+      ),
+      undefined,
+    );
+  });
 });
 
 describe("pressKeyMapTarget", () => {
@@ -172,6 +234,67 @@ describe("pressKeyMapTarget", () => {
         ?.numericValue;
     assert.equal(read(muted.effects), 1);
     assert.equal(read(editedBy(muted.effects, target).effects), 0);
+  });
+
+  it("does nothing for the switch of a device with neither", () => {
+    assert.equal(
+      pressKeyMapTarget([effect("Reverse", "a")], MODIFIER),
+      undefined,
+    );
+  });
+
+  it("toggles a style flag, and does nothing for one the device lacks", () => {
+    const target: KeyMapTarget = {
+      kind: "flag",
+      effectId: "a",
+      parameter: "FontStyle",
+      value: "Bold",
+    };
+    const read = (effects: SessionEffect[]) =>
+      effects[0].parameters.find((parameter) => parameter.key === "FontStyle")
+        ?.value ?? "";
+    const bolded = editedBy([effect("Text", "a")], target);
+    assert.match(read(bolded.effects), /Bold/);
+    assert.doesNotMatch(read(editedBy(bolded.effects, target).effects), /Bold/);
+    assert.equal(
+      pressKeyMapTarget([effect("Text", "a")], { ...target, value: "Nope" }),
+      undefined,
+    );
+  });
+
+  it("picks an option, and does nothing for one the device lacks", () => {
+    const target: KeyMapTarget = {
+      kind: "option",
+      effectId: "a",
+      parameter: "Align",
+      value: "Left",
+    };
+    const aligned = editedBy([effect("Text", "a")], target);
+    assert.equal(
+      aligned.effects[0].parameters.find(({ key }) => key === "Align")?.value,
+      "Left",
+    );
+    assert.equal(
+      pressKeyMapTarget([effect("Text", "a")], { ...target, value: "Nope" }),
+      undefined,
+    );
+  });
+
+  it("plays a Drum Rack pad from the rack's settings without editing", () => {
+    const effects = [effect("Drum Rack", "a")];
+    const settings = effects[0].parameters.find(
+      ({ key }) => key === DRUM_RACK_KEY,
+    )?.value;
+    assert.ok(settings);
+    assert.deepEqual(
+      pressKeyMapTarget(effects, {
+        kind: "pad",
+        effectId: "a",
+        parameter: DRUM_RACK_KEY,
+        pad: 2,
+      }),
+      { kind: "pad", pad: 2, settings },
+    );
   });
 
   it("does nothing for a device or parameter that is gone", () => {
