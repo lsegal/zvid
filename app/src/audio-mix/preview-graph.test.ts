@@ -6,7 +6,9 @@ import {
   isIOSWebKit,
   isWebKit,
   mixContextOptions,
+  setSmoothly,
 } from "./preview-graph.ts";
+import { PARAMETER_RAMP_SECONDS } from "./chain.ts";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -49,6 +51,25 @@ describe("isWebKit", () => {
     assert.equal(isWebKit(platform(ANDROID_CHROME)), false);
     assert.equal(isWebKit(platform(FIREFOX)), false);
     assert.equal(isWebKit(undefined), false);
+  });
+});
+
+describe("without a navigator", () => {
+  it("is neither iOS nor WebKit", (t) => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", {
+      value: undefined,
+      configurable: true,
+    });
+    t.after(() => {
+      if (descriptor) {
+        Object.defineProperty(globalThis, "navigator", descriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, "navigator");
+      }
+    });
+    assert.equal(isIOSWebKit(), false);
+    assert.equal(isWebKit(), false);
   });
 });
 
@@ -126,5 +147,73 @@ describe("createScrubFilter", () => {
       "target 1@3",
       "value 1@3.25",
     ]);
+  });
+
+  it("holds an unfinished fade by hand where cancelAndHoldAtTime is missing", () => {
+    gains.length = 0;
+    context.currentTime = 4;
+    const manual = (value: number) => {
+      const { cancelAndHoldAtTime: _, ...rest } = param(value);
+      return {
+        ...rest,
+        cancelScheduledValues(time: number) {
+          this.events.push(`cancel@${time}`);
+        },
+      };
+    };
+    const setScrubbing = createScrubFilter(
+      {
+        ...context,
+        createGain() {
+          const gain = fakeNode({ gain: manual(1) });
+          gains.push(gain as unknown as { gain: ReturnType<typeof param> });
+          return gain;
+        },
+      } as unknown as AudioContext,
+      fakeNode() as unknown as AudioNode,
+    );
+    const [dry, wet] = gains;
+    setScrubbing(true);
+    assert.deepEqual(dry.gain.events, [
+      "cancel@4",
+      "value 1@4.00",
+      "target 0@4",
+      "value 0@4.25",
+    ]);
+    assert.deepEqual(wet.gain.events, [
+      "cancel@4",
+      "value 0@4.00",
+      "target 1@4",
+      "value 1@4.25",
+    ]);
+  });
+});
+
+describe("setSmoothly", () => {
+  const context = { currentTime: 5 } as unknown as AudioContext;
+
+  it("ramps from the current time where the param can schedule", () => {
+    const events: string[] = [];
+    const param = {
+      value: 0,
+      cancelScheduledValues(time: number) {
+        events.push(`cancel@${time}`);
+      },
+      setTargetAtTime(target: number, time: number, constant: number) {
+        events.push(`target ${target}@${time}/${constant}`);
+      },
+    };
+    setSmoothly(param as unknown as AudioParam, 0.5, context);
+    assert.deepEqual(events, [
+      "cancel@5",
+      `target 0.5@5/${PARAMETER_RAMP_SECONDS / 3}`,
+    ]);
+    assert.equal(param.value, 0);
+  });
+
+  it("sets the value outright where the param cannot schedule", () => {
+    const param = { value: 0 };
+    setSmoothly(param as unknown as AudioParam, 0.5, context);
+    assert.equal(param.value, 0.5);
   });
 });
