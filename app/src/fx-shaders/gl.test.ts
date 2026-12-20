@@ -21,12 +21,16 @@ type FakeGlOptions = {
   compiled?: (shader: Handle) => boolean;
   shaderLog?: string | null;
   programLog?: string | null;
+  // What the driver reports for COMPLETION_STATUS_KHR.
+  ready?: boolean;
 };
 
 const VERTEX_SHADER = 0x8b31;
 const FRAGMENT_SHADER = 0x8b30;
 const LINK_STATUS = 0x8b82;
 const COMPILE_STATUS = 0x8b81;
+const COMPLETION_STATUS_KHR = 0x91b1;
+const PARALLEL = { COMPLETION_STATUS_KHR } as KHR_parallel_shader_compile;
 
 // A WebGLRenderingContext stand-in that records calls and tracks the shaders
 // and programs still alive.
@@ -67,7 +71,8 @@ function createFakeGl(options: FakeGlOptions = {}) {
     deleteProgram: release,
     getProgramParameter(_program: Handle, pname: number) {
       if (pname === LINK_STATUS) return options.linked ?? true;
-      return pname === 0x91b1;
+      assert.equal(pname, COMPLETION_STATUS_KHR);
+      return options.ready ?? false;
     },
     getShaderParameter: (shader: Handle) => options.compiled?.(shader) ?? true,
     getShaderInfoLog: () => options.shaderLog ?? null,
@@ -134,14 +139,12 @@ describe("isProgramReady", () => {
   });
 
   it("asks the driver for completion status with the extension", () => {
-    const { gl } = createFakeGl();
-    const pending = startProgram(gl, "vs", "fs");
-    const done = {
-      COMPLETION_STATUS_KHR: 0x91b1,
-    } as KHR_parallel_shader_compile;
-    const notDone = { COMPLETION_STATUS_KHR: 1 } as KHR_parallel_shader_compile;
-    assert.equal(isProgramReady(gl, done, pending), true);
-    assert.equal(isProgramReady(gl, notDone, pending), false);
+    const done = createFakeGl({ ready: true });
+    const busy = createFakeGl({ ready: false });
+    const pendingDone = startProgram(done.gl, "vs", "fs");
+    const pendingBusy = startProgram(busy.gl, "vs", "fs");
+    assert.equal(isProgramReady(done.gl, PARALLEL, pendingDone), true);
+    assert.equal(isProgramReady(busy.gl, PARALLEL, pendingBusy), false);
   });
 });
 
