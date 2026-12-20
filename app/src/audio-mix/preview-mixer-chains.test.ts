@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { gainStageAt } from "../fx/effects/gain/processor.ts";
 import type { ChainMessage } from "./chain-node.ts";
 import { TEST_PROCESSORS } from "./chain-test-utils.ts";
-import { DEFAULT_TIME_SIGNATURE } from "./processor.ts";
 import {
   ChainWorklet,
   MixChains,
   type MixVoice,
   mixTailSeconds,
 } from "./preview-mixer-chains.ts";
+import { DEFAULT_TIME_SIGNATURE } from "./processor.ts";
 import type { AudioMix, AudioMixBus, AudioMixClip } from "./resolve.ts";
 
 class FakeWorkletNode {
