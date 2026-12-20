@@ -273,6 +273,105 @@ describe("downloadSampleAsset", () => {
     assert.equal(blob.type, "video/mp4");
     assert.equal(await blob.text(), "the second asset");
   });
+
+  // A response whose body sends `first` and then fails with `error`, calling
+  // `beforeError` just before it fails.
+  function failingBodyResponse(
+    first: string,
+    error: unknown,
+    beforeError?: () => void,
+  ) {
+    let sent = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (!sent) {
+          sent = true;
+          controller.enqueue(new TextEncoder().encode(first));
+          return;
+        }
+        beforeError?.();
+        controller.error(error);
+      },
+    });
+    return new Response(body);
+  }
+
+  it("reports a download whose body fails partway, after its first bytes", async () => {
+    const bytes: number[] = [];
+    await assert.rejects(
+      downloadSampleAsset(
+        MANIFEST.assets[0],
+        {
+          fetch: async () =>
+            failingBodyResponse("first", new TypeError("network lost")),
+          digest: sha256Hex,
+        },
+        { onBytes: (received) => bytes.push(received) },
+      ),
+      { message: "Could not download one.mp4: network lost" },
+    );
+    assert.deepEqual(bytes, [5]);
+
+    await assert.rejects(
+      downloadSampleAsset(MANIFEST.assets[0], {
+        fetch: async () => failingBodyResponse("first", "reset"),
+        digest: sha256Hex,
+      }),
+      { message: "Could not download one.mp4: reset" },
+    );
+  });
+
+  it("is canceled, not failed, when its body fails because it was canceled", async () => {
+    const controller = new AbortController();
+    await assert.rejects(
+      downloadSampleAsset(
+        MANIFEST.assets[0],
+        {
+          fetch: async () =>
+            failingBodyResponse(
+              "first",
+              new DOMException("aborted", "AbortError"),
+              () => controller.abort(),
+            ),
+          digest: sha256Hex,
+        },
+        { signal: controller.signal },
+      ),
+      SampleLoadCanceledError,
+    );
+  });
+
+  it("reads a response without a body stream all at once", async () => {
+    const bytes: number[] = [];
+    const response = {
+      ok: true,
+      status: 200,
+      body: null,
+      blob: async () => new Blob(["first asset"]),
+    } as unknown as Response;
+    const blob = await downloadSampleAsset(
+      MANIFEST.assets[0],
+      { fetch: async () => response, digest: sha256Hex },
+      { onBytes: (received) => bytes.push(received) },
+    );
+    assert.equal(await blob.text(), "first asset");
+    assert.equal(blob.type, "video/mp4");
+    assert.deepEqual(bytes, [11]);
+  });
+});
+
+describe("loadSampleAssets with an unreadable cache", () => {
+  it("downloads an asset again when reading its cached copy fails", async () => {
+    const { deps, cache, fetched } = harness();
+    deps.getCached = async () => {
+      throw new Error("cache unavailable");
+    };
+    const { events, onAsset } = recordEvents();
+    await loadSampleAssets([MANIFEST.assets[0]], deps, { onAsset });
+    assert.deepEqual(fetched, ["/samples/test/one.mp4"]);
+    assert.equal(await cache.get(MANIFEST.assets[0].id)?.text(), "first asset");
+    assert.ok(events.includes("one.mp4:ready"), events.join(", "));
+  });
 });
 
 describe("sample media refs", () => {
