@@ -53,8 +53,7 @@ export function didPressEndTextEdit(event: Event) {
 }
 
 type MeasureContext =
-  | OffscreenCanvasRenderingContext2D
-  | CanvasRenderingContext2D;
+  OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 let measureContext: MeasureContext | null | undefined;
 

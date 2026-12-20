@@ -15,11 +15,7 @@ import type {
  * - `offline`: not in a shared session, not downloadable and not on disk.
  */
 export type MediaSyncState =
-  | "queued"
-  | "receiving"
-  | "ready"
-  | "unavailable"
-  | "offline";
+  "queued" | "receiving" | "ready" | "unavailable" | "offline";
 
 export type MediaSyncRole = "arrangement" | "source" | "unused";
 

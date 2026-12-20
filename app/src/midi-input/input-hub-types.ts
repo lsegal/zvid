@@ -42,11 +42,7 @@ export type MidiInputTap = (
 
 /** Where the hub is in getting Web MIDI: asked for once MIDI is turned on. */
 export type MidiAccessStatus =
-  | "idle"
-  | "requesting"
-  | "ready"
-  | "unavailable"
-  | "denied";
+  "idle" | "requesting" | "ready" | "unavailable" | "denied";
 
 export type MidiInputState = {
   enabled: boolean;

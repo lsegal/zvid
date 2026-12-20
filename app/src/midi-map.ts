@@ -50,9 +50,7 @@ export type MidiPitchBendMapping = {
 };
 
 export type MidiMapping =
-  | MidiNoteMapping
-  | MidiCcMapping
-  | MidiPitchBendMapping;
+  MidiNoteMapping | MidiCcMapping | MidiPitchBendMapping;
 
 /** A key as a device plays it. */
 export type MidiMapKey = {

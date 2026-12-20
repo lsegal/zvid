@@ -6,6 +6,9 @@ name: Dependabot auto-merge
 # for manual review. The 7-day cooldown in .github/dependabot.yml still
 # applies, so a compromised release is usually yanked before a PR exists.
 #
+# The merge is GITHUB_TOKEN's, so it starts none of main's push workflows;
+# dependabot-push-runs.yml dispatches the ones it missed.
+#
 # This uses pull_request, not pull_request_target: a Dependabot PR from this
 # repository gets the job's write permissions, and a fork PR never does.
 on:

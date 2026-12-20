@@ -10,10 +10,7 @@ export const OUTPUT_KEY = "Output";
 export const MIX_KEY = "Mix";
 
 export type SaturationNumberKey =
-  | typeof DRIVE_KEY
-  | typeof TONE_KEY
-  | typeof OUTPUT_KEY
-  | typeof MIX_KEY;
+  typeof DRIVE_KEY | typeof TONE_KEY | typeof OUTPUT_KEY | typeof MIX_KEY;
 
 export const SATURATION_RANGES: Readonly<
   Record<

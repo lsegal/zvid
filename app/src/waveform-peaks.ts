@@ -13,8 +13,7 @@ export type WaveformPeaks = {
 };
 
 export type WaveformPeaksResult =
-  | { status: "ready"; peaks: WaveformPeaks }
-  | { status: "no-audio" };
+  { status: "ready"; peaks: WaveformPeaks } | { status: "no-audio" };
 
 type AudioChunk = {
   timestamp: number;

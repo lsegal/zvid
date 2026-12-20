@@ -119,9 +119,7 @@ type DataTransferLike = {
  * when the browser exposes no file details); `reject`: only non-media files.
  */
 export type SourceTrackDragState =
-  | { kind: "accept"; fileCount: number }
-  | { kind: "reject" }
-  | { kind: "none" };
+  { kind: "accept"; fileCount: number } | { kind: "reject" } | { kind: "none" };
 
 /**
  * Classifies an in-progress file drag over the source tracks. During

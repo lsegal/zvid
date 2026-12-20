@@ -10,12 +10,7 @@ export type Vec2 = readonly [number, number];
 // closes into it, the Orientation of its bands, how many it has (Count),
 // and the Origin it spreads from.
 export type TransitionOption =
-  | "direction"
-  | "softness"
-  | "iris"
-  | "orientation"
-  | "count"
-  | "origin";
+  "direction" | "softness" | "iris" | "orientation" | "count" | "origin";
 
 // What a type's `render` reads: the two comps, both premultiplied and
 // transparent outside 0..1, and the settings. `direction` is the unit
