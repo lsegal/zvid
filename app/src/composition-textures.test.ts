@@ -9,9 +9,16 @@ import {
   drawComposition,
   type WebGlResources,
 } from "./composition-draw.ts";
-import { TEXTURE_GRACE_DRAWS } from "./composition-textures.ts";
+import {
+  createSourceTextures,
+  TEXTURE_GRACE_DRAWS,
+  uploadFillTexture,
+  uploadTextTexture,
+} from "./composition-textures.ts";
+import type { FillPaint } from "./fill-paint.ts";
 import { SILENT_AUDIO_BANDS } from "./fx-shaders/audio-bands.ts";
 import { POSITION_ATTRIBUTE_LOCATION } from "./fx-shaders/gl.ts";
+import { renderStats } from "./render-stats.ts";
 import { readTextStyle } from "./text-style.ts";
 
 const WIDTH = 360;
@@ -165,6 +172,7 @@ beforeEach(() => {
     HTMLVideoElement: globals.HTMLVideoElement,
     HTMLMediaElement: globals.HTMLMediaElement,
     OffscreenCanvas: globals.OffscreenCanvas,
+    document: globals.document,
   };
   globals.HTMLVideoElement = FakeVideo;
   globals.HTMLMediaElement = { HAVE_CURRENT_DATA: 2 };
@@ -416,5 +424,115 @@ describe("video uploads", () => {
     drawVideo();
     assert.equal(subUploads.length, 1);
     assert.ok(resources.readyTextureIds.has("media-0"));
+  });
+});
+
+describe("text textures", () => {
+  // A document whose fonts never finish loading, so no face is ready.
+  const loadingDocument = {
+    fonts: { load: () => new Promise<never>(() => undefined) },
+  };
+
+  function uploadText(
+    textures: ReturnType<typeof createSourceTextures>,
+    text: string,
+  ) {
+    const style = { ...readTextStyle(undefined), text, italic: true };
+    return uploadTextTexture(textures, "text:clip", style, 200, 100, 1, {});
+  }
+
+  it("draws nothing until the face of a new text clip has loaded", () => {
+    const { gl, sourcedUploads } = createCountingGl();
+    const textures = createSourceTextures(gl);
+    globals.document = loadingDocument;
+    assert.equal(uploadText(textures, "Hello"), undefined);
+    assert.equal(sourcedUploads.length, 0);
+  });
+
+  it("keeps showing the last text drawn while its face loads", () => {
+    const { gl, sourcedUploads } = createCountingGl();
+    const textures = createSourceTextures(gl);
+    const drawn = uploadText(textures, "Hello");
+    assert.ok(drawn);
+    assert.equal(sourcedUploads.length, 1);
+
+    globals.document = loadingDocument;
+    const shown = uploadText(textures, "Hello, world");
+    assert.deepEqual(shown, { texture: drawn.texture, settled: true });
+    assert.equal(sourcedUploads.length, 1);
+  });
+
+  it("redraws changed text into the texture storage it already has", () => {
+    const { gl, sourcedUploads, subUploads } = createCountingGl();
+    const textures = createSourceTextures(gl);
+    const first = uploadText(textures, "Hello");
+    const second = uploadText(textures, "Hello, world");
+    assert.ok(first && second);
+    assert.equal(sourcedUploads.length, 1);
+    assert.equal(subUploads.length, 1);
+  });
+
+  it("draws nothing when there is no canvas to draw text into", () => {
+    const { gl, sourcedUploads, subUploads } = createCountingGl();
+    const textures = createSourceTextures(gl);
+    globals.OffscreenCanvas = undefined;
+    globals.document = undefined;
+    assert.equal(uploadText(textures, "Hello"), undefined);
+    assert.equal(uploadText(textures, "Hello"), undefined);
+    assert.equal(sourcedUploads.length + subUploads.length, 0);
+    assert.equal(textures.rasters.latest("text:clip"), undefined);
+  });
+});
+
+describe("fill textures", () => {
+  function gradient(shade: number): FillPaint {
+    return {
+      kind: "linear",
+      angleDeg: 90,
+      stops: [
+        { offset: 0, color: { r: shade, g: 0, b: 0, a: 1 } },
+        { offset: 1, color: { r: 0, g: 0, b: shade, a: 1 } },
+      ],
+      opacity: 1,
+    };
+  }
+
+  it("draws a solid fill as a single pixel", () => {
+    const { gl, allocations } = createCountingGl();
+    const textures = createSourceTextures(gl);
+    const solid: FillPaint = {
+      kind: "solid",
+      color: { r: 10, g: 20, b: 30, a: 1 },
+      opacity: 0.5,
+    };
+    assert.ok(uploadFillTexture(textures, "fill", solid, 300, 200, {}));
+    assert.deepEqual(
+      allocations.map(({ width, height }) => [width, height]),
+      [[1, 1]],
+    );
+    assert.equal(textures.fillPixels.size, 0);
+  });
+
+  it("keeps the 16 gradients drawn most recently", () => {
+    const { gl } = createCountingGl();
+    const textures = createSourceTextures(gl);
+    const upload = (shade: number) =>
+      uploadFillTexture(textures, `fill:${shade}`, gradient(shade), 8, 4, {});
+    const drawnBefore = renderStats.fillRasterizations;
+    for (let shade = 0; shade < 17; shade++) {
+      assert.ok(upload(shade));
+    }
+    assert.equal(renderStats.fillRasterizations - drawnBefore, 17);
+    assert.equal(textures.fillPixels.size, 16);
+
+    // A clip filled like the newest gradient reuses its pixels, while one
+    // filled like the evicted oldest one draws them again.
+    const fillLike = (shade: number) =>
+      uploadFillTexture(textures, `copy:${shade}`, gradient(shade), 8, 4, {});
+    fillLike(16);
+    assert.equal(renderStats.fillRasterizations - drawnBefore, 17);
+    fillLike(0);
+    assert.equal(renderStats.fillRasterizations - drawnBefore, 18);
+    assert.equal(textures.fillPixels.size, 16);
   });
 });
