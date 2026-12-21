@@ -8,7 +8,7 @@ import type { WorkspacePersistenceInputs } from "./useWorkspacePersistence.ts";
 
 // Puts a saved session, or a blank one for null, in place of the current
 // one: stops playback and gestures and restores its history, selection,
-// playhead and scroll position.
+// playhead and scroll position, with every row at its default height.
 export function useApplyWorkspaceSession({
   dispatchProjectHistory,
   playbackOriginRef,
@@ -21,6 +21,7 @@ export function useApplyWorkspaceSession({
   setIsPlaying,
   setPendingSelection,
   setPlayheadQ,
+  resetRowHeights,
   setSelectedClipId,
   setSelectedLaneId,
   setSessionSource,
@@ -44,6 +45,7 @@ export function useApplyWorkspaceSession({
           ? toProjectHistoryState(session.history)
           : createNewSessionHistory(),
       });
+      resetRowHeights();
       setHasUnsavedChanges(
         session ? (session.view.hasUnsavedChanges ?? true) : false,
       );
@@ -80,6 +82,7 @@ export function useApplyWorkspaceSession({
       setIsPlaying,
       setPendingSelection,
       setPlayheadQ,
+      resetRowHeights,
       setSelectedClipId,
       setSelectedLaneId,
       setSessionSource,

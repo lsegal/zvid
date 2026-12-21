@@ -150,12 +150,12 @@ export function withLayersBelow(project: ProjectState, count: number) {
 }
 
 // Runs one of the timeline's clip insertions, as the selection menu's
-// Insert FX Clip or a layer's Insert text at playhead do, over a pending
+// Insert FX Clip or Insert Fill Clip or a layer's Insert text at playhead do, over a pending
 // timeline selection. Returns the project, the new clip's id, the clip the
 // timeline then selects and the timeline selection left.
 export async function insertClip(
   project: ProjectState,
-  kind: "fx" | "text",
+  kind: "fill" | "fx" | "text",
   laneId: string,
   startQ: number,
   durationQ: number,
@@ -210,8 +210,11 @@ export async function insertClip(
       sourceTracks: project.sourceTracks,
     }),
   );
-  const insert =
-    kind === "fx" ? result.current.insertFxClip : result.current.insertTextClip;
+  const insert = {
+    fill: result.current.insertFillClip,
+    fx: result.current.insertFxClip,
+    text: result.current.insertTextClip,
+  }[kind];
   const clipId = insert(laneId, startQ, durationQ);
   if (!clipId) {
     throw new Error(`No ${kind} clip was inserted`);

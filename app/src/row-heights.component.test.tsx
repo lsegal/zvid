@@ -18,6 +18,7 @@ import {
   down,
   isVisible,
   move,
+  openLayerMenu,
   up,
 } from "./component-test/input.ts";
 
@@ -423,5 +424,40 @@ describe("collapsing rows", { timeout: EDITOR_TEST_TIMEOUT }, () => {
       page.getByRole("button", { name: "Recompute audio" }).element(),
     );
     expect(expanded()).toBe("true");
+  });
+});
+
+describe("row heights of deleted rows", {
+  timeout: EDITOR_TEST_TIMEOUT,
+}, () => {
+  beforeEach(async () => {
+    localStorage.clear();
+    await setViewport({ width: 1600, height: 1200 });
+  }, 120_000);
+
+  // Layer ids are reused, so a deleted layer's height must not carry over to
+  // the next layer that gets its id (#2233).
+  test("a layer inserted with a deleted layer's id starts at the default height", async () => {
+    await renderEditor();
+    await addLayers(2);
+    const layer3 = () => query('[data-layer-row-id="3"]');
+    await doubleClick(query(".track-label__index", layer3()));
+    await expect.poll(() => height(layer3())).toBe(COLLAPSED_HEIGHT);
+
+    await openLayerMenu("3");
+    await page
+      .getByRole("menu", { name: "Layer header actions" })
+      .getByRole("menuitem", { name: "Delete", exact: true })
+      .click();
+    await expect.poll(() => layer3()).toBeNull();
+
+    await openLayerMenu("2");
+    await page
+      .getByRole("menu", { name: "Layer header actions" })
+      .getByRole("menuitem", { name: "Insert layer below", exact: true })
+      .click();
+    await expect.poll(() => layer3()).toBeTruthy();
+    expect(layer3().className).not.toMatch(/track-row--collapsed/);
+    expect(height(layer3())).toBe(66);
   });
 });

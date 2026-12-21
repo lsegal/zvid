@@ -60,6 +60,7 @@ export type WorkspaceSessionInputs = {
   timelineScrollRef: RefObject<HTMLDivElement | null>;
   timelineViewport: TimelineViewport;
   setArrangementEmptyStateDismissed: Dispatch<SetStateAction<boolean>>;
+  resetRowHeights: () => void;
   collaborationMode: CollaborationMode;
   setStatus: Dispatch<SetStateAction<string>>;
 };
@@ -78,6 +79,7 @@ export function useWorkspaceSession({
   timelineScrollRef,
   timelineViewport,
   setArrangementEmptyStateDismissed,
+  resetRowHeights,
   collaborationMode,
   setStatus,
 }: WorkspaceSessionInputs) {
@@ -128,6 +130,7 @@ export function useWorkspaceSession({
     setDragPreviewClips: selection.setDragPreviewClips,
     setPendingSelection: selection.setPendingSelection,
     setArrangementEmptyStateDismissed,
+    resetRowHeights,
     workspaceAccess: store.workspaceAccess,
     setWorkspaceAccess: store.setWorkspaceAccess,
     setIsTakeOverPromptOpen: store.setIsTakeOverPromptOpen,
