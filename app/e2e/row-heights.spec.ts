@@ -166,8 +166,8 @@ test("undoing a layer delete brings the layer back at a sensible height", async 
   await expect(header(page, "3")).toHaveCount(0);
   await undoFromMenu(page);
   await expect(header(page, "3")).toHaveCount(1);
-  // Today it comes back at its old height; a fix that forgets the deleted
-  // layer's height (#2233) may bring it back at the default instead.
+  // Deleting the layer forgets its height (#2233), so it comes back at the
+  // default; keeping its old height across the undo would be fine too.
   await expect
     .poll(async () =>
       [DEFAULT + 120, DEFAULT].includes(await rowHeight(page, "3")),
