@@ -15,7 +15,9 @@ import {
 import { DEFAULT_SYNTH_PARAMS } from "../midi-clip.ts";
 import { createSynthEffect } from "../midi-effects.ts";
 import {
+  AuditionChains,
   type AuditionChainGraph,
+  type AuditionStack,
   auditionChainGraph,
   auditionChainSettings,
   auditionTailSeconds,
@@ -304,5 +306,167 @@ describe("auditionChainGraph", () => {
       tail(["Reverb", "Delay"]),
       Math.max(tail(["Reverb", "Reverb"]), tail(["Delay", "Delay"])),
     );
+  });
+});
+
+// Stand-ins for the Web Audio nodes AuditionChains builds.
+class FakeNode {
+  connections: FakeNode[] = [];
+  disconnected = false;
+  connect<Node extends FakeNode>(node: Node) {
+    this.connections.push(node);
+    return node;
+  }
+  disconnect() {
+    this.disconnected = true;
+  }
+}
+
+class FakeWorkletNode extends FakeNode {
+  readonly messages: { type: string; timelineSeconds?: number }[] = [];
+  readonly port = {
+    postMessage: (message: { type: string }) => this.messages.push(message),
+  };
+  constructor(context: FakeContext) {
+    super();
+    context.worklets.push(this);
+  }
+}
+
+class FakeContext {
+  currentTime = 0;
+  readonly sampleRate = 48000;
+  readonly destination = new FakeNode();
+  readonly worklets: FakeWorkletNode[] = [];
+  readonly gains: (FakeNode & { gain: { value: number } })[] = [];
+  loaded: () => void = () => {};
+  readonly audioWorklet = {
+    addModule: () =>
+      new Promise<void>((resolve) => {
+        this.loaded = resolve;
+      }),
+  };
+  async suspend() {}
+  createGain() {
+    const gain = Object.assign(new FakeNode(), { gain: { value: 1 } });
+    this.gains.push(gain);
+    return gain;
+  }
+  createWaveShaper() {
+    return Object.assign(new FakeNode(), { curve: null });
+  }
+}
+
+(globalThis as Record<string, unknown>).AudioWorkletNode = FakeWorkletNode;
+
+describe("AuditionChains", () => {
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const tempo = { bpm: 120, signature: { numerator: 4, denominator: 4 } };
+  const layer = (clipId: string, laneId: string) => ({
+    clipId,
+    laneId,
+    laneFxEnabled: true,
+    timeOffsetSeconds: 0,
+  });
+  const stackOf = (
+    effects: Parameters<typeof auditionChainGraph>[0],
+    layers: Parameters<typeof auditionChainGraph>[4] = [],
+    playheadSeconds = 0,
+  ): AuditionStack => ({
+    trackId: "track",
+    spanId: "clip",
+    tempo,
+    playheadSeconds,
+    ...auditionChainGraph(effects, "track", "clip", true, layers),
+  });
+  const gained = [effect(trackStack, GAIN_EFFECT_NAME)];
+  const open = (wake: (context: AudioContext) => void = () => {}) => {
+    const chains = new AuditionChains(wake);
+    chains.workletUrl = "chain-worklet.js";
+    return chains;
+  };
+  const asAudio = (context: FakeContext) =>
+    context as unknown as AudioContext;
+
+  it("has nothing to update before any audition opens a context", () => {
+    let resolved = 0;
+    open().update(() => {
+      resolved++;
+      return undefined;
+    });
+    assert.equal(resolved, 0);
+  });
+
+  it("tells a chain's nodes where a moved playhead now is", async () => {
+    const context = new FakeContext();
+    const chains = open();
+    chains.input(asAudio(context), stackOf(gained));
+    context.loaded();
+    await settle();
+    const [node] = context.worklets;
+    assert.ok(node);
+    context.currentTime = 3;
+    chains.input(asAudio(context), stackOf(gained, [], 5));
+    assert.deepEqual(node.messages.at(-1), {
+      type: "transport",
+      contextTime: 3,
+      timelineSeconds: 5,
+      rate: 1,
+    });
+    assert.equal(chains.timelineSeconds(stackOf(gained), 4), 6);
+  });
+
+  it("builds a chain anew when an edit adds layer paths", async () => {
+    const context = new FakeContext();
+    const chains = open();
+    chains.input(asAudio(context), stackOf(gained));
+    context.loaded();
+    await settle();
+    const [lone] = context.worklets;
+    chains.update(() =>
+      stackOf(
+        [...gained, effect("lane", "Delay"), effect("other-lane", "Chorus")],
+        [layer("a", "lane"), layer("b", "other-lane")],
+      ),
+    );
+    assert.equal(lone.disconnected, true);
+    // Global, two layers and a clip chain on each.
+    assert.equal(context.worklets.length, 1 + 5);
+  });
+
+  it("follows an edit's Gains on a chain played without its worklet", async () => {
+    const context = new FakeContext();
+    const chains = new AuditionChains(() => {});
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      chains.input(asAudio(context), stackOf(gained));
+      await settle();
+    } finally {
+      console.warn = warn;
+    }
+    const [input] = context.gains;
+    assert.equal(input.gain.value, 1);
+    assert.ok(input.connections.includes(context.destination));
+    chains.update(() => stackOf([]));
+    assert.equal(input.gain.value, 0);
+    assert.equal(context.worklets.length, 0);
+  });
+
+  it("leaves a context it moved off of when its worklet loads", async () => {
+    const woken: AudioContext[] = [];
+    const chains = open((context) => woken.push(context));
+    const first = new FakeContext();
+    const second = new FakeContext();
+    chains.input(asAudio(first), stackOf(gained));
+    chains.input(asAudio(second), stackOf(gained));
+    first.loaded();
+    await settle();
+    assert.deepEqual(woken, []);
+    assert.equal(first.worklets.length, 0);
+    second.loaded();
+    await settle();
+    assert.deepEqual(woken, [asAudio(second)]);
+    assert.equal(second.worklets.length, 1);
   });
 });
