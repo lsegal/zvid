@@ -285,6 +285,63 @@ export function fitMidiClipDurationQ(
 }
 
 /**
+ * Where Add MIDI Clip starts a clip for a right-click at `pointerQ` in source
+ * track `trackId`: `pointerQ` snapped to the grid, kept inside the empty gap
+ * the pointer is in. When rounding would land inside the previous clip or at
+ * the next clip's start (their edges are often off the grid), it takes the
+ * nearer of the gap's closest grid line and the previous clip's end (the
+ * track's start before the first clip). A pointer inside a clip snaps as
+ * usual, and Add MIDI Clip refuses it.
+ */
+export function snapMidiClipStartQ(
+  current: Pick<SourceClipProject, "bpm" | "sourceSpans">,
+  trackId: string,
+  pointerQ: number,
+  snapUnit: number,
+  snapEnabled: boolean,
+) {
+  const atQ = Math.max(0, pointerQ);
+  if (!snapEnabled || !(snapUnit > 0)) {
+    return atQ;
+  }
+  const snappedQ = Math.max(0, Math.round(atQ / snapUnit) * snapUnit);
+
+  let gapStartQ = 0;
+  let gapEndQ = Number.POSITIVE_INFINITY;
+  for (const item of current.sourceSpans) {
+    if (item.sourceTrackId !== trackId) {
+      continue;
+    }
+    const endQ = getClipEndQ(item, current.bpm);
+    if (item.startQ <= atQ + EPSILON_Q) {
+      if (endQ > atQ + EPSILON_Q) {
+        return snappedQ;
+      }
+      gapStartQ = Math.max(gapStartQ, endQ);
+    } else {
+      gapEndQ = Math.min(gapEndQ, item.startQ);
+    }
+  }
+
+  const inGap = (valueQ: number) =>
+    valueQ >= gapStartQ - EPSILON_Q && valueQ < gapEndQ - EPSILON_Q;
+  if (inGap(snappedQ)) {
+    return snappedQ;
+  }
+  // The gap's start is always in it, since the pointer is.
+  return [
+    Math.ceil((gapStartQ - EPSILON_Q) / snapUnit) * snapUnit,
+    (Math.ceil((gapEndQ - EPSILON_Q) / snapUnit) - 1) * snapUnit,
+  ]
+    .filter(inGap)
+    .reduce(
+      (best, valueQ) =>
+        Math.abs(valueQ - atQ) < Math.abs(best - atQ) ? valueQ : best,
+      gapStartQ,
+    );
+}
+
+/**
  * An empty MIDI clip `id`, up to `maxDurationQ` long, placed in source track
  * `trackId` at `startQ` and ending where the next clip there begins (see
  * fitMidiClipDurationQ). A default Synth leads its own stack and plays

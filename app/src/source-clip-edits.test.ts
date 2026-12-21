@@ -23,6 +23,7 @@ import {
   NEW_MIDI_CLIP_LABEL,
   pasteIntoSourceTrack,
   type SourceClipProject,
+  snapMidiClipStartQ,
   splitSourceSpan,
 } from "./source-clip-edits.ts";
 import { getClipSourcePieces } from "./source-track-content.ts";
@@ -576,5 +577,48 @@ describe("fitMidiClipDurationQ", () => {
     assert.equal(fitMidiClipDurationQ(current, "t1", 8, 4), 4);
     assert.equal(fitMidiClipDurationQ(current, "t1", 1, 4), 0);
     assert.equal(fitMidiClipDurationQ(current, "t2", 0, 4), 3);
+  });
+});
+
+describe("snapMidiClipStartQ", () => {
+  // A clip ending off the grid at 3.6 and one starting on it at 4.5, with
+  // a half-beat grid.
+  const current = project([
+    span("a", 0, 3.6),
+    span("b", 4.5, 4),
+    span("c", 3, 4, { trackId: "t2" }),
+  ]);
+  const snap = (pointerQ: number, enabled = true, trackId = "t1") =>
+    snapMidiClipStartQ(current, trackId, pointerQ, 0.5, enabled);
+
+  it("snaps to the nearest grid line when it lies in the gap", () => {
+    assert.equal(snap(3.9), 4);
+    assert.equal(snap(9.2), 9);
+  });
+
+  it("keeps the start out of the previous clip's end", () => {
+    assert.equal(snap(3.65), 3.6);
+    assert.ok(fitMidiClipDurationQ(current, "t1", snap(3.65), 4) > 0);
+  });
+
+  it("keeps the start before the next clip's start", () => {
+    assert.equal(snap(4.35), 4);
+    assert.ok(fitMidiClipDurationQ(current, "t1", snap(4.35), 4) > 0);
+  });
+
+  it("takes the previous clip's end when the gap holds no grid line", () => {
+    const narrow = project([span("a", 0, 3.6), span("b", 3.9, 2)]);
+    assert.equal(snapMidiClipStartQ(narrow, "t1", 3.8, 0.5, true), 3.6);
+  });
+
+  it("leaves a pointer inside a clip to be refused", () => {
+    assert.equal(snap(2.2), 2);
+    assert.equal(fitMidiClipDurationQ(current, "t1", snap(2.2), 4), 0);
+  });
+
+  it("ignores other tracks and passes through without snap", () => {
+    assert.equal(snap(3.65, true, "t2"), 3.5);
+    assert.equal(snap(3.65, false), 3.65);
+    assert.equal(snap(-1, false), 0);
   });
 });

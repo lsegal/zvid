@@ -46,6 +46,7 @@ export type SessionFilesInputs = {
   >;
   setArrangementEmptyStateDismissed: Dispatch<SetStateAction<boolean>>;
   setLayersCollapsed: (collapsed: boolean) => void;
+  resetRowHeights: () => void;
   setStatus: Dispatch<SetStateAction<string>>;
 };
 
@@ -59,6 +60,7 @@ export function useSessionFiles({
   workspace,
   setArrangementEmptyStateDismissed,
   setLayersCollapsed,
+  resetRowHeights,
   setStatus,
 }: SessionFilesInputs) {
   const { projectHistory, refuseReadOnlyEdit } = store;
@@ -80,6 +82,7 @@ export function useSessionFiles({
     setDragPreviewClips: selection.setDragPreviewClips,
     setPendingSelection: selection.setPendingSelection,
     setArrangementEmptyStateDismissed,
+    resetRowHeights,
     seedLocalMediaItems: media.seedLocalMediaItems,
     cacheLocalMediaItems: media.cacheLocalMediaItems,
     localMediaOverridesRef: media.localMediaOverridesRef,

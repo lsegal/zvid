@@ -7,6 +7,7 @@ import { addMediaToSourceTrack } from "../../source-track-media.ts";
 import "./LaneRow";
 import {
   EDITOR_TEST_TIMEOUT,
+  type EditorState,
   renderEditor,
   sessionWithLayers,
 } from "../../component-test/editor.tsx";
@@ -103,8 +104,11 @@ function selectionEdges(layer: HTMLElement) {
 
 // Opens the session and centers Layer 1 vertically, at the song start, so
 // it lines up with the source clips below it.
-async function openWithTones(tones: MediaItem[]) {
-  await renderEditor({ project: withTones(tones) });
+async function openWithTones(
+  tones: MediaItem[],
+  onState?: (state: EditorState) => void,
+) {
+  await renderEditor({ project: withTones(tones), onState });
   await expect
     .poll(() => document.querySelectorAll(".source-span").length)
     .toBe(tones.length);
@@ -120,9 +124,9 @@ async function openWithTones(tones: MediaItem[]) {
   return layer;
 }
 
-// Drags a selection on `layer` from `fromX` to `toX` and commits it to
-// source track 1. Returns the selection's [left, right] edges.
-async function commitSelection(layer: HTMLElement, fromX: number, toX: number) {
+// Drags a selection on `layer` from `fromX` to `toX`. Returns its
+// [left, right] edges.
+async function selectRange(layer: HTMLElement, fromX: number, toX: number) {
   const y = layer.getBoundingClientRect().y + 20;
   await move(fromX, y);
   await down();
@@ -130,6 +134,13 @@ async function commitSelection(layer: HTMLElement, fromX: number, toX: number) {
   await up();
   await expect.poll(() => selectionEdges(layer).length).toBe(1);
   const [selected] = selectionEdges(layer);
+  return selected;
+}
+
+// Drags a selection on `layer` from `fromX` to `toX` and commits it to
+// source track 1. Returns the selection's [left, right] edges.
+async function commitSelection(layer: HTMLElement, fromX: number, toX: number) {
+  const selected = await selectRange(layer, fromX, toX);
   await userEvent.keyboard("1");
   await expect.poll(() => selectionEdges(layer).length).toBe(0);
   return selected;
@@ -199,6 +210,39 @@ describe("LaneRow committing a selection in the editor", {
     const [only] = clips();
     expect(Math.abs(only[0] - third[0])).toBeLessThan(2);
     expect(Math.abs(only[1] - third[1])).toBeLessThan(2);
+  });
+
+  // A number key refuses a track with no footage in the selection, as
+  // Insert Track in the selection menu does ("No footage here"), instead of
+  // making a window that shows nothing; a selection that partly covers the
+  // track's footage still commits (#2229).
+  test("refuses a track with no footage in the selection", async () => {
+    let state: EditorState | undefined;
+    const layer = await openWithTones([tone("a", 2)], (next) => {
+      state = next;
+    });
+    const [[spanLeft, spanRight]] = edges(
+      document.querySelectorAll(".source-span"),
+    );
+    const width = spanRight - spanLeft;
+    const clips = () => layer.querySelectorAll(".clip-card").length;
+
+    // Entirely after the source clip's end.
+    await selectRange(layer, spanRight + width * 0.5, spanRight + width * 1.5);
+    await userEvent.keyboard("1");
+    await expect
+      .poll(() => state?.status)
+      .toBe("Source layer 1 has no clip near this selection yet.");
+    expect(clips()).toBe(0);
+    expect(state?.project.clips).toHaveLength(0);
+    expect(state?.canUndo).toBe(false);
+    // The selection stays, so another track can still be tried.
+    expect(selectionEdges(layer)).toHaveLength(1);
+
+    // From inside the source clip to past its end.
+    await commitSelection(layer, spanLeft + width * 0.5, spanRight + width);
+    await expect.poll(() => clips()).toBe(1);
+    expect(state?.status).toBe("Committed a window on tone-a with key 1.");
   });
 
   // Committing a selection that covers several clips on a source track
