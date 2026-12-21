@@ -80,4 +80,26 @@ describe("Levels curves", () => {
       assert.ok(Math.abs(sampleLut(identity, level, 1) - level) < 1e-6);
     }
   });
+
+  it("holds a flat segment level and eases into it without overshoot", () => {
+    const points = parseCurves("0,0 0.3,0.5 0.6,0.5 1,1").master;
+    for (let index = 0; index <= 10; index++) {
+      const x = 0.3 + (0.3 * index) / 10;
+      assert.ok(Math.abs(evaluateCurve(points, x) - 0.5) < 1e-9);
+    }
+    let previous = 0;
+    for (let index = 0; index <= 100; index++) {
+      const value = evaluateCurve(points, index / 100);
+      assert.ok(value >= previous - 1e-9);
+      if (index / 100 <= 0.3) assert.ok(value <= 0.5 + 1e-9);
+      previous = value;
+    }
+  });
+
+  it("falls back to the clamped input when given fewer than two points", () => {
+    assert.equal(evaluateCurve([], 0.4), 0.4);
+    assert.equal(evaluateCurve([], 1.5), 1);
+    assert.equal(evaluateCurve([[0.5, 0.2]], -0.2), 0);
+    assert.equal(evaluateCurve([[0.5, 0.2]], 0.7), 0.7);
+  });
 });
