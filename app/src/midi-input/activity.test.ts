@@ -137,6 +137,72 @@ test("describes each kind of message", () => {
   );
   assert.equal(describeMidiData([0xf8]), "Clock");
   assert.equal(describeMidiData([0xf0, 0x7e, 0xf7]), "SysEx");
+  assert.equal(describeMidiData([0xf4]), "System message");
+});
+
+test("calls a stray data byte or an empty message unknown", () => {
+  assert.equal(describeMidiData([0x40, 1, 2]), "Unknown message");
+  assert.equal(describeMidiData([]), "Unknown message");
+});
+
+test("an unsubscribed listener hears no more updates", () => {
+  const store = fakeActivity();
+  let heard = 0;
+  const unsubscribe = store.activity.subscribe(() => {
+    heard += 1;
+  });
+  store.activity.record(KEYS, [0x90, 60, 100], true);
+  store.frame();
+  assert.equal(heard, 1);
+  unsubscribe();
+  store.frame();
+  assert.equal(heard, 1);
+  assert.equal(store.updates(), 2);
+});
+
+test("updates on an animation frame when the platform has one", () => {
+  const frames: FrameRequestCallback[] = [];
+  const original = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+  try {
+    const activity = createMidiActivity({ now: () => 0 });
+    let heard = 0;
+    activity.subscribe(() => {
+      heard += 1;
+    });
+    activity.record(KEYS, [0x90, 60, 100], true);
+    assert.equal(frames.length, 1);
+    assert.equal(heard, 0);
+    frames[0]?.(0);
+    assert.equal(heard, 1);
+  } finally {
+    globalThis.requestAnimationFrame = original;
+  }
+});
+
+test("falls back to a 16 ms timer without animation frames", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const original = globalThis.requestAnimationFrame;
+  // @ts-expect-error: simulate a platform without animation frames.
+  globalThis.requestAnimationFrame = undefined;
+  try {
+    let time = 0;
+    const activity = createMidiActivity({ now: () => time });
+    let heard = 0;
+    activity.subscribe(() => {
+      heard += 1;
+    });
+    activity.record(KEYS, [0x90, 60, 100], true);
+    t.mock.timers.tick(15);
+    assert.equal(heard, 0);
+    t.mock.timers.tick(1);
+    assert.equal(heard, 1);
+    time = MIDI_ACTIVITY_DECAY_MS;
+    t.mock.timers.tick(16);
+    assert.equal(heard, 2);
+  } finally {
+    globalThis.requestAnimationFrame = original;
+  }
 });
 
 test("formats the time since the last message", () => {
