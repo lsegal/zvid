@@ -38,6 +38,7 @@ import {
   COLLAPSED_ROW_METRICS,
   clampRowHeight,
   NO_ROW_HEIGHTS,
+  pruneRowHeights,
   type RowHeights,
   type RowKind,
   resizeRow,
@@ -57,7 +58,9 @@ import {
 } from "./width-resize-handle.ts";
 
 export type AppLayoutInputs = {
-  sourceTrackCount: number;
+  // The project's rows, whose heights outlive no row (#2233).
+  lanes: readonly { id: string }[];
+  sourceTracks: readonly { id: string }[];
 };
 
 // The editor's layout preferences: the FX panel's collapsed state and height, the
@@ -65,7 +68,8 @@ export type AppLayoutInputs = {
 // its resize handle. Also the platform's shortcut labels and the reduced
 // motion preference. On a phone it picks the mobile shell, where the FX
 // panel is a sheet and the track labels have their own, narrower width.
-export function useAppLayout({ sourceTrackCount }: AppLayoutInputs) {
+export function useAppLayout({ lanes, sourceTracks }: AppLayoutInputs) {
+  const sourceTrackCount = sourceTracks.length;
   const shell = useShellKind();
   const isPhone = isPhoneShell(shell);
   const [isInspectorCollapsedPref, setIsInspectorCollapsed] = useState(
@@ -131,6 +135,21 @@ export function useAppLayout({ sourceTrackCount }: AppLayoutInputs) {
   }, []);
   const toggleRowCollapsedById = useCallback((kind: RowKind, id: string) => {
     setRowHeights((heights) => toggleRowCollapsed(heights, kind, id));
+  }, []);
+  // A deleted row's height goes with it, so a new layer that reuses its id
+  // starts at the default height.
+  useEffect(() => {
+    setRowHeights((heights) =>
+      pruneRowHeights(
+        heights,
+        lanes.map((lane) => lane.id),
+        sourceTracks.map((track) => track.id),
+      ),
+    );
+  }, [lanes, sourceTracks]);
+  // Every row of a new or opened session starts at its default height.
+  const resetRowHeights = useCallback(() => {
+    setRowHeights(NO_ROW_HEIGHTS);
   }, []);
   const resizeRowById = useCallback(
     (kind: RowKind, id: string, height: number, expandedHeight: number) => {
@@ -293,6 +312,7 @@ export function useAppLayout({ sourceTrackCount }: AppLayoutInputs) {
     rowHeights,
     toggleRowCollapsed: toggleRowCollapsedById,
     resizeRow: resizeRowById,
+    resetRowHeights,
     labelResize,
     labelWidth,
     prefersReducedMotion,

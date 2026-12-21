@@ -151,7 +151,7 @@ export function Editor({
   const appShellRef = useRef<HTMLDivElement | null>(null);
   const playbackOriginRef = useRef(store.initialPlayheadQ);
   const compositionPlayerRef = useRef<CompositionPlayerHandle | null>(null);
-  const layout = useAppLayout({ sourceTrackCount: sourceTracks.length });
+  const layout = useAppLayout({ lanes, sourceTracks });
   const { labelWidth, shortcutLabels, prefersReducedMotion } = layout;
   const [isPlaying, setIsPlaying] = useState(false);
   const [status, setStatus] = useState("");

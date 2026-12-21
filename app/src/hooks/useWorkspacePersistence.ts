@@ -81,6 +81,7 @@ export type WorkspacePersistenceInputs = {
   setDragPreviewClips: Dispatch<SetStateAction<ArrangementClip[] | null>>;
   setPendingSelection: Dispatch<SetStateAction<TimelineSelection | null>>;
   setArrangementEmptyStateDismissed: Dispatch<SetStateAction<boolean>>;
+  resetRowHeights: () => void;
   workspaceAccess: WorkspaceAccess;
   setWorkspaceAccess: Dispatch<SetStateAction<WorkspaceAccess>>;
   setIsTakeOverPromptOpen: Dispatch<SetStateAction<boolean>>;
