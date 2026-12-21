@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   COLLAPSED_ROW_METRICS,
   clampRowHeight,
@@ -10,6 +10,7 @@ import {
   getRowMetrics,
   getRowSizeClassName,
   isRowCollapsed,
+  isRowCollapseTarget,
   NO_ROW_HEIGHTS,
   resizeRow,
   setRowHeight,
@@ -177,5 +178,60 @@ describe("row metrics", () => {
       "--source-clip-height": "28px",
       "--source-clip-inset": "8px",
     });
+  });
+});
+
+describe("expanded row heights", () => {
+  it("restores a row with no entry to its kind's default height", () => {
+    assert.equal(getRowExpandedHeight(NO_ROW_HEIGHTS, "lane", "1"), 66);
+    assert.equal(getRowExpandedHeight(NO_ROW_HEIGHTS, "source", "1"), 82);
+  });
+});
+
+describe("row collapse targets", () => {
+  const BUTTON_SELECTOR =
+    ".track-label__select, .track-label__grip, .track-label__hide, .track-label__fx, .track-label__arm, .track-label__rename";
+
+  class FakeElement {
+    readonly selectors: string[] = [];
+    readonly insideButton: boolean;
+    constructor(insideButton: boolean) {
+      this.insideButton = insideButton;
+    }
+    closest(selector: string) {
+      this.selectors.push(selector);
+      return this.insideButton ? this : null;
+    }
+  }
+
+  const hadElement = "Element" in globalThis;
+  const originalElement = (globalThis as { Element?: unknown }).Element;
+
+  beforeEach(() => {
+    (globalThis as { Element?: unknown }).Element = FakeElement;
+  });
+
+  afterEach(() => {
+    if (hadElement) {
+      (globalThis as { Element?: unknown }).Element = originalElement;
+    } else {
+      delete (globalThis as { Element?: unknown }).Element;
+    }
+  });
+
+  it("collapses on a double-click anywhere on the handle but its buttons", () => {
+    const target = new FakeElement(false);
+    assert.equal(isRowCollapseTarget(target as unknown as EventTarget), true);
+    assert.deepEqual(target.selectors, [BUTTON_SELECTOR]);
+  });
+
+  it("leaves the name and buttons to their own double-click", () => {
+    const target = new FakeElement(true);
+    assert.equal(isRowCollapseTarget(target as unknown as EventTarget), false);
+    assert.deepEqual(target.selectors, [BUTTON_SELECTOR]);
+  });
+
+  it("collapses on a target that is not an element", () => {
+    assert.equal(isRowCollapseTarget({} as EventTarget), true);
   });
 });
