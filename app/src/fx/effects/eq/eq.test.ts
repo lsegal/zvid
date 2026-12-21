@@ -261,7 +261,13 @@ describe("biquadCoefficients", () => {
 
   it("keeps corners above Nyquist stable by clamping them", () => {
     const clamped = biquadCoefficients("highshelf", 40_000, 6, 1, 44_100);
-    const atLimit = biquadCoefficients("highshelf", 44_100 * 0.49, 6, 1, 44_100);
+    const atLimit = biquadCoefficients(
+      "highshelf",
+      44_100 * 0.49,
+      6,
+      1,
+      44_100,
+    );
     assert.deepEqual(clamped, atLimit);
     // Poles inside the unit circle: |a2| < 1 and |a1| < 1 + a2.
     assert.ok(Math.abs(clamped.a2) < 1);
