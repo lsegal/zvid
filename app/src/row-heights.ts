@@ -216,3 +216,32 @@ export function isRowCollapseTarget(target: EventTarget) {
     )
   );
 }
+
+// Drops the heights of rows that are no longer in the project, so a layer
+// that reuses a deleted layer's id starts at the default height (#2233).
+// Returns the same map when nothing was dropped.
+export function pruneRowHeights(
+  heights: RowHeights,
+  laneIds: Iterable<string>,
+  sourceTrackIds: Iterable<string>,
+): RowHeights {
+  if (heights.size === 0) {
+    return heights;
+  }
+
+  const kept = new Set<string>();
+  for (const id of laneIds) {
+    kept.add(rowKey("lane", id));
+  }
+  for (const id of sourceTrackIds) {
+    kept.add(rowKey("source", id));
+  }
+  let next: Map<string, RowHeight> | undefined;
+  for (const key of heights.keys()) {
+    if (!kept.has(key)) {
+      next ??= new Map(heights);
+      next.delete(key);
+    }
+  }
+  return next ?? heights;
+}

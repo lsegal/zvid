@@ -95,7 +95,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
   const { pendingSelection, setPendingSelection, dragState } = selection;
   const { setSelectedClipId, setDragPreviewClips, setDragState } = selection;
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
-  const layout = useAppLayout({ sourceTrackCount: sourceTracks.length });
+  const layout = useAppLayout({ lanes, sourceTracks });
   const { labelWidth, shortcutLabels, prefersReducedMotion } = layout;
   const mediaDrawer = useMediaDrawer({
     editorGridWidth: layout.editorGridWidth,
@@ -293,6 +293,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
     timelineScrollRef,
     timelineViewport,
     setArrangementEmptyStateDismissed: setArrangementEmptyStateDismissed,
+    resetRowHeights: layout.resetRowHeights,
     collaborationMode,
     setStatus,
   });
@@ -346,6 +347,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
     workspace,
     setArrangementEmptyStateDismissed: setArrangementEmptyStateDismissed,
     setLayersCollapsed: layout.setLayersCollapsed,
+    resetRowHeights: layout.resetRowHeights,
     setStatus,
   });
   const library = useSessionLibrary({

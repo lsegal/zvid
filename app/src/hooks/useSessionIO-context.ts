@@ -32,6 +32,7 @@ export type SessionIOInputs = {
   setDragPreviewClips: Dispatch<SetStateAction<ArrangementClip[] | null>>;
   setPendingSelection: Dispatch<SetStateAction<TimelineSelection | null>>;
   setArrangementEmptyStateDismissed: Dispatch<SetStateAction<boolean>>;
+  resetRowHeights: () => void;
   seedLocalMediaItems: (items: MediaItem[]) => void;
   cacheLocalMediaItems: (items: MediaItem[]) => Promise<void>;
   localMediaOverridesRef: { current: Record<string, LocalMediaOverride> };

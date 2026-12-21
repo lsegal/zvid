@@ -58,6 +58,9 @@ export async function applyOpenedSessionPayload(
   // A stale selection from the previous session would dismiss the empty
   // arrangement's call to action as soon as it appears.
   inputs.setSelectedClipId(undefined);
+  // The previous session's row heights would carry over to the opened
+  // session's rows with the same ids (#2233).
+  inputs.resetRowHeights();
   inputs.setArrangementEmptyStateDismissed(
     isArrangementEmptyStateDismissedOnOpen(project.arrangementClips.length),
   );
