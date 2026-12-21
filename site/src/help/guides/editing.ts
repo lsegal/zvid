@@ -41,7 +41,8 @@ export const editing: Guide = {
           type: "list",
           items: [
             'Collapse the whole Layers or Source Tracks section with its header toggle. A collapsed Layers section reads "N layers hidden".',
-            "Drag the separator under a row's label to resize it, up to four times its default height. Drag it all the way down, or double-click the label, to collapse the row.",
+            "Drag the separator under a row's label to resize it, up to four times its default height. Drag it up as far as it goes, or double-click the row's header (its number badge or empty space; double-clicking the name renames it), to collapse the row. Double-click the header again to expand it to the height it had before it collapsed, or drag the separator back down.",
+            "Row heights are part of the view, not the session: they aren't saved with it.",
             "The **Audio** row at the bottom draws the mix. Double-click its label to collapse it; see [Audio and mixing](../audio/#metering).",
           ],
         },
@@ -85,7 +86,7 @@ export const editing: Guide = {
         },
         {
           type: "p",
-          text: 'Clips inserted "at playhead" from the layer menu are four bars long. A new MIDI clip is up to one bar long, starts at the pointer (snapped to the grid), ends where the next clip begins, and comes with a Synth and a Gain ready to play. See [Instruments and MIDI](../audio/#instruments) for the piano roll.',
+          text: 'Clips inserted "at playhead" from the layer menu are four bars long. A new MIDI clip is up to one bar long, starts at the pointer (snapped to the grid when Snap is on; with Snap off it starts exactly at the pointer), ends where the next clip begins, and comes with a Synth and a Gain ready to play. Right-clicking on or inside an existing clip can\'t add one there: the status bar shows "A MIDI clip can\'t start inside another clip." See [Instruments and MIDI](../audio/#instruments) for the piano roll.',
         },
         { type: "h3", text: "Clip properties" },
         {
