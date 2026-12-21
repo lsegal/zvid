@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { test } from "node:test";
 import {
   controlForMessage,
   expandControls,
+  loadDeviceMappings,
   type MidiDeviceMapping,
   mappingProblems,
   matchDeviceMapping,
@@ -12,6 +14,20 @@ import {
 const DEVICES = JSON.parse(
   readFileSync(new URL("./midi-devices.json", import.meta.url), "utf8"),
 ) as MidiDeviceMapping[];
+
+// Vite imports midi-devices.json as a module; Node only does with a JSON
+// import attribute, which this hook supplies for that one file.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.endsWith("/midi-devices.json")) {
+      return {
+        ...nextResolve(specifier, context),
+        importAttributes: { type: "json" },
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 function mapping(id: string, ...portNames: string[]) {
   return { id, portNames } as MidiDeviceMapping;
@@ -148,6 +164,13 @@ test("the validator catches bad mappings", () => {
 
 test("200 devices ship", () => {
   assert.equal(DEVICES.length, 200);
+});
+
+test("loads the shipped mappings on demand", async () => {
+  const loaded = await loadDeviceMappings();
+  assert.deepEqual(loaded, DEVICES);
+  assert.equal(loaded, await loadDeviceMappings(), "loaded once, then cached");
+  assert.equal(matchDeviceMapping(loaded[0].portNames[0], loaded), loaded[0]);
 });
 
 test("every shipped mapping is valid and sourced", () => {
