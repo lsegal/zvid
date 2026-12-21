@@ -81,6 +81,24 @@ describe("resolveAppCommit", () => {
   it("is dev outside a git checkout", () => {
     assert.equal(resolveAppCommit({}, noGit), "dev");
   });
+
+  it("is dev when git reports an empty HEAD", () => {
+    const calls: string[] = [];
+    const git: GitRunner = (args) => {
+      calls.push(args.join(" "));
+      return " \n";
+    };
+    assert.equal(resolveAppCommit({}, git), "dev");
+    assert.deepEqual(calls, ["rev-parse HEAD"]);
+  });
+
+  it("keeps a clean HEAD when git status fails", () => {
+    const git = fakeGit({
+      "rev-parse HEAD": `${SHA}\n`,
+      "status --porcelain": new Error("index.lock exists"),
+    });
+    assert.equal(resolveAppCommit({}, git), SHA);
+  });
 });
 
 describe("shortCommit", () => {
