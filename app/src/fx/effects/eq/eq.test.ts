@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { biquadResponseDb } from "../high-cut/high-cut-filter.ts";
 import {
+  type BiquadKind,
+  biquadCoefficients,
   EqFilter,
   type EqSettings,
   eqResponseDb,
@@ -222,5 +225,46 @@ describe("EQ readouts", () => {
     assert.equal(formatEqGain(0), "0.0 dB");
     assert.equal(formatEqGain(3.46), "+3.5 dB");
     assert.equal(formatEqGain(-12), "−12.0 dB");
+  });
+});
+
+describe("biquadCoefficients", () => {
+  const KINDS: BiquadKind[] = ["lowshelf", "peaking", "highshelf"];
+
+  it("reduces every kind to identity at 0 dB", () => {
+    for (const kind of KINDS) {
+      const c = biquadCoefficients(kind, 1000, 0, 1, RATE);
+      // At unity gain numerator and denominator are equal: b = a.
+      assert.ok(Math.abs(c.b0 - 1) < 1e-12, `${kind} b0 ${c.b0}`);
+      assert.ok(Math.abs(c.b1 - c.a1) < 1e-12, `${kind} b1 ${c.b1}`);
+      assert.ok(Math.abs(c.b2 - c.a2) < 1e-12, `${kind} b2 ${c.b2}`);
+    }
+  });
+
+  it("returns a fresh object on each call", () => {
+    const first = biquadCoefficients("peaking", 1000, 6, 1, RATE);
+    const second = biquadCoefficients("peaking", 1000, 6, 1, RATE);
+    assert.notEqual(first, second);
+    assert.deepEqual(first, second);
+  });
+
+  it("gives each kind its gain where it acts", () => {
+    const peak = biquadCoefficients("peaking", 1000, 9, 2, RATE);
+    assert.ok(Math.abs(biquadResponseDb([peak], 1000, RATE) - 9) < 0.01);
+    const low = biquadCoefficients("lowshelf", 200, -9, 1, RATE);
+    assert.ok(Math.abs(biquadResponseDb([low], 10, RATE) + 9) < 0.1);
+    assert.ok(Math.abs(biquadResponseDb([low], 200, RATE) + 4.5) < 0.1);
+    const high = biquadCoefficients("highshelf", 2000, 6, 1, RATE);
+    assert.ok(Math.abs(biquadResponseDb([high], 20_000, RATE) - 6) < 0.1);
+    assert.ok(Math.abs(biquadResponseDb([high], 20, RATE)) < 0.01);
+  });
+
+  it("keeps corners above Nyquist stable by clamping them", () => {
+    const clamped = biquadCoefficients("highshelf", 40_000, 6, 1, 44_100);
+    const atLimit = biquadCoefficients("highshelf", 44_100 * 0.49, 6, 1, 44_100);
+    assert.deepEqual(clamped, atLimit);
+    // Poles inside the unit circle: |a2| < 1 and |a1| < 1 + a2.
+    assert.ok(Math.abs(clamped.a2) < 1);
+    assert.ok(Math.abs(clamped.a1) < 1 + clamped.a2);
   });
 });
