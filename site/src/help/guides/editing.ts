@@ -86,7 +86,7 @@ export const editing: Guide = {
         },
         {
           type: "p",
-          text: 'Clips inserted "at playhead" from the layer menu are four bars long. A new MIDI clip is up to one bar long, starts at the pointer (snapped to the grid when Snap is on; with Snap off it starts exactly at the pointer), ends where the next clip begins, and comes with a Synth and a Gain ready to play. Right-clicking on or inside an existing clip can\'t add one there: the status bar shows "A MIDI clip can\'t start inside another clip." See [Instruments and MIDI](../audio/#instruments) for the piano roll.',
+          text: '**Insert Fill Clip**, **Insert Text Clip** and **Insert FX Clip** in the selection menu fill the selected range. Like a committed window or a paste, the new clip replaces whatever the layer already holds in that range: clips it covers are trimmed or split around it. Clips inserted "at playhead" from the layer menu are four bars long. A new MIDI clip is up to one bar long, starts at the pointer (snapped to the grid when Snap is on; with Snap off it starts exactly at the pointer), ends where the next clip begins, and comes with a Synth and a Gain ready to play. Right-clicking on or inside an existing clip can\'t add one there: the status bar shows "A MIDI clip can\'t start inside another clip." See [Instruments and MIDI](../audio/#instruments) for the piano roll.',
         },
         { type: "h3", text: "Clip properties" },
         {
@@ -115,7 +115,7 @@ export const editing: Guide = {
             ],
             [
               "Select a time range",
-              "Drag across empty space on a layer. Double-click to select one grid cell.",
+              "Drag across empty space on a layer. Double-click empty space to select whole grid cells from the grid line at or before the pointer: as many as it takes to be at least 64 px wide on screen, so both edges stay easy to grab. At 100% zoom that's five eighth-note cells (2.5 beats).",
             ],
             [
               "Select by box",
@@ -130,7 +130,7 @@ export const editing: Guide = {
         },
         {
           type: "p",
-          text: 'A range selection shows as a dashed box reading "Press 1-9 to commit". Drag its body to move it or its edges to resize it. Releasing a click without dragging just moves the playhead.',
+          text: 'A range selection shows as a dashed box reading "Press 1-9 to commit". Drag its body to move it or its edges to resize it. Releasing a click without dragging just moves the playhead. A selection has to start on empty space, since dragging on a clip moves the clip, but once made it can be dragged or stretched over existing clips. That\'s how to get **Insert Fill Clip**, **Insert Text Clip**, **Insert FX Clip** or **Delete** over a clip.',
         },
         {
           type: "figure",
@@ -149,7 +149,7 @@ export const editing: Guide = {
         { type: "h3", text: "Commit a window with 1–9" },
         {
           type: "p",
-          text: "The fastest way to cut: select a range on a layer and press a number key. zvid drops a window onto that range showing source track N at the same time. Do it again on the next range with another key, and you're cutting between cameras like a switcher. **Insert Track** in the selection menu does the same thing (it's disabled where a track has no footage).",
+          text: "The fastest way to cut: select a range on a layer and press a number key. zvid drops a window onto that range showing source track N at the same time. Do it again on the next range with another key, and you're cutting between cameras like a switcher. **Insert Track** in the selection menu does the same thing. Where a track has no footage anywhere in the selection, its **Insert Track** row is disabled and its key is refused too, with the status `Source layer N has no clip near this selection yet.` A selection that only partly overlaps the track's footage still commits.",
         },
         {
           type: "steps",
