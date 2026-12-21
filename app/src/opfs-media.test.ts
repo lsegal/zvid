@@ -32,7 +32,7 @@ function notFound() {
 // An in-memory OPFS directory whose files can only be written with sync
 // access handles, as in a browser without main-thread `createWritable`.
 function createSyncDirectory(
-  options: { failAt?: number; asyncMethods?: boolean } = {},
+  options: { failAt?: number; asyncMethods?: boolean; writeLimit?: number } = {},
 ) {
   const files = new Map<string, Uint8Array>();
   const wrap = <T>(value: T) =>
@@ -68,6 +68,11 @@ function createSyncDirectory(
                 throw Object.assign(new Error("full"), {
                   name: "QuotaExceededError",
                 });
+              }
+              // A short write, as a real handle may make, stores only the
+              // first `writeLimit` bytes and reports that count.
+              if (options.writeLimit !== undefined) {
+                buffer = buffer.subarray(0, options.writeLimit);
               }
               const current = files.get(name) ?? new Uint8Array();
               const next = new Uint8Array(
@@ -207,6 +212,21 @@ describe("sync access handle writes", () => {
       assert.equal(new TextDecoder().decode(files.get("a")), "new");
     });
   }
+
+  it("keeps writing after short writes until the chunk is stored", async () => {
+    const { directory, files } = createSyncDirectory({ writeLimit: 2 });
+    await writeWithSyncAccessHandle(directory, "a", new Blob(["abcde"]));
+    assert.equal(new TextDecoder().decode(files.get("a")), "abcde");
+  });
+
+  it("fails and removes the file when a write makes no progress", async () => {
+    const { directory, files } = createSyncDirectory({ writeLimit: 0 });
+    await assert.rejects(
+      writeWithSyncAccessHandle(directory, "a", new Blob(["abc"])),
+      /OPFS write made no progress/,
+    );
+    assert.equal(files.has("a"), false);
+  });
 
   it("removes the partial file when a write fails", async () => {
     const { directory, files } = createSyncDirectory({ failAt: 0 });
