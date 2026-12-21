@@ -435,6 +435,17 @@ describe("migrateDefaultOrder", () => {
     );
     assert.equal(migrateDefaultOrder(effects, undefined), effects);
   });
+
+  it("keeps an older session's own effects as they are when adding its Order", () => {
+    const effects = addEffect([], GLOBAL_EFFECT_TRACK_ID, "Colorize", 0, "c");
+    const migrated = migrateDefaultOrder(effects, undefined);
+    assert.equal(globalOrders(migrated).length, 1);
+    assert.equal(migrated.length, effects.length + 1);
+    assert.equal(
+      migrated.find((effect) => effect.effectName === "Colorize"),
+      effects[0],
+    );
+  });
 });
 
 describe("migrateClipContentEffects", () => {
@@ -688,5 +699,15 @@ describe("migrateEffectAnimation", () => {
     const [first] = migrateEffectAnimation([legacy]);
     const [second] = migrateEffectAnimation([legacy]);
     assert.equal(first, second);
+  });
+
+  it("keeps effects without animation as they are in a mixed stack", () => {
+    const [plain] = mapEffects([
+      { id: "b", trackId: "6", effectName: "Colorize", parameters: {} },
+    ]);
+    const [migrated, kept] = migrateEffectAnimation([legacy, plain]);
+    assert.equal(migrated.animation?.reactive?.amplitude, 0.6);
+    assert.equal(kept, plain);
+    assert.equal("animation" in kept, false);
   });
 });

@@ -200,4 +200,21 @@ describe("migrateEffectModulation", () => {
     });
     assert.equal("modulation" in dropped, false);
   });
+
+  it("keeps effects without saved modulation as they are in a mixed stack", () => {
+    const plain = createEffect("clip:a", "Reverse", "reverse");
+    const [normalized, kept] = migrateEffectModulation([
+      {
+        ...createEffect("clip:a", "Delay", "delay"),
+        modulation: { mode: "lfo" } as SessionEffect["modulation"],
+      },
+      plain,
+    ]);
+    assert.deepEqual(normalized.modulation, {
+      ...createDefaultModulation("Delay"),
+      enabled: false,
+      mode: "lfo",
+    });
+    assert.equal(kept, plain);
+  });
 });
