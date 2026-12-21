@@ -279,3 +279,45 @@ describe("live knob values", () => {
     );
   });
 });
+
+describe("live knob values without a driver or a number", () => {
+  it("moves no knob without a driver", () => {
+    assert.equal(drivesKnob(undefined, "_LowIntensity"), false);
+  });
+
+  it("leaves knobs alone when the enabled Animation mode has no settings", () => {
+    const lfo = split({ mode: "lfo", lfo: undefined, reactive: undefined });
+    assert.equal(liveDriver(lfo), undefined);
+    const reactive = split({ mode: "reactive", reactive: undefined });
+    assert.equal(liveDriver(reactive), undefined);
+  });
+
+  it("leaves a knob alone that holds no number", () => {
+    const base = split({ mode: "clip" });
+    const driver = liveDriver(base);
+    assert.equal(driver?.kind, "clip");
+    assert.equal(drivesKnob(driver, "_LowIntensity"), true);
+    const live = {
+      ...base,
+      parameters: base.parameters.map((parameter) =>
+        parameter.key === "_LowIntensity"
+          ? {
+              ...parameter,
+              numericValue: undefined,
+              stringValue: "text",
+              defaultValue: "text",
+            }
+          : parameter,
+      ),
+    };
+    const clipSpan = {
+      startSeconds: 1,
+      durationSeconds: 4,
+      sessionEdges: { atStart: false, atEnd: false },
+    };
+    const at = { ...AT, time: 1.05, clipSpan };
+    assert.ok(liveKnobValue(base, driver, "_LowIntensity", at) !== undefined);
+    assert.equal(liveKnobValue(live, driver, "_LowIntensity", at), undefined);
+    assert.equal(liveKnobValue(base, driver, "missing", at), undefined);
+  });
+});
