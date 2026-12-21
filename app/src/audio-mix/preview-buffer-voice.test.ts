@@ -9,6 +9,7 @@ import type { ClipSpan } from "./clip-span.ts";
 import {
   DecodedClipVoice,
   DecodedVoiceClock,
+  decodeClipMedia,
   decodedClipSeconds,
   decodedLoopWrap,
   prefersDecodedVoice,
@@ -383,11 +384,15 @@ describe("DecodedClipVoice scheduling", () => {
 });
 
 describe("DecodedClipVoice retune", () => {
-  function rePitched(semitones: number, amplitude = 1): AudioMixClip {
+  function rePitched(
+    semitones: number,
+    amplitude = 1,
+    startSeconds = 2,
+  ): AudioMixClip {
     return {
       id: "clip",
       mediaId: "media",
-      startSeconds: 2,
+      startSeconds,
       durationSeconds: 4,
       sourceOffsetSeconds: 0,
       sourceWindowStartSeconds: 0,
@@ -411,8 +416,9 @@ describe("DecodedClipVoice retune", () => {
   // A voice on an audio clock at `currentTime`, recording where in its
   // buffer each source starts and which clips' spans it renders, each
   // resolved when the test says.
-  function retunableVoice(currentTime: number) {
+  function retunableVoice(currentTime: number, stopThrows = false) {
     const offsets: number[] = [];
+    const sources = { stopped: 0, disconnected: 0 };
     const renders: { clip: AudioMixClip; resolve: () => void }[] = [];
     const context = {
       currentTime,
@@ -420,12 +426,19 @@ describe("DecodedClipVoice retune", () => {
       createBuffer: () => ({ copyToChannel() {} }),
       createBufferSource: () => ({
         connect() {},
-        disconnect() {},
+        disconnect() {
+          sources.disconnected++;
+        },
         start: (when: number, offset: number) =>
           offsets.push(
             Math.round((offset - (when - context.currentTime)) * 1e9) / 1e9,
           ),
-        stop() {},
+        stop() {
+          sources.stopped++;
+          if (stopThrows) {
+            throw new DOMException("Already ended.", "InvalidStateError");
+          }
+        },
       }),
     };
     class TestVoice extends DecodedClipVoice {
@@ -442,7 +455,7 @@ describe("DecodedClipVoice retune", () => {
       120,
       {} as AudioNode,
     );
-    return { voice, context, offsets, renders };
+    return { voice, context, offsets, renders, sources };
   }
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -492,5 +505,89 @@ describe("DecodedClipVoice retune", () => {
       renders.map(({ clip }) => clip.stages[0].numbers[SEMITONES_KEY]),
       [0, 7, 12],
     );
+  });
+
+  it("drops a span rendered after it is disposed or rendered again", async () => {
+    const { voice, offsets, renders } = retunableVoice(10);
+    voice.retune(rePitched(12), 120);
+    // The first span, superseded, never plays.
+    renders[0].resolve();
+    await settle();
+    voice.sync(1, 0.035);
+    assert.deepEqual(offsets, []);
+    voice.dispose();
+    renders[1].resolve();
+    await settle();
+    voice.sync(1, 0.035);
+    assert.deepEqual(offsets, []);
+  });
+
+  it("stops, rather than re-anchors, when a span renders for a moved clip", async () => {
+    const { voice, offsets, renders, sources } = retunableVoice(10);
+    renders[0].resolve();
+    await settle();
+    voice.sync(1, 0.035);
+    assert.deepEqual(offsets, [1]);
+    voice.retune(rePitched(0, 1, 3), 120);
+    renders[1].resolve();
+    await settle();
+    assert.deepEqual(offsets, [1]);
+    assert.equal(sources.stopped, 1);
+    // The next sync plays the new span from the playhead.
+    voice.sync(0.5, 0.035);
+    assert.deepEqual(offsets, [1, 0.5]);
+  });
+
+  it("schedules no next pass of the loop before its span is ready", () => {
+    const { voice, offsets } = retunableVoice(10);
+    voice.sync(1, 0.18, true, 2, {
+      atSeconds: 4,
+      untilSeconds: 0.2,
+      clipSeconds: 0,
+    });
+    assert.deepEqual(offsets, []);
+  });
+
+  it("disconnects a source that has already ended when it stops", async () => {
+    const { voice, offsets, renders, sources } = retunableVoice(10, true);
+    renders[0].resolve();
+    await settle();
+    voice.sync(1, 0.035);
+    assert.deepEqual(offsets, [1]);
+    voice.stop();
+    assert.equal(sources.stopped, 1);
+    assert.equal(sources.disconnected, 1);
+  });
+});
+
+describe("decodeClipMedia", () => {
+  const originalFetch = globalThis.fetch;
+  after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it("rejects media the server cannot return", async () => {
+    globalThis.fetch = async () => new Response(null, { status: 404 });
+    await assert.rejects(
+      decodeClipMedia({} as BaseAudioContext, "blob:missing"),
+      /Cannot read clip audio \(404\)\./,
+    );
+  });
+
+  it("copies each decoded channel at the context's rate", async () => {
+    globalThis.fetch = async () => new Response(new Uint8Array(4));
+    const left = new Float32Array([0.25, 0.5]);
+    const context = {
+      decodeAudioData: async () => ({
+        sampleRate: 22050,
+        numberOfChannels: 2,
+        getChannelData: (index: number) =>
+          index === 0 ? left : new Float32Array([-1, 1]),
+      }),
+    } as unknown as BaseAudioContext;
+    const decoded = await decodeClipMedia(context, "blob:clip");
+    assert.equal(decoded.sampleRate, 22050);
+    assert.deepEqual(decoded.channels, [left, new Float32Array([-1, 1])]);
+    assert.notEqual(decoded.channels[0], left);
   });
 });
