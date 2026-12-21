@@ -1062,7 +1062,7 @@ test(
   async () => {
     const midi = midiProject();
     // The Bass track holds only its MIDI clip, moved to quarter 10.
-    const { project, status, stackNames } = await open({
+    const { project, stackNames } = await open({
       ...midi,
       sourceSpans: midi.sourceSpans.map((span) =>
         span.id === "source-bassline" ? { ...span, startQ: 10 } : span,
@@ -1145,11 +1145,21 @@ test(
       .poll(() => span()?.querySelectorAll(".source-span__midi-note").length)
       .toBe(1);
 
-    // Right-clicking just left of the new clip snaps to its start, so Add
-    // MIDI Clip adds nothing and says why.
+    // Right-clicking just left of it, where the grid line nearest the
+    // pointer is its start, adds a clip on the grid line before instead,
+    // ending where it begins (#2234).
     await addMidiClipAt(7.9);
-    await expect.poll(status).toMatch(/can't start inside another clip/);
-    expect(bassSpans()).toHaveLength(2);
+    await expect.poll(() => bassSpans()).toHaveLength(3);
+    const before = bassSpans().find(
+      (item) => item.id !== ahead.id && item.id !== clip.id,
+    );
+    expect(before?.startQ).toBeLessThan(8);
+    expect(
+      (before?.startQ ?? 0) +
+        ((before?.durationSeconds ?? 0) * project().bpm) / 60,
+    ).toBeCloseTo(8);
+    await undo();
+    await expect.poll(() => bassSpans()).toHaveLength(2);
 
     // Adding the note and creating the clip are an undo step each.
     await undo();
