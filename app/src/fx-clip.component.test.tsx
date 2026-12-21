@@ -105,7 +105,9 @@ describe("FX clip", { timeout: 60_000 }, () => {
 // Insert Fill/Text/FX Clip replace what they cover on their layer, as every
 // other way of placing a clip does, so the layer never holds two clips at
 // once (#2230).
-describe("Inserting a layer clip over a media clip", { timeout: 60_000 }, () => {
+describe("Inserting a layer clip over a media clip", {
+  timeout: 60_000,
+}, () => {
   for (const kind of ["fill", "text", "fx"] as const) {
     test(`Insert ${kind} clip trims the media clip it covers`, async () => {
       const dropped = withDroppedMedia(
@@ -118,7 +120,8 @@ describe("Inserting a layer clip over a media clip", { timeout: 60_000 }, () => 
         "1",
       );
       const quartersPerSecond = project.bpm / 60;
-      const mediaEndQ = media.startQ + media.durationSeconds * quartersPerSecond;
+      const mediaEndQ =
+        media.startQ + media.durationSeconds * quartersPerSecond;
 
       // Over quarters 2-6 of the media clip: the longer uncovered side,
       // after the insert, is what stays.
