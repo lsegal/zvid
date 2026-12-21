@@ -142,6 +142,23 @@ describe("setSourceSpanMidiTimeline", () => {
     );
   });
 
+  it("treats a change to any one timeline field as a change", () => {
+    const current = project();
+    const changes: Partial<MidiClipTimeline>[] = [
+      { length: oldTimeline.length + 1 },
+      { start: oldTimeline.start + 1 },
+      { loopStart: oldTimeline.loopStart + 1 },
+      { loopEnd: oldTimeline.loopEnd + 1 },
+      { loop: !oldTimeline.loop },
+    ];
+    for (const change of changes) {
+      const timeline = { ...oldTimeline, ...change };
+      const next = setSourceSpanMidiTimeline(current, "midi-b", timeline);
+      assert.notEqual(next, current);
+      assert.deepEqual(next.sourceSpans[1]?.midiTimeline, timeline);
+    }
+  });
+
   it("records a typed current value as no undo step (#2059)", () => {
     const history = createProjectHistoryState(project());
     for (const field of ["length", "loopStart", "loopEnd"] as const) {

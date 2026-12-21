@@ -69,12 +69,15 @@ export function setSourceSpanMidiTimeline(
   });
 }
 
+// Every field of a MIDI clip timeline, so two timelines compare field by field.
+const MIDI_TIMELINE_KEYS = [
+  "length",
+  "start",
+  "loopStart",
+  "loopEnd",
+  "loop",
+] as const satisfies readonly (keyof MidiClipTimeline)[];
+
 function sameMidiTimeline(a: MidiClipTimeline, b: MidiClipTimeline) {
-  return (
-    a.length === b.length &&
-    a.start === b.start &&
-    a.loopStart === b.loopStart &&
-    a.loopEnd === b.loopEnd &&
-    a.loop === b.loop
-  );
+  return MIDI_TIMELINE_KEYS.every((key) => a[key] === b[key]);
 }
