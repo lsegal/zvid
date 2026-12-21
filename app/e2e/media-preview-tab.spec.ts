@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { zvid } from "./control-surface.ts";
 
 // Kept in Playwright: real media playback, Space across panes and reload persistence need the whole app.
 // The preview pane's Timeline | Media tabs: media opened from the Media
@@ -113,7 +114,10 @@ test("double-clicking media opens it in the Media tab with its own transport", a
   await page.getByRole("button", { name: "Pause media" }).click();
   await expect.poll(() => mediaPaused(page)).toBe(true);
 
-  // Scrubbing moves the media and the readout, here in timecode.
+  // Scrubbing moves the media and the readout, here in timecode. The webm
+  // makes a session of about 15.2 fps, where whole seconds don't start on a
+  // labeled frame (#1992), so the readout is checked at 30 fps.
+  await zvid(page, "update_session", { fps: 30 });
   await page.getByRole("button", { name: "Time", exact: true }).click();
   await expect(time).toHaveText(/ \/ 00:03:00$/);
   await page.getByRole("slider", { name: "Media position" }).fill("2");
