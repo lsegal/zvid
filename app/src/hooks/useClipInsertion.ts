@@ -40,6 +40,7 @@ import type { ProjectHistoryAction } from "../project-history";
 import {
   buildRandomArrangement,
   randomizedArrangementStatus,
+  sourceTrackHasFootage,
 } from "../random-arrangement.ts";
 import { placeClips } from "../range-edit.ts";
 import { dropClipOnFreeLane } from "../source-clip-drop.ts";
@@ -123,14 +124,25 @@ export function useClipInsertion({
       }
 
       // One window over the whole selection, however many source clips
-      // it spans; it shows each of them in turn.
-      const sourceSpan = chooseSourceSpanForWindow(
+      // it spans; it shows each of them in turn. Like Insert Track in the
+      // selection menu, a track with no footage anywhere in the selection
+      // is refused rather than making a window that shows nothing.
+      const hasFootage = sourceTrackHasFootage(
         sourceSpans,
+        (span) => span.startQ + getClipDurationQ(span, bpm),
         sourceTrack.id,
         pendingSelection.startQ,
-        pendingSelection.durationQ,
-        bpm,
+        pendingSelection.startQ + pendingSelection.durationQ,
       );
+      const sourceSpan =
+        hasFootage &&
+        chooseSourceSpanForWindow(
+          sourceSpans,
+          sourceTrack.id,
+          pendingSelection.startQ,
+          pendingSelection.durationQ,
+          bpm,
+        );
       if (!sourceSpan) {
         setStatus(
           `Source layer ${sourceIndex + 1} has no clip near this selection yet.`,
