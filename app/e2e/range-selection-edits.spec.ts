@@ -34,20 +34,24 @@ test("selection Delete and Cut split a clip in the middle, and Undo restores it"
   await selectRangeOverClips(page, timeline, 3, 5);
   const menu = await openSelectionMenu(page);
   await menu.getByRole("menuitem", { name: /^Delete/ }).click();
-  await expect.poll(() => clipRanges(page)).toEqual([
-    [1, 3],
-    [5, 8],
-  ]);
+  await expect
+    .poll(() => clipRanges(page))
+    .toEqual([
+      [1, 3],
+      [5, 8],
+    ]);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => clipRanges(page)).toEqual([[1, 8]]);
 
   await selectRangeOverClips(page, timeline, 2, 3);
   const cutMenu = await openSelectionMenu(page);
   await cutMenu.getByRole("menuitem", { name: /^Cut/ }).click();
-  await expect.poll(() => clipRanges(page)).toEqual([
-    [1, 2],
-    [3, 8],
-  ]);
+  await expect
+    .poll(() => clipRanges(page))
+    .toEqual([
+      [1, 2],
+      [3, 8],
+    ]);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => clipRanges(page)).toEqual([[1, 8]]);
 });
@@ -78,8 +82,11 @@ test("resizing a selection past its other edge clamps and never inverts", async 
   if (!start) {
     throw new Error("the start handle is not visible");
   }
-  const startY = start.y + start.height / 2;
-  await drag(page, { x: xAt(timeline, 3), y: startY }, xAt(timeline, 10));
+  await drag(
+    page,
+    { x: start.x + start.width / 2, y: start.y + start.height / 2 },
+    xAt(timeline, 10),
+  );
   const shrunkFromStart = await selectionBeats(page, timeline);
   expect(shrunkFromStart.durationBeats).toBeGreaterThan(0);
   expect(shrunkFromStart.durationBeats).toBeLessThanOrEqual(1);
@@ -98,7 +105,7 @@ test("resizing a selection past its other edge clamps and never inverts", async 
   }
   await drag(
     page,
-    { x: xAt(timeline, 6), y: end.y + end.height / 2 },
+    { x: end.x + end.width / 2, y: end.y + end.height / 2 },
     xAt(timeline, 0.5),
   );
   const shrunkFromEnd = await selectionBeats(page, timeline);
@@ -131,27 +138,34 @@ test("Copy to layer onto an occupied layer trims what it covers; Auto takes a ne
   const timeline = await openTwoTrackSession(page);
   await addLongClip(page, timeline, 1, 8);
 
-  const copyTo = async (target: string) => {
+  const copyTo = async (target: string | RegExp) => {
     await page.locator(".source-span").nth(1).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Copy to layer" }).hover();
-    await page.getByRole("menuitem", { name: target, exact: true }).click();
+    await page
+      .getByRole("menuitem", {
+        name: target,
+        exact: typeof target === "string",
+      })
+      .click();
   };
 
   // short (beats 0-2) onto Layer 1 trims its clip to start at beat 2.
   await copyTo("Layer 1");
-  await expect.poll(() => clipRanges(page)).toEqual([
-    [0, 2],
-    [2, 8],
-  ]);
+  await expect
+    .poll(() => clipRanges(page))
+    .toEqual([
+      [0, 2],
+      [2, 8],
+    ]);
   const { clips } = await session(page);
-  expect(
-    clips.find((clip) => clip.startBeats === 0)?.sourceTrackId,
-  ).toBe(timeline.shortTrackId);
+  expect(clips.find((clip) => clip.startBeats === 0)?.sourceTrackId).toBe(
+    timeline.shortTrackId,
+  );
 
   // Auto leaves Layer 1 alone and puts it on a new layer.
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => clipRanges(page)).toEqual([[1, 8]]);
-  await copyTo("Auto (last free layer)");
+  await copyTo(/^Auto \(last free layer\)/);
   await expect.poll(async () => (await session(page)).layers.length).toBe(2);
   const { layers } = await session(page);
   const added = layers.find((layer) => layer.id !== "1");

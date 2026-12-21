@@ -189,6 +189,8 @@ export async function clipRanges(page: Page, laneId = "1") {
 export async function openSelectionMenu(page: Page) {
   await selection(page).click({ button: "right" });
   const menu = page.getByRole("menu").last();
-  await expect(menu.getByRole("menuitem", { name: "Insert Track" })).toBeVisible();
+  await expect(
+    menu.getByRole("menuitem", { name: "Insert Track" }),
+  ).toBeVisible();
   return menu;
 }
