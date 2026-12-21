@@ -1,8 +1,11 @@
 // Entries for the source clip and source track lane right-click menus.
-import { getClipEndQ, snapQuarterValue } from "../app/timeline-math.ts";
+import { getClipEndQ } from "../app/timeline-math.ts";
 import type { SourceSpan } from "../app/types.ts";
 import { canSplitAt } from "../clip-menu.ts";
-import { hasSourceClipsToPaste } from "../source-clip-edits.ts";
+import {
+  hasSourceClipsToPaste,
+  snapMidiClipStartQ,
+} from "../source-clip-edits.ts";
 import type { MenusInputs } from "./menus-inputs.ts";
 import { buildSourceLaneMenuEntries } from "./source-lane-menu.ts";
 import { buildSourceSpanMenuEntries } from "./source-span-menu.ts";
@@ -19,6 +22,7 @@ export function createSourceMenuEntries({
   snapEnabled,
   snapUnit,
   sourceClipActions,
+  sourceSpans,
   sourceTracksLocked,
 }: MenusInputs) {
   function getSourceSpanMenuEntries(span: SourceSpan) {
@@ -47,9 +51,9 @@ export function createSourceMenuEntries({
   }
 
   // Paste goes into the track and Add MIDI Clip places a clip of up to a bar
-  // where the menu was right-clicked open, snapped like a drop, or at the
-  // playhead when the keyboard opened it; the other entries act on its
-  // selected source clip.
+  // where the menu was right-clicked open, snapped like a drop but kept in
+  // the empty gap there, or at the playhead when the keyboard opened it;
+  // the other entries act on its selected source clip.
   function getSourceLaneMenuEntries(trackId: string, pointerQ?: number) {
     const span =
       selectedSourceSpan?.sourceTrackId === trackId
@@ -80,13 +84,12 @@ export function createSourceMenuEntries({
       addMidiClip: () =>
         sourceClipActions.addMidiClip(
           trackId,
-          Math.max(
-            0,
-            snapQuarterValue(
-              pointerQ ?? playheadQRef.current,
-              snapUnit,
-              snapEnabled,
-            ),
+          snapMidiClipStartQ(
+            { bpm, sourceSpans },
+            trackId,
+            pointerQ ?? playheadQRef.current,
+            snapUnit,
+            snapEnabled,
           ),
           barLength,
         ),
