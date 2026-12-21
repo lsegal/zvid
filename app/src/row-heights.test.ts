@@ -221,19 +221,13 @@ describe("row collapse targets", () => {
 
   it("collapses on a double-click anywhere on the handle but its buttons", () => {
     const target = new FakeElement(false);
-    assert.equal(
-      isRowCollapseTarget(target as unknown as EventTarget),
-      true,
-    );
+    assert.equal(isRowCollapseTarget(target as unknown as EventTarget), true);
     assert.deepEqual(target.selectors, [BUTTON_SELECTOR]);
   });
 
   it("leaves the name and buttons to their own double-click", () => {
     const target = new FakeElement(true);
-    assert.equal(
-      isRowCollapseTarget(target as unknown as EventTarget),
-      false,
-    );
+    assert.equal(isRowCollapseTarget(target as unknown as EventTarget), false);
     assert.deepEqual(target.selectors, [BUTTON_SELECTOR]);
   });
 
