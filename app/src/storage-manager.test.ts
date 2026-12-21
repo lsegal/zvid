@@ -71,6 +71,50 @@ describe("requestPersistence", () => {
     };
     assert.equal(await getPersistence(storage), "best-effort");
   });
+
+  it("reports a persistent origin without prompting", async () => {
+    const storage: StorageLike = {
+      persisted: async () => true,
+      persist: async () => assert.fail("should not prompt"),
+    };
+    assert.equal(await getPersistence(storage), "persistent");
+  });
+
+  it("reads unsupported without the persisted API", async () => {
+    assert.equal(
+      await getPersistence({ persist: async () => true }),
+      "unsupported",
+    );
+    assert.equal(await getPersistence(undefined), "unsupported");
+  });
+
+  it("reads best-effort when the persisted check fails", async () => {
+    const storage: StorageLike = {
+      persisted: async () => {
+        throw new Error("blocked");
+      },
+    };
+    assert.equal(await getPersistence(storage), "best-effort");
+  });
+
+  it("falls back to best-effort when the persisted check fails", async () => {
+    const storage: StorageLike = {
+      persisted: async () => {
+        throw new Error("blocked");
+      },
+      persist: async () => assert.fail("should not prompt"),
+    };
+    assert.equal(await requestPersistence(storage), "best-effort");
+  });
+
+  it("falls back to best-effort when the request fails", async () => {
+    const storage: StorageLike = {
+      persist: async () => {
+        throw new Error("denied");
+      },
+    };
+    assert.equal(await requestPersistence(storage), "best-effort");
+  });
 });
 
 describe("estimateStorage", () => {
@@ -315,6 +359,26 @@ describe("writeWithinQuota", () => {
       }),
       /disk on fire/,
     );
+  });
+
+  it("rethrows a non-quota error from the retry after evicting", async () => {
+    const test = setup({
+      usage: 0,
+      quota: 1000 * MB,
+      records: [record("stale", 50 * MB, 1)],
+      failures: [quotaError(), new Error("disk on fire")],
+    });
+    await assert.rejects(
+      writeWithinQuota({
+        id: "new",
+        size: 40 * MB,
+        referencedIds: new Set(),
+        ...test.options,
+      }),
+      /disk on fire/,
+    );
+    assert.deepEqual(test.evicted, ["stale"]);
+    assert.equal(test.writes(), 2);
   });
 
   it("writes directly when no estimate is available", async () => {
