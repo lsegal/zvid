@@ -12,6 +12,7 @@ import {
   isRowCollapsed,
   isRowCollapseTarget,
   NO_ROW_HEIGHTS,
+  pruneRowHeights,
   resizeRow,
   setRowHeight,
   toggleRowCollapsed,
@@ -233,5 +234,36 @@ describe("row collapse targets", () => {
 
   it("collapses on a target that is not an element", () => {
     assert.equal(isRowCollapseTarget({} as EventTarget), true);
+  });
+});
+
+describe("pruning row heights", () => {
+  it("drops the heights of rows no longer in the project (#2233)", () => {
+    let heights = setRowHeight(NO_ROW_HEIGHTS, "lane", "1", 90);
+    heights = toggleRowCollapsed(heights, "lane", "3");
+    heights = setRowHeight(heights, "source", "a", 120);
+    heights = setRowHeight(heights, "source", "b", 120);
+
+    const pruned = pruneRowHeights(heights, ["1", "2"], ["b"]);
+    assert.equal(getRowHeight(pruned, "lane", "1"), 90);
+    assert.equal(getRowHeight(pruned, "lane", "3"), 66);
+    assert.equal(isRowCollapsed(pruned, "lane", "3"), false);
+    assert.equal(getRowHeight(pruned, "source", "a"), 82);
+    assert.equal(getRowHeight(pruned, "source", "b"), 120);
+    assert.equal(pruned.size, 2);
+    // The original map is left as it was.
+    assert.equal(heights.size, 4);
+  });
+
+  it("keys lanes and source tracks apart", () => {
+    const heights = setRowHeight(NO_ROW_HEIGHTS, "lane", "1", 90);
+    const pruned = pruneRowHeights(heights, [], ["1"]);
+    assert.equal(getRowHeight(pruned, "lane", "1"), 66);
+  });
+
+  it("returns the same map when every row is still there", () => {
+    const heights = setRowHeight(NO_ROW_HEIGHTS, "lane", "1", 90);
+    assert.equal(pruneRowHeights(heights, ["1"], []), heights);
+    assert.equal(pruneRowHeights(NO_ROW_HEIGHTS, [], []), NO_ROW_HEIGHTS);
   });
 });
