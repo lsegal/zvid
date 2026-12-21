@@ -14,6 +14,7 @@ import {
   isOnRotationHandle,
   isPointInQuad,
   ROTATION_HANDLE_OFFSET_PX,
+  rotateHistoryLabel,
   rotateTransform,
   rotationHandleGeometry,
   wrapRotation,
@@ -126,6 +127,13 @@ describe("rotateTransform", () => {
     assert.equal(wrapRotation(-450), -90);
   });
 
+  it("falls back to 0 for a non-finite rotation", () => {
+    assert.equal(wrapRotation(Number.NaN), 0);
+    assert.equal(wrapRotation(Number.POSITIVE_INFINITY), 0);
+    assert.equal(wrapRotation(Number.NEGATIVE_INFINITY), 0);
+    assert.equal(rotateBy(Number.NaN, 20), 0);
+  });
+
   it("snaps to 15 degree steps with Shift", () => {
     assertClose(rotateBy(0, 32, true), 30);
     assertClose(rotateBy(0, 38, true), 45);
@@ -194,5 +202,12 @@ describe("rotation handle and zones", () => {
     assert.equal(isPointInQuad({ x: 0, y: 0 }, diamond), true);
     assert.equal(isPointInQuad({ x: 8, y: 8 }, diamond), false);
     assert.equal(isPointInQuad({ x: 10, y: 0 }, diamond), true);
+  });
+});
+
+describe("rotateHistoryLabel", () => {
+  it("names the rotated layer in the undo history", () => {
+    assert.equal(rotateHistoryLabel("Title"), "Rotate Title");
+    assert.equal(rotateHistoryLabel(""), "Rotate ");
   });
 });
