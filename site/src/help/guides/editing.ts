@@ -85,7 +85,7 @@ export const editing: Guide = {
         },
         {
           type: "p",
-          text: 'Clips inserted "at playhead" from the layer menu are four bars long. A new MIDI clip is up to one bar long, starts at the pointer (snapped to the grid), ends where the next clip begins, and comes with a Synth and a Gain ready to play. See [Instruments and MIDI](../audio/#instruments) for the piano roll.',
+          text: '**Insert Fill Clip**, **Insert Text Clip** and **Insert FX Clip** in the selection menu fill the selected range. Like a committed window or a paste, the new clip replaces whatever the layer already holds in that range: clips it covers are trimmed or split around it. Clips inserted "at playhead" from the layer menu are four bars long. A new MIDI clip is up to one bar long, starts at the pointer (snapped to the grid), ends where the next clip begins, and comes with a Synth and a Gain ready to play. See [Instruments and MIDI](../audio/#instruments) for the piano roll.',
         },
         { type: "h3", text: "Clip properties" },
         {
@@ -148,7 +148,7 @@ export const editing: Guide = {
         { type: "h3", text: "Commit a window with 1–9" },
         {
           type: "p",
-          text: "The fastest way to cut: select a range on a layer and press a number key. zvid drops a window onto that range showing source track N at the same time. Do it again on the next range with another key, and you're cutting between cameras like a switcher. **Insert Track** in the selection menu does the same thing (it's disabled where a track has no footage).",
+          text: "The fastest way to cut: select a range on a layer and press a number key. zvid drops a window onto that range showing source track N at the same time. Do it again on the next range with another key, and you're cutting between cameras like a switcher. **Insert Track** in the selection menu does the same thing. Where a track has no footage anywhere in the selection, its **Insert Track** row is disabled and its key is refused too, with the status `Source layer N has no clip near this selection yet.` A selection that only partly overlaps the track's footage still commits.",
         },
         {
           type: "steps",
