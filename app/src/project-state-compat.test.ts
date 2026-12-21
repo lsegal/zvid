@@ -706,7 +706,7 @@ describe("migrateEffectAnimation", () => {
       { id: "b", trackId: "6", effectName: "Colorize", parameters: {} },
     ]);
     const [migrated, kept] = migrateEffectAnimation([legacy, plain]);
-    assert.equal(migrated.animation?.reactive.amplitude, 0.6);
+    assert.equal(migrated.animation?.reactive?.amplitude, 0.6);
     assert.equal(kept, plain);
     assert.equal("animation" in kept, false);
   });
