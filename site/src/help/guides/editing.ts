@@ -114,7 +114,7 @@ export const editing: Guide = {
             ],
             [
               "Select a time range",
-              "Drag across empty space on a layer. Double-click to select one grid cell.",
+              "Drag across empty space on a layer. Double-click empty space to select whole grid cells from the grid line at or before the pointer: as many as it takes to be at least 64 px wide on screen, so both edges stay easy to grab. At 100% zoom that's five eighth-note cells (2.5 beats).",
             ],
             [
               "Select by box",
@@ -129,7 +129,7 @@ export const editing: Guide = {
         },
         {
           type: "p",
-          text: 'A range selection shows as a dashed box reading "Press 1-9 to commit". Drag its body to move it or its edges to resize it. Releasing a click without dragging just moves the playhead.',
+          text: 'A range selection shows as a dashed box reading "Press 1-9 to commit". Drag its body to move it or its edges to resize it. Releasing a click without dragging just moves the playhead. A selection has to start on empty space, since dragging on a clip moves the clip, but once made it can be dragged or stretched over existing clips. That\'s how to get **Insert Fill Clip**, **Insert Text Clip**, **Insert FX Clip** or **Delete** over a clip.',
         },
         {
           type: "figure",
