@@ -32,7 +32,11 @@ function notFound() {
 // An in-memory OPFS directory whose files can only be written with sync
 // access handles, as in a browser without main-thread `createWritable`.
 function createSyncDirectory(
-  options: { failAt?: number; asyncMethods?: boolean; writeLimit?: number } = {},
+  options: {
+    failAt?: number;
+    asyncMethods?: boolean;
+    writeLimit?: number;
+  } = {},
 ) {
   const files = new Map<string, Uint8Array>();
   const wrap = <T>(value: T) =>
