@@ -2,7 +2,12 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { FxClipEditor, insertClip } from "./component-test/fx-clip.tsx";
-import { EMPTY_PROJECT } from "./component-test/fx-projects.ts";
+import {
+  EMPTY_PROJECT,
+  mediaItem,
+  withClipFromSpan,
+  withDroppedMedia,
+} from "./component-test/fx-projects.ts";
 import { describeFxClip, isFxClip } from "./fx-clip.ts";
 
 // Insert FX Clip adds an empty FX clip over the timeline selection and
@@ -95,4 +100,48 @@ describe("FX clip", { timeout: 60_000 }, () => {
       "FX · Colorize",
     );
   });
+});
+
+// Insert Fill/Text/FX Clip replace what they cover on their layer, as every
+// other way of placing a clip does, so the layer never holds two clips at
+// once (#2230).
+describe("Inserting a layer clip over a media clip", { timeout: 60_000 }, () => {
+  for (const kind of ["fill", "text", "fx"] as const) {
+    test(`Insert ${kind} clip trims the media clip it covers`, async () => {
+      const dropped = withDroppedMedia(
+        EMPTY_PROJECT,
+        mediaItem({ kind: "video", durationSeconds: 8 }),
+      );
+      const { project, clip: media } = withClipFromSpan(
+        dropped.project,
+        dropped.span,
+        "1",
+      );
+      const quartersPerSecond = project.bpm / 60;
+      const mediaEndQ = media.startQ + media.durationSeconds * quartersPerSecond;
+
+      // Over quarters 2-6 of the media clip: the longer uncovered side,
+      // after the insert, is what stays.
+      const startQ = media.startQ + 2;
+      const inserted = await insertClip(project, kind, "1", startQ, 4);
+
+      const onLayer = inserted.project.clips
+        .filter((clip) => clip.laneId === "1")
+        .sort((a, b) => a.startQ - b.startQ);
+      expect(onLayer.map((clip) => clip.id)).toEqual([
+        inserted.clipId,
+        media.id,
+      ]);
+      const trimmed = onLayer[1];
+      expect(trimmed.startQ).toBeCloseTo(startQ + 4);
+      expect(
+        trimmed.startQ + trimmed.durationSeconds * quartersPerSecond,
+      ).toBeCloseTo(mediaEndQ);
+      // The trimmed clip still plays the same footage at each point in time.
+      expect(trimmed.sourceOffsetSeconds).toBeCloseTo(
+        media.sourceOffsetSeconds,
+      );
+      expect(inserted.selectedClipId).toBe(inserted.clipId);
+    });
+  }
 });

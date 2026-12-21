@@ -1,10 +1,11 @@
 import { useCallback } from "react";
 import { FILL_CLIP_ACCENT, FILL_CLIP_TINT } from "../app/constants.ts";
 import { patchProjectState } from "../app/session-project.ts";
-import type { ProjectState } from "../app/types.ts";
+import type { ArrangementClip, ProjectState } from "../app/types.ts";
 import { getSwatch } from "../app/util.ts";
 import { addFillClip, getDefaultFillColor } from "../fill-clip.ts";
-import { addFxClip } from "../fx-clip.ts";
+import { createFxClip } from "../fx-clip.ts";
+import { placeClips } from "../range-edit.ts";
 import type { SyntheticClipOptions } from "../synthetic-clip.ts";
 import { addTextClip } from "../text-clip.ts";
 import type { ClipInsertionInputs } from "./useClipInsertion.ts";
@@ -14,13 +15,14 @@ type LaneClipKind = {
   idPrefix: string;
   label: string;
   status: (laneName: string) => string;
-  // The project patch that adds the clip. `layerAccent` is the layer's own
-  // accent color, if it has one.
-  add: (
+  // The new clip and, when it brings its own effects, the project's effects
+  // with them added. `layerAccent` is the layer's own accent color, if it has
+  // one.
+  create: (
     current: ProjectState,
     options: SyntheticClipOptions,
     layerAccent: string | undefined,
-  ) => Partial<ProjectState>;
+  ) => { clip: ArrangementClip; effects?: ProjectState["effects"] };
 };
 
 // The clip gets its own Color effect, in the layer's accent color or neutral
@@ -29,14 +31,12 @@ const FILL_CLIP: LaneClipKind = {
   idPrefix: "fill",
   label: "Insert fill clip",
   status: (laneName) => `Inserted a fill on ${laneName}.`,
-  add: (current, options, layerAccent) => {
-    const result = addFillClip(current, {
+  create: (current, options, layerAccent) =>
+    addFillClip(current, {
       ...options,
       color: getDefaultFillColor(layerAccent),
       effectId: crypto.randomUUID(),
-    });
-    return { clips: result.clips, effects: result.effects };
-  },
+    }),
 };
 
 // The clip gets its own Text effect with its defaults.
@@ -44,13 +44,8 @@ const TEXT_CLIP: LaneClipKind = {
   idPrefix: "text",
   label: "Insert text clip",
   status: (laneName) => `Inserted text on ${laneName}.`,
-  add: (current, options) => {
-    const result = addTextClip(current, {
-      ...options,
-      effectId: crypto.randomUUID(),
-    });
-    return { clips: result.clips, effects: result.effects };
-  },
+  create: (current, options) =>
+    addTextClip(current, { ...options, effectId: crypto.randomUUID() }),
 };
 
 // The clip starts with no effects, so it changes nothing yet.
@@ -58,7 +53,7 @@ const FX_CLIP: LaneClipKind = {
   idPrefix: "fx",
   label: "Insert FX clip",
   status: (laneName) => `Inserted an FX clip on ${laneName}.`,
-  add: (current, options) => ({ clips: addFxClip(current, options).clips }),
+  create: (_current, options) => ({ clip: createFxClip(options) }),
 };
 
 export type LaneClipInsertionInputs = Pick<
@@ -72,7 +67,9 @@ export type LaneClipInsertionInputs = Pick<
 >;
 
 // Inserts fill, text and FX clips over `durationQ` quarters from `startQ` on
-// layer `laneId` and selects them. Each returns the new clip's id.
+// layer `laneId` and selects them. Each returns the new clip's id. Like every
+// other way of placing a clip, the new clip replaces what it covers on its
+// layer: the clips under it are trimmed or removed.
 export function useLaneClipInsertion({
   bpm,
   dispatchProject,
@@ -103,8 +100,13 @@ export function useLaneClipInsertion({
       const committed = dispatchProject({
         type: "commit",
         label: kind.label,
-        updater: (current) =>
-          patchProjectState(current, kind.add(current, options, accent)),
+        updater: (current) => {
+          const { clip, effects } = kind.create(current, options, accent);
+          return patchProjectState(current, {
+            clips: placeClips(current.clips, [clip], current.bpm),
+            ...(effects ? { effects } : {}),
+          });
+        },
       });
       if (!committed) {
         return undefined;
