@@ -69,4 +69,20 @@ describe("media drag", () => {
     };
     assert.deepEqual(getDraggedMediaIds(mixed), ["a"]);
   });
+
+  it("falls back to the drag's ids when the payload is not JSON", () => {
+    startMediaDrag(dataTransfer(), ["a", "b"]);
+    const garbled = {
+      types: [MEDIA_DRAG_TYPE],
+      getData: () => "not json [",
+    };
+    assert.deepEqual(getDraggedMediaIds(garbled), ["a", "b"]);
+    endMediaDrag();
+    assert.deepEqual(getDraggedMediaIds(garbled), []);
+  });
+
+  it("falls back to the drag's ids when the data is unreadable", () => {
+    startMediaDrag(dataTransfer(), ["a"]);
+    assert.deepEqual(getDraggedMediaIds({ types: [MEDIA_DRAG_TYPE] }), ["a"]);
+  });
 });
