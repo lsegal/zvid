@@ -113,3 +113,22 @@ test("finishing ends the keys still down first", () => {
   assert.equal(notes.length, 1);
   assert.equal(durationQ, 1);
 });
+
+test("with no keys held, the finished notes show as they are", () => {
+  const { take } = makeTake(0);
+  assert.equal(take.shownNotes().length, 0);
+  take.addNote(note(0));
+  const finished = take.finish().notes;
+  assert.equal(take.shownNotes(), finished);
+  take.setHeld([{ pitch: 64, velocity: 90, startQ: 1, pressedAtQ: 1 }]);
+  assert.equal(take.shownNotes().length, 2);
+  take.setHeld([]);
+  assert.equal(take.shownNotes(), finished);
+});
+
+test("stopping a MIDI take releases nothing", async () => {
+  const { take } = makeTake(0);
+  take.addNote(note(0));
+  assert.deepEqual(await take.stop(), []);
+  assert.equal(take.finish().notes.length, 1);
+});
