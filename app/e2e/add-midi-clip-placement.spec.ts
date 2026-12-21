@@ -147,9 +147,9 @@ async function midiClips(page: Page, track: Track) {
 }
 
 async function expectMidiClipCount(page: Page, track: Track, count: number) {
-  await expect.poll(async () => (await midiClips(page, track)).length).toBe(
-    count,
-  );
+  await expect
+    .poll(async () => (await midiClips(page, track)).length)
+    .toBe(count);
 }
 
 // Adds the MIDI clip at 4.5 that the gap tests fill up to.

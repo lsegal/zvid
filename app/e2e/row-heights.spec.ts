@@ -169,7 +169,9 @@ test("undoing a layer delete brings the layer back at a sensible height", async 
   // Today it comes back at its old height; a fix that forgets the deleted
   // layer's height (#2233) may bring it back at the default instead.
   await expect
-    .poll(async () => [DEFAULT + 120, DEFAULT].includes(await rowHeight(page, "3")))
+    .poll(async () =>
+      [DEFAULT + 120, DEFAULT].includes(await rowHeight(page, "3")),
+    )
     .toBe(true);
   await expectRowHeight(page, "1", DEFAULT);
   await expectRowHeight(page, "2", DEFAULT);
