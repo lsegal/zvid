@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  asLottieData,
   isLottieName,
   lottieFrameIndex,
   lottieSeconds,
@@ -31,6 +32,17 @@ describe("Lottie animations", () => {
     assert.equal(parseLottie(JSON.stringify({ ...LOTTIE, op: 0 })), undefined);
     assert.equal(parseLottie("[1, 2]"), undefined);
     assert.equal(parseLottie("not json"), undefined);
+  });
+
+  it("are never read from JSON that isn't an object", () => {
+    // null, numbers, strings and booleans all parse but can't be a Lottie.
+    for (const text of ["null", "42", '"spinner"', "true", "false", "0"]) {
+      assert.equal(parseLottie(text), undefined, text);
+    }
+    for (const value of [undefined, null, 0, "", 30, "spinner", true]) {
+      assert.equal(asLottieData(value), undefined, String(value));
+    }
+    assert.deepEqual(asLottieData(LOTTIE), LOTTIE);
   });
 
   it("are as long as their in to out frames", () => {
