@@ -464,6 +464,18 @@ describe("Live set media resolution", () => {
     ]);
   });
 
+  it("skips set-relative folders when the set path has no folder", () => {
+    assert.deepEqual(alsMediaSearchDirs("Song.als", "/home/me/Documents"), [
+      "/home/me/Documents/Layers/Recorded",
+    ]);
+    assert.equal(alsRecordRootDir("project", "Song.als", "/Docs"), null);
+    assert.deepEqual(alsMediaSearchDirs("/Song.als", undefined), [
+      "/",
+      "/Samples/Recorded",
+      "/Samples/Imported",
+    ]);
+  });
+
   it("locates each file in the first folder that has it", () => {
     const dirs = ["/set", "/Recorded", "/docs/Layers/Recorded"];
     const existing = new Set([
