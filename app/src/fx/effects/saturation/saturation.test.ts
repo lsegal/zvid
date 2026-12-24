@@ -23,6 +23,13 @@ describe("Saturation readouts", () => {
     assert.equal(formatTone(1000), "1.00 kHz");
     assert.equal(formatTone(12_000), "12.0 kHz");
   });
+
+  it("formats tones below 1 kHz as whole hertz", () => {
+    assert.equal(formatTone(440), "440 Hz");
+    assert.equal(formatTone(80.4), "80 Hz");
+    // Rounding happens after the kHz check, so 999.6 stays in hertz.
+    assert.equal(formatTone(999.6), "1000 Hz");
+  });
 });
 
 describe("saturationType", () => {
