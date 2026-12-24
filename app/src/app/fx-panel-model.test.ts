@@ -186,8 +186,7 @@ describe("getFxClip", () => {
       mediaId: undefined,
     };
     const textEffect = (trackId: string, text: string) => ({
-      trackId,
-      effectName: "Text",
+      ...createEffect(trackId, "Text", `text-${trackId}`),
       parameters: [{ key: "Text", value: text }],
     });
     const effects = [
