@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  assertColor,
-  BLUE,
-  colorAt,
-  input,
-  RED,
-} from "../type-test-utils.ts";
 import { type Rgba, TRANSPARENT, type Vec2 } from "../type.ts";
+import { assertColor, BLUE, colorAt, input, RED } from "../type-test-utils.ts";
 import { transitionType } from "./cube.ts";
 
 const darkened = (color: Rgba, amount: number): Rgba => [
