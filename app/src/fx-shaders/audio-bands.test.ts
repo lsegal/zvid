@@ -60,10 +60,9 @@ describe("OfflineAudioBands.fromChannels", () => {
       new Float32Array(left.length),
       SAMPLE_RATE,
     ).at(0.4);
-    const bands = OfflineAudioBands.fromChannels(
-      [left, right],
-      SAMPLE_RATE,
-    ).at(0.4);
+    const bands = OfflineAudioBands.fromChannels([left, right], SAMPLE_RATE).at(
+      0.4,
+    );
     assert.deepEqual(bands, silence);
   });
 
