@@ -1,8 +1,9 @@
 // Landing page copy. Each slide fills the screen; feature slides pair a
 // headline with a fast-cut loop from public/videos.
 
-export type Accent =
-  "amber" | "pink" | "blue" | "mint" | "violet" | "cyan" | "orange" | "lime";
+type WarmAccent = "amber" | "pink" | "orange";
+type CoolAccent = "blue" | "mint" | "violet" | "cyan" | "lime";
+export type Accent = WarmAccent | CoolAccent;
 
 export type FeatureSlide = {
   id: string;

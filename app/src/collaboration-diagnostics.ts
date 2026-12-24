@@ -42,8 +42,8 @@ export type CollaborationDiagnostics = {
   lastError: string | null;
 };
 
-export type CollaborationTone =
-  "idle" | "pending" | "waiting" | "live" | "error";
+type WaitingTone = "pending" | "waiting";
+export type CollaborationTone = "idle" | WaitingTone | "live" | "error";
 
 export const EMPTY_COLLABORATION_DIAGNOSTICS: CollaborationDiagnostics = {
   signaling: [],

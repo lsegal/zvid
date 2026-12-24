@@ -12,8 +12,8 @@ export type WaveformPeaks = {
   max: Float32Array;
 };
 
-export type WaveformPeaksResult =
-  { status: "ready"; peaks: WaveformPeaks } | { status: "no-audio" };
+type PeaksReady = { status: "ready"; peaks: WaveformPeaks };
+export type WaveformPeaksResult = PeaksReady | { status: "no-audio" };
 
 type AudioChunk = {
   timestamp: number;

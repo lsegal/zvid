@@ -5,8 +5,9 @@ import {
 
 export type WaveformPeaksRequest = { id: number; blob: Blob };
 
-export type WaveformPeaksResponse =
-  { id: number; result: WaveformPeaksResult } | { id: number; error: string };
+type ResultResponse = { id: number; result: WaveformPeaksResult };
+type ErrorResponse = { id: number; error: string };
+export type WaveformPeaksResponse = ResultResponse | ErrorResponse;
 
 self.onmessage = async (event: MessageEvent<WaveformPeaksRequest>) => {
   const { id, blob } = event.data;

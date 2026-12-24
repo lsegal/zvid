@@ -22,9 +22,10 @@ export type DeviceControlRole =
   | { kind: "master-volume" }
   | { kind: "track-volume"; index: number };
 
+type MoveTo = { to: number; by?: undefined };
+type MoveBy = { by: number; to?: undefined };
 /** Where a control has moved its target: to a place, or by an amount. Both 0..1. */
-export type DeviceControlMove =
-  { to: number; by?: undefined } | { by: number; to?: undefined };
+export type DeviceControlMove = MoveTo | MoveBy;
 
 const VOLUME_NAME = /volume|^master( fader| encoder| level)?$/i;
 // Controls that aren't one continuous value to hand to a parameter: what a

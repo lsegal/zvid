@@ -49,8 +49,8 @@ export type MidiPitchBendMapping = {
   target: MidiKnobTarget;
 };
 
-export type MidiMapping =
-  MidiNoteMapping | MidiCcMapping | MidiPitchBendMapping;
+type MidiControlMapping = MidiCcMapping | MidiPitchBendMapping;
+export type MidiMapping = MidiNoteMapping | MidiControlMapping;
 
 /** A key as a device plays it. */
 export type MidiMapKey = {

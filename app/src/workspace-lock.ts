@@ -26,8 +26,9 @@ type ChannelLike = {
   onmessage: ((event: { data: unknown }) => void) | null;
 };
 
-type LockMessage =
-  { type: "flush-request"; id: string } | { type: "flushed"; id: string };
+type FlushRequest = { type: "flush-request"; id: string };
+type Flushed = { type: "flushed"; id: string };
+type LockMessage = FlushRequest | Flushed;
 
 export type WorkspaceLockOptions = {
   locks?: LockManagerLike | null;

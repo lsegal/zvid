@@ -9,8 +9,8 @@ export const TONE_KEY = "Tone";
 export const OUTPUT_KEY = "Output";
 export const MIX_KEY = "Mix";
 
-export type SaturationNumberKey =
-  typeof DRIVE_KEY | typeof TONE_KEY | typeof OUTPUT_KEY | typeof MIX_KEY;
+const NUMBER_KEYS = [DRIVE_KEY, TONE_KEY, OUTPUT_KEY, MIX_KEY] as const;
+export type SaturationNumberKey = (typeof NUMBER_KEYS)[number];
 
 export const SATURATION_RANGES: Readonly<
   Record<

@@ -9,8 +9,9 @@ export type Vec2 = readonly [number, number];
 // in, the Softness of its edge, whether an iris opens out of the center or
 // closes into it, the Orientation of its bands, how many it has (Count),
 // and the Origin it spreads from.
-export type TransitionOption =
-  "direction" | "softness" | "iris" | "orientation" | "count" | "origin";
+type EdgeOption = "direction" | "softness" | "iris";
+type BandOption = "orientation" | "count" | "origin";
+export type TransitionOption = EdgeOption | BandOption;
 
 // What a type's `render` reads: the two comps, both premultiplied and
 // transparent outside 0..1, and the settings. `direction` is the unit

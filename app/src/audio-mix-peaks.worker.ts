@@ -8,8 +8,9 @@ export type MixPeaksSource = AudioMixContribution & { peaks: WaveformPeaks };
 
 export type MixPeaksRequest = { id: number; clips: MixPeaksSource[] };
 
-export type MixPeaksResponse =
-  { id: number; peaks: WaveformPeaks | null } | { id: number; error: string };
+type PeaksResponse = { id: number; peaks: WaveformPeaks | null };
+type ErrorResponse = { id: number; error: string };
+export type MixPeaksResponse = PeaksResponse | ErrorResponse;
 
 self.onmessage = (event: MessageEvent<MixPeaksRequest>) => {
   const { id, clips } = event.data;

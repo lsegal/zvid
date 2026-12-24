@@ -26,8 +26,8 @@ export type SavedWorkspaceSession = WorkspaceSession<
 // "owner" autosaves. "blocked" is waiting on the other-tab prompt, and
 // "read-only" and "taken-over" leave the saved session to another tab.
 // "joiner" opened an invite link and saves nothing over its own session.
-export type WorkspaceAccess =
-  "owner" | "blocked" | "read-only" | "taken-over" | "joiner";
+type OtherTabAccess = "read-only" | "taken-over";
+export type WorkspaceAccess = "owner" | "blocked" | OtherTabAccess | "joiner";
 
 export type WorkspaceBoot = {
   session: SavedWorkspaceSession | null;

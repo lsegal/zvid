@@ -121,8 +121,8 @@ export function describeSourceClip(span: SourceSpan, bpm: number) {
 
 // The stack an effect is on, named the way add_effect's `target` and
 // `targetId` name it.
-export type StackTarget =
-  "global" | "layer" | "clip" | "source-track" | "source-clip";
+type SourceStackTarget = "source-track" | "source-clip";
+export type StackTarget = "global" | "layer" | "clip" | SourceStackTarget;
 
 export const STACK_TARGETS: readonly StackTarget[] = [
   "global",

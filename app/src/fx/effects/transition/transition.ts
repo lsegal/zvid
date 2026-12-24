@@ -72,8 +72,8 @@ export function isTransitionEffectName(effectName: string) {
 
 // What eases each half of the blend, as the Animation's Clip motions: None
 // jumps straight to the end of its half.
-export type TransitionMotion =
-  "None" | "Linear" | "Ease In" | "Ease Out" | "Ease In Out";
+type EasedMotion = "Ease In" | "Ease Out" | "Ease In Out";
+export type TransitionMotion = "None" | "Linear" | EasedMotion;
 
 function easeHalf(motion: TransitionMotion, progress: number) {
   if (motion === "None") {
