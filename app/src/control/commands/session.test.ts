@@ -50,8 +50,7 @@ describe("session commands", () => {
   it("refuses new_session while the host reports a blocker", () => {
     const { host, calls } = fakeHost({ blocker: "An export is running." });
     assertUnavailable(
-      () =>
-        command("new_session").run(host, { discardUnsavedChanges: true }),
+      () => command("new_session").run(host, { discardUnsavedChanges: true }),
       "An export is running.",
     );
     assert.deepEqual(calls, []);
