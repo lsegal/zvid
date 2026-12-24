@@ -199,6 +199,10 @@ export const collaboration: Guide = {
           text: "zvid keeps a copy of your media in the browser so sessions reopen without relinking. **File › Media Storage…** shows how much space it's using, whether the browser treats it as persistent, and which sessions own what. When space runs low, zvid clears the files you used least recently first, never ones the open session needs.",
         },
         {
+          type: "p",
+          text: "Only media the open session uses is marked **Open now**. Every unsaved session is called **Untitled session**, so media left by an earlier session with the same name gets its own row, **Earlier “Untitled session”** (or the saved name in place of Untitled session), and **Clear cached media for other sessions** removes it.",
+        },
+        {
           type: "figure",
           shot: "collab-media-storage",
           alt: "The Media Storage dialog showing storage type, space used, cached media count, a usage bar and a list per session.",
