@@ -381,3 +381,46 @@ describe("Bitcrush reset", () => {
     assert.equal(mismatch, -1, `first differs at ${mismatch}`);
   });
 });
+
+describe("Bitcrush parameter defaults", () => {
+  const input = noise(0.1);
+  const defaults = () =>
+    renderDirect(processor.createProcessor(RATE, 2), input, DEFAULTS, {});
+
+  it("reads an unset Bits and Downsample as their defaults", () => {
+    // The host reads an unset parameter as 0.
+    const unset = renderDirect(
+      processor.createProcessor(RATE, 2),
+      input,
+      { Mix: 1 },
+      {},
+    );
+    same(unset, defaults());
+  });
+
+  it("reads a non-finite value as its default", () => {
+    const broken = renderDirect(
+      processor.createProcessor(RATE, 2),
+      input,
+      {
+        Bits: Number.NaN,
+        Downsample: Number.POSITIVE_INFINITY,
+        Mix: Number.NaN,
+      },
+      {},
+    );
+    same(broken, defaults());
+  });
+
+  it("reads a ramp through an unset value as the default", () => {
+    // Bits ramps in from NaN, so each ramped frame reads as the default.
+    const ramped = renderDirect(
+      processor.createProcessor(RATE, 2),
+      input,
+      DEFAULTS,
+      {},
+      { ...DEFAULTS, Bits: Number.NaN },
+    );
+    same(ramped, defaults());
+  });
+});
