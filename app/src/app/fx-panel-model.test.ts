@@ -176,6 +176,34 @@ describe("getFxClip", () => {
     });
   });
 
+  it("names an unlabeled text clip by its own Text effect's first line", () => {
+    const textClip: ArrangementClip = {
+      ...clip,
+      id: "text",
+      laneId: "3",
+      label: "",
+      kind: "text",
+      mediaId: undefined,
+    };
+    const textEffect = (trackId: string, text: string) => ({
+      ...createEffect(trackId, "Text", `text-${trackId}`),
+      parameters: [{ key: "Text", value: text }],
+    });
+    const effects = [
+      textEffect("3", "Layer text"),
+      textEffect(clipEffectTrackId("text"), "\n  Hello  \nWorld"),
+    ];
+
+    assert.deepEqual(getFxClip(textClip, "3", effects), {
+      id: "text",
+      name: "Hello",
+    });
+    assert.deepEqual(getFxClip({ ...textClip, label: "Title" }, "3", effects), {
+      id: "text",
+      name: "Title",
+    });
+  });
+
   it("is undefined for a clip on another layer", () => {
     assert.equal(getFxClip(clip, "2", []), undefined);
     assert.equal(getFxClip(undefined, "1", []), undefined);
