@@ -151,4 +151,71 @@ describe("live clip painter", () => {
     painter.paintFilmstrip(context, view, strip);
     assert.equal(calls.images.length, 0);
   });
+
+  it("redraws from the first tile whose frame is still coming", () => {
+    const { context, calls } = fakeContext();
+    const painter = new LiveClipPainter();
+    // 100 pixels a second with 50 px tiles: tiles start at 0, 0.5, 1, 1.5 s.
+    const frames = [frame(0), frame(1)];
+    const strip = { frames, tileWidthPx: 50, heightPx: 56 };
+    const view = {
+      startPx: 0,
+      widthPx: 200,
+      clipWidthPx: 200,
+      pxPerSecond: 100,
+    };
+    painter.paintFilmstrip(context, view, strip);
+    assert.deepEqual(
+      calls.images.map(([, x]) => x),
+      [0, 50, 100, 150],
+    );
+    // Tiles 2 and 3 wait on a frame after 1 s, so only they are redrawn.
+    calls.images.length = 0;
+    painter.paintFilmstrip(context, view, strip);
+    assert.deepEqual(
+      calls.images.map(([, x]) => x),
+      [100, 150],
+    );
+    // Once a later frame is in, they settle and the strip stops redrawing.
+    calls.images.length = 0;
+    painter.paintFilmstrip(context, view, {
+      ...strip,
+      frames: [...frames, frame(2)],
+    });
+    assert.deepEqual(
+      calls.images.map(([, x]) => x),
+      [100, 150],
+    );
+    calls.images.length = 0;
+    painter.paintFilmstrip(context, view, {
+      ...strip,
+      frames: [...frames, frame(2)],
+    });
+    assert.equal(calls.images.length, 0);
+  });
+
+  it("leaves a tile blank when its frame fails to draw", () => {
+    const { context, calls } = fakeContext();
+    let attempts = 0;
+    context.drawImage = () => {
+      attempts += 1;
+      throw new DOMException("released", "InvalidStateError");
+    };
+    const painter = new LiveClipPainter();
+    const frames = [frame(0), frame(1), frame(2)];
+    const strip = { frames, tileWidthPx: 50, heightPx: 56 };
+    const view = {
+      startPx: 0,
+      widthPx: 100,
+      clipWidthPx: 100,
+      pxPerSecond: 100,
+    };
+    assert.doesNotThrow(() => painter.paintFilmstrip(context, view, strip));
+    assert.equal(attempts, 2);
+    // The dividers between tiles are still drawn.
+    assert.deepEqual(calls.fills, [49, 99]);
+    // Both tiles' frames are settled, so they are not retried.
+    painter.paintFilmstrip(context, view, strip);
+    assert.equal(attempts, 2);
+  });
 });
