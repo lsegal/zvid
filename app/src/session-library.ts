@@ -85,13 +85,12 @@ export function formatSessionTime(time: number, now = Date.now()) {
   }
   if (elapsed < 7 * 86_400) {
     const format = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
-    for (const { unit, seconds } of RELATIVE_UNITS) {
-      if (elapsed >= seconds) {
-        const value = Math.floor(elapsed / seconds);
-        const text = format.format(-value, unit);
-        return text.charAt(0).toUpperCase() + text.slice(1);
-      }
-    }
+    // At least a minute has passed here, so a unit always matches.
+    const { unit, seconds } =
+      RELATIVE_UNITS.find((candidate) => elapsed >= candidate.seconds) ??
+      RELATIVE_UNITS[RELATIVE_UNITS.length - 1];
+    const text = format.format(-Math.floor(elapsed / seconds), unit);
+    return text.charAt(0).toUpperCase() + text.slice(1);
   }
   return new Date(time).toLocaleDateString("en-US", {
     month: "short",
