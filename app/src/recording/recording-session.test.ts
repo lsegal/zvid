@@ -142,6 +142,28 @@ describe("recording formats", () => {
     assert.equal(recordingExtension("video/mp4"), "mp4");
     assert.equal(recordingExtension("audio/mp4"), "m4a");
   });
+
+  it("skips a format whose support check throws", () => {
+    const checked: string[] = [];
+    const isTypeSupported = (type: string) => {
+      checked.push(type);
+      if (type === "audio/webm;codecs=opus") {
+        throw new Error("unsupported codec string");
+      }
+      return type === "audio/webm";
+    };
+    assert.equal(
+      pickRecorderMimeType(false, true, isTypeSupported),
+      "audio/webm",
+    );
+    assert.deepEqual(checked, ["audio/webm;codecs=opus", "audio/webm"]);
+    assert.equal(
+      pickRecorderMimeType(true, true, () => {
+        throw new TypeError("not supported");
+      }),
+      undefined,
+    );
+  });
 });
 
 describe("recording inputs", () => {
