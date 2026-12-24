@@ -188,4 +188,24 @@ describe("clipContinuityEdges", () => {
       { atStart: true, atEnd: false },
     ]);
   });
+  it("finds a layer clip's first piece when its pieces come out of order", () => {
+    const layer = { layerClipStartQ: 2, layerClipDurationSeconds: 3 };
+    const pieces = [
+      clip("left", 0, 2, { sourceTrackId: "a" }),
+      clip("right", 3, 2, { ...layer, sourceTrackId: "b" }),
+      clip("right", 2, 1, { ...layer, sourceTrackId: "a" }),
+    ];
+    assert.deepEqual(edgesOf(pieces), [
+      { atStart: false, atEnd: true },
+      { atStart: true, atEnd: false },
+      { atStart: true, atEnd: false },
+    ]);
+  });
+
+  it("never joins a clip shorter than a frame to the clip at its start", () => {
+    assert.deepEqual(edgesOf([clip("blip", 2, 0.01), clip("next", 2, 2)]), [
+      NONE,
+      NONE,
+    ]);
+  });
 });
