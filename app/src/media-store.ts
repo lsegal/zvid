@@ -47,6 +47,11 @@ export type MediaStoreOptions = {
   now?: () => number;
 };
 
+export type RemovedMedia = {
+  invalidated: string[];
+  uncached: string[];
+};
+
 function withSession(sessions: readonly string[], session: string) {
   if (!session || sessions.at(-1) === session) {
     return [...sessions];
@@ -108,18 +113,25 @@ export function createMediaStore({
     return blob;
   }
 
-  async function remove(ids: readonly string[]) {
+  // Removes cached files. `invalidated` lists ids whose previously read
+  // `File`s are no longer readable; `uncached` lists other ids the open
+  // session uses, which still play from memory but have no cached copy to
+  // reopen from after a reload.
+  async function remove(ids: readonly string[]): Promise<RemovedMedia> {
     const invalidated: string[] = [];
+    const uncached: string[] = [];
     const opfsBackend = await opfs();
     for (const id of ids) {
       await idb.remove(id);
       await opfsBackend?.remove(id);
       if (openFiles.delete(id)) {
         invalidated.push(id);
+      } else if (referencedIds.has(id)) {
+        uncached.push(id);
       }
     }
     await index.remove(ids);
-    return invalidated;
+    return { invalidated, uncached };
   }
 
   async function writeBlob(id: string, blob: Blob) {
