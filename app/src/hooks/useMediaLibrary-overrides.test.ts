@@ -79,11 +79,11 @@ describe("storage cleared", () => {
     );
     assert.equal(
       storageClearedStatus(3, 0, 2),
-      "Cleared 3 cached media files. 2 files in this session are no longer cached and will be offline after a reload.",
+      "Cleared 3 cached media files. 2 files in this session will be offline after a reload.",
     );
     assert.match(
       storageClearedStatus(2, 1, 1),
-      /went offline\. .* 1 file in this session is no longer cached and will be offline after a reload\.$/,
+      /went offline\. .* 1 file in this session will be offline after a reload\.$/,
     );
   });
 });

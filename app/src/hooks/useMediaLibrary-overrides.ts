@@ -99,7 +99,7 @@ export function storageClearedStatus(
     ? ` ${pluralize(invalidatedCount, "file")} in this session went offline. ${LOCATE_OFFLINE_MEDIA_HINT}`
     : "";
   const uncached = uncachedCount
-    ? ` ${pluralize(uncachedCount, "file")} in this session ${uncachedCount === 1 ? "is" : "are"} no longer cached and will be offline after a reload.`
+    ? ` ${pluralize(uncachedCount, "file")} in this session will be offline after a reload.`
     : "";
   return `Cleared ${pluralize(clearedCount, "cached media file")}.${offline}${uncached}`;
 }
