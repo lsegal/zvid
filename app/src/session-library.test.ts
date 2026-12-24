@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { IDBFactory } from "fake-indexeddb";
 import {
+  createSessionLibraryId,
   createSessionLibraryStore,
   formatSessionTime,
   getDuplicateName,
   getSessionLibraryName,
+  getSessionLibraryStore,
   type SessionLibraryEntry,
   sortSessionLibrary,
 } from "./session-library.ts";
@@ -94,7 +96,39 @@ describe("session library store", () => {
   });
 });
 
+describe("default session library store", () => {
+  it("is shared and stores in the global IndexedDB", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true,
+      value: new IDBFactory(),
+    });
+    try {
+      const store = getSessionLibraryStore();
+      assert.equal(getSessionLibraryStore(), store);
+
+      await store.put(entry("global"));
+      assert.equal((await store.get("global"))?.payload, "payload-global");
+      store.close();
+    } finally {
+      if (original) {
+        Object.defineProperty(globalThis, "indexedDB", original);
+      } else {
+        Reflect.deleteProperty(globalThis, "indexedDB");
+      }
+    }
+  });
+});
+
 describe("session library names", () => {
+  it("creates distinct session ids", () => {
+    const first = createSessionLibraryId();
+    const second = createSessionLibraryId();
+
+    assert.match(first, /^session-[0-9a-f-]{36}$/);
+    assert.notEqual(first, second);
+  });
+
   it("names an entry after its session, without the file extension", () => {
     assert.equal(getSessionLibraryName("Live Set.lvp"), "Live Set");
     assert.equal(getSessionLibraryName("Song.ZVD"), "Song");
@@ -135,6 +169,7 @@ describe("formatSessionTime", () => {
     assert.equal(formatSessionTime(now - 5 * 60_000, now), "5 minutes ago");
     assert.equal(formatSessionTime(now - 3 * 3_600_000, now), "3 hours ago");
     assert.equal(formatSessionTime(now - 86_400_000, now), "Yesterday");
+    assert.equal(formatSessionTime(now - 3 * 86_400_000, now), "3 days ago");
   });
 
   it("reads older times as a date", () => {
