@@ -2,6 +2,8 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { zvid } from "./control-surface.ts";
+import { waitForSave } from "./saved-session.ts";
 import { toneWav } from "./session-files.ts";
 
 // Playwright, not a component test: File › Media Storage… reads and clears
@@ -137,16 +139,18 @@ async function expectOfflineMediaItem(page: Page, offline: boolean) {
     ? page.getByRole("menuitem", { name: "Locate Offline Media…" })
     : page.getByRole("menuitem", { name: "All Media Linked" });
   await expect(item).toBeVisible();
-  await expect(item).toHaveAttribute(
-    "aria-disabled",
-    offline ? "false" : "true",
-  );
+  if (offline) {
+    await expect(item).toBeEnabled();
+  } else {
+    await expect(item).toBeDisabled();
+  }
   await page.keyboard.press("Escape");
 }
 
-// A reload restores the session from IndexedDB, so wait for it to settle on
-// the given number of source clips first.
+// Reloads once the autosave has written the session with the tone, then waits
+// for the restored session's source clips.
 async function reload(page: Page, clips: number) {
+  await waitForSave(page, TONE.name);
   await page.reload();
   await expect(page.locator(".source-span")).toHaveCount(clips, {
     timeout: 30_000,
@@ -293,18 +297,22 @@ test("Clear all keeps media imported in this tab across a reload", async ({
   await expect(page.locator(".track-label__offline")).toHaveCount(0);
 });
 
-test("media only undo history uses is not another session's", async ({
+// The open session's undo and redo history survives a reload, so media only
+// the history uses still belongs to it. Deleting a clip keeps its media in the
+// session; undoing the import is what leaves only the redo history using it.
+test("media only the undo history uses is not another session's", async ({
   page,
 }) => {
   await start(page);
   await dropIntoNewSourceTrack(page, [TONE]);
 
-  // Delete the clip, so only the undo history refers to the media.
-  const span = page.locator(".source-span");
-  await span.click();
-  await expect(span).toHaveClass(/source-span--selected/);
-  await page.keyboard.press("Delete");
-  await expect(span).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator(".source-span")).toHaveCount(0);
+  await expect
+    .poll(
+      async () => (await zvid<{ media: unknown[] }>(page, "get_session")).media,
+    )
+    .toEqual([]);
 
   const dialog = await openMediaStorage(page);
   await expectOpenSessionRow(dialog, [TONE]);
