@@ -12,7 +12,11 @@ import {
   type SessionEffect,
 } from "./composition-active-clips.ts";
 import { indexEffects } from "./composition-effect-index.ts";
-import { sourceStackEffects } from "./composition-source-effects.ts";
+import {
+  type InheritingClip,
+  sourceStackEffects,
+  withInheritedSourceEffects,
+} from "./composition-source-effects.ts";
 import {
   clipEffectTrackId,
   GLOBAL_EFFECT_TRACK_ID,
@@ -124,6 +128,12 @@ function withLfo(effect: SessionEffect): SessionEffect {
       },
     },
   };
+}
+
+// `effect` with its animation off, so it holds its set values.
+function still(effect: SessionEffect): SessionEffect {
+  assert.ok(effect.animation);
+  return { ...effect, animation: { ...effect.animation, enabled: false } };
 }
 
 function render(
@@ -293,5 +303,58 @@ describe("sourceStackEffects", () => {
       sourceStackEffects(index, "a", undefined).map((effect) => effect.id),
       ["track"],
     );
+  });
+});
+
+describe("withInheritedSourceEffects", () => {
+  const clip: InheritingClip = {
+    id: "clip-1",
+    sourceTrackId: "a",
+    sourceSpanId: "a-1",
+    sourceOffsetSeconds: 2,
+    sourceSpanOffsetSeconds: 0,
+    sourceWindowStartSeconds: 0,
+    sourceWindowEndSeconds: 8,
+  };
+  const frame = { playheadQ: 2, bpm: BPM, fps: 30 };
+
+  it("inherits a source stack with no animated effects as it is", () => {
+    const own = still(colorize("own", clipEffectTrackId("clip-1"), -90));
+    const track = still(colorize("track", sourceTrackEffectTrackId("a"), 5));
+    const source = still(
+      colorize("source", sourceClipEffectTrackId("a-1"), 90),
+    );
+    const index = indexEffects([own, track, source]);
+
+    const effects = withInheritedSourceEffects([own], index, clip, frame, 9000);
+
+    assert.deepEqual(
+      effects.map((effect) => effect.id),
+      ["track", "source", "own"],
+    );
+    // Copied onto the clip's own stack with their set values.
+    const ownTrack = clipEffectTrackId("clip-1");
+    assert.deepEqual(effects[0], { ...track, trackId: ownTrack });
+    assert.deepEqual(effects[1], { ...source, trackId: ownTrack });
+  });
+
+  it("animates only the inherited effects whose animation is on", () => {
+    const track = still(colorize("track", sourceTrackEffectTrackId("a"), 5));
+    const source = withLfo(
+      colorize("source", sourceClipEffectTrackId("a-1"), 0),
+    );
+    const index = indexEffects([track, source]);
+
+    const effects = withInheritedSourceEffects([], index, clip, frame, 9000);
+
+    assert.deepEqual(
+      effects.map((effect) => effect.id),
+      ["track", "source"],
+    );
+    // The still effect keeps its set hue, the animated one
+    // swings away from its set hue.
+    const ownTrack = clipEffectTrackId("clip-1");
+    assert.deepEqual(effects[0], { ...track, trackId: ownTrack });
+    assert.notDeepEqual(chainHues({ effectChain: [effects[1]] }), [0]);
   });
 });
