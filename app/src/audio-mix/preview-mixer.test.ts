@@ -409,6 +409,47 @@ describe("PreviewAudioMixer", () => {
     mixer.dispose();
   });
 
+  it("makes no element for a clip whose media has no preview", () => {
+    const mixer = new PreviewAudioMixer();
+    mixer.update(
+      mix([
+        clip({ id: "missing", mediaId: "gone" }),
+        clip({ id: "song", mediaId: "a" }),
+      ]),
+      [...media, { id: "gone", previewUrl: "" }],
+    );
+    mixer.sync(playing(1));
+    assert.equal(context().sources.length, 1);
+    assert.equal(elementOf("a")?.paused, false);
+    mixer.dispose();
+  });
+
+  it("warns and plays nothing when the browser cannot make the audio graph", () => {
+    globalThis.AudioContext = class {
+      constructor() {
+        throw new Error("no audio device");
+      }
+    } as unknown as typeof AudioContext;
+    const warnings: unknown[][] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+    try {
+      const mixer = new PreviewAudioMixer();
+      mixer.update(mix([clip({})]), media);
+      mixer.sync(playing(1));
+      assert.equal(warnings.length, 1);
+      assert.equal(warnings[0][0], "The preview cannot play clip audio.");
+      assert.equal((warnings[0][1] as Error).message, "no audio device");
+      assert.equal(mixer.analyser, null);
+      assert.deepEqual(mixer.videoElements(), []);
+      mixer.dispose();
+    } finally {
+      console.warn = warn;
+    }
+  });
+
   it("sets the preview volume after the analyser, and the master gain before it", () => {
     const mixer = new PreviewAudioMixer();
     mixer.update(mix([clip({})], 0.5), media);
@@ -875,6 +916,51 @@ describe("PreviewAudioMixer", () => {
       assert.deepEqual(input.connections, [bus]);
       assert.equal(input.gain?.value, 0.25);
       assert.deepEqual(chain.connections, []);
+      mixer.dispose();
+    });
+
+    it("pauses its elements and stops the chains' timeline where it is", async () => {
+      const mixer = await chainedMixer();
+      const master = FakeWorkletNode.made[0];
+      const element = elementOf("a");
+      assert.ok(element);
+      assert.equal(element.paused, false);
+
+      context().currentTime = 0.5;
+      mixer.pause();
+      assert.equal(element.paused, true);
+      assert.deepEqual(master.messages.at(-1), {
+        type: "transport",
+        contextTime: 0.5,
+        timelineSeconds: 1.6,
+        rate: 0,
+      });
+      mixer.dispose();
+    });
+
+    it("goes back to native gains once an edit leaves only Gain", async () => {
+      const mixer = await chainedMixer();
+      const [masterChain, clipChain] = FakeWorkletNode.made;
+      const [chainedSource] = context().sources;
+      const masterGain = context().gains[0];
+      // The master chain plays the master's Gain, so its gain stays at 1.
+      assert.equal(masterGain.gain?.value, 1);
+
+      mixer.update(mix([clip({ amplitude: 0.5 })], 0.25), media);
+      // The chains are torn down, with the voice they played, and the
+      // master gain takes the master's amplitude again.
+      assert.equal(masterGain.gain?.value, 0.25);
+      assert.deepEqual(masterChain.connections, []);
+      assert.deepEqual(clipChain.connections, []);
+      assert.equal(chainedSource.element.src, "");
+
+      mixer.sync(playing(1.2));
+      const source = context().sources.at(-1);
+      assert.ok(source && source !== chainedSource);
+      const input = source.connections[0];
+      assert.equal(input.gain?.value, 0.5);
+      assert.deepEqual(input.connections, [masterGain]);
+      assert.equal(FakeWorkletNode.made.length, 3);
       mixer.dispose();
     });
 
