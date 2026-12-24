@@ -61,6 +61,16 @@ describe("layerLandingTop", () => {
     assert.equal(layerLandingTop(uneven, 1, 2), 144);
     assert.equal(layerLandingTop(uneven, 1, 1), 72);
   });
+
+  it("stays at the dragged row's top when the target row is missing", () => {
+    assert.equal(layerLandingTop(rows, 2, 5), 144);
+    assert.equal(layerLandingTop(rows, 3, -1), 216);
+  });
+
+  it("falls back to 0 when the dragged row itself is missing", () => {
+    assert.equal(layerLandingTop(rows, 5, 0), 0);
+    assert.equal(layerLandingTop([], 0, 0), 0);
+  });
 });
 
 describe("stepLayerIndex", () => {
