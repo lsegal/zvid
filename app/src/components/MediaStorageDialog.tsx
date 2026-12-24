@@ -4,6 +4,7 @@ import {
   type MediaStorageStatus,
   removeCachedMedia,
 } from "../media-cache";
+import type { RemovedMedia } from "../media-store";
 import {
   formatBytes,
   type StoragePersistence,
@@ -22,9 +23,10 @@ import {
 type MediaStorageDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  // Called with media whose cached copy was removed while the open session
-  // was still reading it, so those items can be marked offline.
-  onCleared: (invalidatedIds: string[], clearedCount: number) => void;
+  // Called with the open session's media whose cached copy was removed:
+  // `invalidated` was still being read from that copy and goes offline;
+  // `uncached` still plays from memory but will be offline after a reload.
+  onCleared: (removed: RemovedMedia, clearedCount: number) => void;
 };
 
 const PERSISTENCE_LABELS: Record<StoragePersistence, string> = {

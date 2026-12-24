@@ -93,9 +93,13 @@ export function clearedMediaOverrides(
 export function storageClearedStatus(
   clearedCount: number,
   invalidatedCount: number,
+  uncachedCount = 0,
 ) {
   const offline = invalidatedCount
     ? ` ${pluralize(invalidatedCount, "file")} in this session went offline. ${LOCATE_OFFLINE_MEDIA_HINT}`
     : "";
-  return `Cleared ${pluralize(clearedCount, "cached media file")}.${offline}`;
+  const uncached = uncachedCount
+    ? ` ${pluralize(uncachedCount, "file")} in this session will be offline after a reload.`
+    : "";
+  return `Cleared ${pluralize(clearedCount, "cached media file")}.${offline}${uncached}`;
 }
