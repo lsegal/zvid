@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import {
   clearReactiveOnsets,
+  isWatchingReactiveOnsets,
   reactiveOnsets,
   recordHeardOnsets,
   recordReactiveOnsets,
@@ -60,5 +61,17 @@ describe("reactive onsets", () => {
     stop();
     recordHeardOnsets({ ...bands, onsets: [] }, 4, 120);
     assert.deepEqual(times(), [1.5]);
+  });
+
+  it("is watched while any graph watches", () => {
+    assert.equal(isWatchingReactiveOnsets(), false);
+    const stopFirst = watchReactiveOnsets();
+    const stopSecond = watchReactiveOnsets();
+    assert.equal(isWatchingReactiveOnsets(), true);
+    stopFirst();
+    stopFirst();
+    assert.equal(isWatchingReactiveOnsets(), true);
+    stopSecond();
+    assert.equal(isWatchingReactiveOnsets(), false);
   });
 });
