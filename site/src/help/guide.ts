@@ -107,7 +107,9 @@ function renderBlock(block: Block): string {
     case "p":
       return `<p>${inline(block.text)}</p>`;
     case "h3":
-      return `<h3>${inline(block.text)}</h3>`;
+      return block.id
+        ? `<h3 id="${block.id}">${inline(block.text)}</h3>`
+        : `<h3>${inline(block.text)}</h3>`;
     case "list":
       return `<ul class="g-list">${block.items.map((item) => `<li>${inline(item)}</li>`).join("")}</ul>`;
     case "steps":

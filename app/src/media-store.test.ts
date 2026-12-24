@@ -233,9 +233,28 @@ describe("media store with OPFS", () => {
     await test.store.put("b", blobOf("b"));
     await test.store.get("a");
 
-    assert.deepEqual(await test.store.remove(["a", "b"]), ["a"]);
+    assert.deepEqual(await test.store.remove(["a", "b"]), {
+      invalidated: ["a"],
+      uncached: [],
+    });
     assert.equal(test.opfsFiles().size, 0);
     assert.equal(test.records.size, 0);
+  });
+
+  it("reports the open session's media removed while it plays from memory", async () => {
+    const test = setup();
+    // "a" was imported in this tab and is backed by its own Blob; "b" was
+    // read back from the cache; "c" belongs to another session.
+    await test.store.put("a", blobOf("a"));
+    await test.store.put("b", blobOf("b"));
+    await test.store.put("c", blobOf("c"));
+    await test.store.get("b");
+    await test.store.setSession("Untitled", ["a", "b"]);
+
+    assert.deepEqual(await test.store.remove(["a", "b", "c"]), {
+      invalidated: ["b"],
+      uncached: ["a"],
+    });
   });
 });
 

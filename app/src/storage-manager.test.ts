@@ -414,6 +414,43 @@ describe("summarizeSessionUsage", () => {
       { session: "Earlier sessions", bytes: 3, count: 1, current: false },
     ]);
   });
+
+  it("doesn't mark another session's media current when the names match", () => {
+    const usage = summarizeSessionUsage(
+      [
+        record("a", 10, 1, ["Untitled session"]),
+        record("b", 4, 1, ["Untitled session"]),
+        record("c", 6, 1, ["Saved", "Untitled session"]),
+      ],
+      "Untitled session",
+      new Set(["c"]),
+    );
+    assert.deepEqual(usage, [
+      { session: "Untitled session", bytes: 6, count: 1, current: true },
+      {
+        session: "Earlier “Untitled session”",
+        bytes: 14,
+        count: 2,
+        current: false,
+      },
+    ]);
+  });
+
+  it("lists no current row when the open session references nothing", () => {
+    const usage = summarizeSessionUsage(
+      [record("a", 10, 1, ["Untitled session"])],
+      "Untitled session",
+      new Set(),
+    );
+    assert.deepEqual(usage, [
+      {
+        session: "Earlier “Untitled session”",
+        bytes: 10,
+        count: 1,
+        current: false,
+      },
+    ]);
+  });
 });
 
 describe("formatBytes", () => {

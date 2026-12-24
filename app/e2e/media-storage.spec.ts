@@ -83,6 +83,24 @@ async function openMediaStorage(page: Page) {
   return dialog;
 }
 
+// Media is cached in the background after an import or a relink, and the
+// dialog reads the cache once when it opens, so reopen it until it lists
+// `count` cached files. Leaves the dialog open.
+async function openMediaStorageWithCached(page: Page, count: number) {
+  let dialog = page.locator(".media-storage-dialog");
+  await expect(async () => {
+    if (await dialog.isVisible()) {
+      await closeDialog(dialog);
+    }
+    dialog = await openMediaStorage(page);
+    await expect(cachedMedia(dialog)).toHaveText(
+      new RegExp(`· ${count} files?$`),
+      { timeout: 1_000 },
+    );
+  }).toPass({ timeout: 30_000 });
+  return dialog;
+}
+
 async function closeDialog(dialog: Locator) {
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -173,7 +191,7 @@ test("imported media is the open session's; Cancel keeps it", async ({
   await start(page);
   await dropIntoNewSourceTrack(page, [TONE, DOT]);
 
-  const dialog = await openMediaStorage(page);
+  const dialog = await openMediaStorageWithCached(page, 2);
   await expectOpenSessionRow(dialog, [TONE, DOT]);
   await expect(cachedMedia(dialog)).toHaveText(
     `${formatBytes(WAV.length + PNG.length)} · 2 files`,
@@ -201,6 +219,7 @@ test("after New Session, the earlier media belongs to another session", async ({
 }) => {
   await start(page);
   await dropIntoNewSourceTrack(page, [TONE, DOT]);
+  await closeDialog(await openMediaStorageWithCached(page, 2));
 
   await openFileMenu(page);
   await page.getByRole("menuitem", { name: "New Session" }).click();
@@ -215,10 +234,14 @@ test("after New Session, the earlier media belongs to another session", async ({
     `${formatBytes(WAV.length + PNG.length)} · 2 files`,
   );
   await expect(rows(dialog)).toHaveCount(1);
+  await expect(rows(dialog).locator(".offline-media__name")).toHaveText(
+    "Earlier “Untitled session”",
+  );
   await expect(rows(dialog)).not.toContainText("Open now");
   await expect(rows(dialog).locator(".offline-media__usage")).toHaveText(
     "2 files",
   );
+  await expect(clearOthersButton(dialog)).toBeEnabled();
 
   await clearOthersButton(dialog).click();
   await expect(dialog.getByText("No media is cached.")).toBeVisible();
@@ -233,6 +256,7 @@ test("Clear all after a reload takes the session's media offline until it is rel
 }) => {
   await start(page);
   await dropIntoNewSourceTrack(page, [TONE]);
+  await closeDialog(await openMediaStorageWithCached(page, 1));
   await reload(page, 1);
   await expectOfflineMediaItem(page, false);
 
@@ -262,7 +286,7 @@ test("Clear all after a reload takes the session's media offline until it is rel
   await page.keyboard.press("Escape");
   await expect(offlineMedia).toBeHidden();
 
-  dialog = await openMediaStorage(page);
+  dialog = await openMediaStorageWithCached(page, 1);
   await expectOpenSessionRow(dialog, [TONE]);
   await closeDialog(dialog);
 
@@ -271,30 +295,26 @@ test("Clear all after a reload takes the session's media offline until it is rel
   await expect(page.locator(".track-label__offline")).toHaveCount(0);
 });
 
-// #2275: media imported in this tab still has its own copy in memory, so
-// clearing the cache writes it back and the session survives a reload.
-test("Clear all keeps media imported in this tab across a reload", async ({
+// #2275: media imported in this tab keeps playing from memory after Clear
+// all, but the status bar warns that it will be offline after a reload.
+test("Clear all warns that media imported in this tab goes offline on reload", async ({
   page,
 }) => {
   await start(page);
   await dropIntoNewSourceTrack(page, [TONE]);
 
-  let dialog = await openMediaStorage(page);
+  const dialog = await openMediaStorageWithCached(page, 1);
   await expectOpenSessionRow(dialog, [TONE]);
   await clearAll(dialog);
   await closeDialog(dialog);
   await expect(page.locator(".status-bar")).toContainText(
-    "Cleared 1 cached media file.",
+    "Cleared 1 cached media file. 1 file in this session will be offline after a reload.",
   );
   await expectOfflineMediaItem(page, false);
 
-  dialog = await openMediaStorage(page);
-  await expectOpenSessionRow(dialog, [TONE]);
-  await closeDialog(dialog);
-
   await reload(page, 1);
-  await expectOfflineMediaItem(page, false);
-  await expect(page.locator(".track-label__offline")).toHaveCount(0);
+  await expectOfflineMediaItem(page, true);
+  await expect(page.locator(".track-label__offline")).toHaveCount(1);
 });
 
 // The open session's undo and redo history survives a reload, so media only
@@ -314,7 +334,7 @@ test("media only the undo history uses is not another session's", async ({
     )
     .toEqual([]);
 
-  const dialog = await openMediaStorage(page);
+  const dialog = await openMediaStorageWithCached(page, 1);
   await expectOpenSessionRow(dialog, [TONE]);
   await expect(clearOthersButton(dialog)).toBeDisabled();
 });

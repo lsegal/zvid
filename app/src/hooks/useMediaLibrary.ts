@@ -12,6 +12,7 @@ import { setShapeImageMedia } from "../fx/effects/shape/custom-mask.ts";
 import { getHarness } from "../harness";
 import { type MediaItem, toShareableMediaItem, withMediaType } from "../media";
 import { cacheMediaBlob } from "../media-cache";
+import type { RemovedMedia } from "../media-store";
 import { revokeObjectUrl } from "../object-url-retention.ts";
 import {
   type AdoptOptions,
@@ -289,17 +290,21 @@ export function useMediaLibrary({
 
   // Media whose cached copy the storage dialog removed while it was loaded
   // from that copy can no longer be read, so it goes offline for relinking.
+  // Media imported in this tab keeps playing, but the status warns that it
+  // will be offline after a reload.
   const handleMediaStorageCleared = useCallback(
-    (invalidatedIds: string[], clearedCount: number) => {
-      for (const mediaId of invalidatedIds) {
+    ({ invalidated, uncached }: RemovedMedia, clearedCount: number) => {
+      for (const mediaId of invalidated) {
         revokeMediaUrl(mediaObjectUrlsRef.current, mediaId);
       }
-      if (invalidatedIds.length) {
+      if (invalidated.length) {
         setLocalMediaOverrides((current) =>
-          clearedMediaOverrides(current, invalidatedIds),
+          clearedMediaOverrides(current, invalidated),
         );
       }
-      setStatus(storageClearedStatus(clearedCount, invalidatedIds.length));
+      setStatus(
+        storageClearedStatus(clearedCount, invalidated.length, uncached.length),
+      );
     },
     [setStatus],
   );

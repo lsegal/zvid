@@ -6,7 +6,8 @@ import type { Accent } from "../content";
 
 export type Block =
   | { type: "p"; text: string }
-  | { type: "h3"; text: string }
+  // An id makes the heading a link target, like a section id.
+  | { type: "h3"; text: string; id?: string }
   | { type: "list"; items: string[] }
   | { type: "steps"; items: string[] }
   | { type: "note"; text: string; tone?: "tip" | "note" }

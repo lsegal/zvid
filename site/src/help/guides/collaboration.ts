@@ -193,16 +193,55 @@ export const collaboration: Guide = {
           alt: "The Media drawer in list view with a file selected and its details pane open.",
           width: 640,
         },
-        { type: "h3", text: "Media Storage" },
+        { type: "h3", text: "Media Storage", id: "media-storage" },
         {
           type: "p",
-          text: "zvid keeps a copy of your media in the browser so sessions reopen without relinking. **File › Media Storage…** shows how much space it's using, whether the browser treats it as persistent, and which sessions own what. Clear media for other sessions, or everything. When space runs low, zvid clears the files you used least recently first, never ones the open session needs.",
+          text: "zvid keeps a copy of your media in the browser so sessions reopen without relinking. **File › Media Storage…** shows how much space it's using, whether the browser treats it as persistent, and which sessions own what. When space runs low, zvid clears the files you used least recently first, never ones the open session needs.",
         },
         {
           type: "figure",
           shot: "collab-media-storage",
           alt: "The Media Storage dialog showing storage type, space used, cached media count, a usage bar and a list per session.",
           width: 520,
+        },
+        {
+          type: "table",
+          compact: true,
+          head: ["Field", "Meaning"],
+          rows: [
+            [
+              "**Storage**",
+              "**Persistent** when the browser has agreed to keep zvid's data until you clear it. **May be cleared by the browser** means it can evict the cache when the device runs short of space, and you'd relink those files.",
+            ],
+            [
+              "**Used**",
+              "Space zvid's site uses in this browser, out of the quota the browser allows it. The bar below shows the same share.",
+            ],
+            [
+              "**Cached media**",
+              "The total size and number of media files cached across all sessions.",
+            ],
+            [
+              "**Location**",
+              "Where the copies live: the **Origin private file system**, or **IndexedDB** in browsers without it.",
+            ],
+          ],
+        },
+        {
+          type: "p",
+          text: "Below the bar, each session that owns cached media is listed with its file count and size. The open session reads **Open now**. It counts any media its undo and redo history still uses, not just what's on the timeline, so a clip you deleted stays protected while you can still undo the delete.",
+        },
+        {
+          type: "list",
+          items: [
+            "**Clear cached media for other sessions** removes everything except the open session's media. Those sessions still open, but their media shows as offline until you relink it.",
+            "**Clear all** asks you to confirm, then removes the open session's copies too. Its files go offline (media you imported in this tab may keep playing until you reload) and must be relinked. Relink them with **File › Locate Offline Media…**, which caches them again.",
+          ],
+        },
+        {
+          type: "note",
+          tone: "note",
+          text: "Clearing cached media isn't an undo step. **Edit › Undo** can't bring the files back; relink them from disk instead.",
         },
       ],
     },

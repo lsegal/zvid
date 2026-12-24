@@ -208,8 +208,8 @@ export function listCachedMedia() {
   return mediaStore.list();
 }
 
-// Removes cached files and returns the ids whose previously read `File`s are
-// no longer readable.
+// Removes cached files and reports which of the open session's media went
+// offline and which only lost its cached copy.
 export function removeCachedMedia(ids: readonly string[]) {
   return mediaStore.remove(ids);
 }

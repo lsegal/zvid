@@ -388,7 +388,7 @@ export const editing: Guide = {
           rows: [
             [
               "**File**",
-              "New Session · Open › Session… and Samples › Default, MIDI · Import Media · Locate Offline Media… (reads **All Media Linked** and is disabled when nothing is offline) · Media Storage… · Session Settings… · Media Sync Status… (only while media sync is showing) · **Light Theme** / **Dark Theme** · Connect to Share (**Disconnect from Share** while connected) · Save · Export › Video…, Project…",
+              "New Session · Open › Session… and Samples › Default, MIDI · Import Media · Locate Offline Media… (reads **All Media Linked** and is disabled when nothing is offline) · [Media Storage…](../collaboration/#media-storage) · Session Settings… · Media Sync Status… (only while media sync is showing) · **Light Theme** / **Dark Theme** · Connect to Share (**Disconnect from Share** while connected) · Save · Export › Video…, Project…",
             ],
             [
               "**Edit**",
