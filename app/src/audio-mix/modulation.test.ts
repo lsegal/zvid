@@ -423,4 +423,48 @@ describe("StageModulator", () => {
     const swings = modulator.advance(lfo(), "fx", input, BLOCK_FRAMES, time);
     assert.deepEqual([...swings.keys()], ["Level"]);
   });
+
+  it("forgets the hits it heard when reset", () => {
+    const data = clicks(0.35);
+    const settings = transient();
+    const feed = (modulator: StageModulator) => {
+      for (let block = 0; block < data.length; block += BLOCK_FRAMES) {
+        const frames = Math.min(BLOCK_FRAMES, data.length - block);
+        modulator.advance(settings, "fx", [data.subarray(block)], frames, {
+          ...TEMPO,
+          sampleRate: SAMPLE_RATE,
+          timeSeconds: block / SAMPLE_RATE,
+        });
+      }
+    };
+    const silence = [new Float32Array(BLOCK_FRAMES)];
+    const next = {
+      ...TEMPO,
+      sampleRate: SAMPLE_RATE,
+      timeSeconds: data.length / SAMPLE_RATE,
+    };
+
+    // Without a reset, the click at 0.25 s still swings the next block.
+    const kept = new StageModulator(SAMPLE_RATE);
+    feed(kept);
+    assert.notEqual(kept.level, 0);
+    assert.notEqual(kept.hitSeed, 0);
+    const keptSwing = kept
+      .advance(settings, "fx", silence, BLOCK_FRAMES, next)
+      .get("Level");
+    assert.notEqual(keptSwing, 0);
+
+    // Reset drops the level and hit, and the click is not heard again.
+    const reset = new StageModulator(SAMPLE_RATE);
+    reset.reset();
+    feed(reset);
+    reset.reset();
+    assert.equal(reset.level, 0);
+    assert.equal(reset.hitSeed, 0);
+    const swing = reset
+      .advance(settings, "fx", silence, BLOCK_FRAMES, next)
+      .get("Level");
+    assert.equal(swing, 0);
+    assert.equal(reset.level, 0);
+  });
 });
