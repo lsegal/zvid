@@ -128,4 +128,16 @@ describe("moveClipGroup", () => {
       ],
     );
   });
+
+  it("returns the clips unchanged when no member names a clip on the timeline", () => {
+    const clips = [fill("a", "1", 0), fill("b", "2", 8)];
+    const result = moveClipGroup(clips, members("missing"), {
+      ...MOVE,
+      deltaQ: 4,
+      laneShift: 1,
+    });
+    assert.notEqual(result, clips);
+    assert.deepEqual(result, clips);
+    assert.deepEqual(moveClipGroup(clips, [], { ...MOVE, deltaQ: 4 }), clips);
+  });
 });
