@@ -15,8 +15,8 @@ import {
 import { DEFAULT_SYNTH_PARAMS } from "../midi-clip.ts";
 import { createSynthEffect } from "../midi-effects.ts";
 import {
-  AuditionChains,
   type AuditionChainGraph,
+  AuditionChains,
   type AuditionStack,
   auditionChainGraph,
   auditionChainSettings,
@@ -385,8 +385,7 @@ describe("AuditionChains", () => {
     chains.workletUrl = "chain-worklet.js";
     return chains;
   };
-  const asAudio = (context: FakeContext) =>
-    context as unknown as AudioContext;
+  const asAudio = (context: FakeContext) => context as unknown as AudioContext;
 
   it("has nothing to update before any audition opens a context", () => {
     let resolved = 0;
