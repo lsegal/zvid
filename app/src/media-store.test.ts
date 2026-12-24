@@ -134,7 +134,8 @@ function setup({
   failIdbWrites?: () => unknown;
 } = {}) {
   const root = createFakeDirectory();
-  const opfs = withOpfs ? createOpfsMediaBackend(root) : null;
+  const opfsBackend = withOpfs ? createOpfsMediaBackend(root) : null;
+  let opfsAvailable = true;
   const idb = createMemoryBackend("idb", { failWrites: failIdbWrites });
   const { index, records } = createMemoryIndex();
   let time = 1000;
@@ -142,7 +143,7 @@ function setup({
   const store = createMediaStore({
     index,
     idb: idb.backend,
-    opfs: async () => opfs,
+    opfs: async () => (opfsAvailable ? opfsBackend : null),
     estimate: async () => estimate,
     onWrite: () => {
       writes += 1;
@@ -156,6 +157,9 @@ function setup({
     records,
     opfsFiles: () => root.directories.get("media")?.files ?? new Map(),
     persistenceRequests: () => writes,
+    setOpfsAvailable: (available: boolean) => {
+      opfsAvailable = available;
+    },
   };
 }
 
@@ -225,6 +229,33 @@ describe("media store with OPFS", () => {
     test.idbBlobs.set("legacy", blobOf("old bytes"));
     assert.equal(await (await test.store.get("legacy"))?.text(), "old bytes");
     assert.equal(test.records.get("legacy")?.backend, "idb");
+  });
+
+  it("keeps an OPFS entry it can't read while OPFS is unavailable", async () => {
+    const test = setup();
+    await test.store.put("a", blobOf("a"));
+    const before = test.records.get("a");
+
+    test.setOpfsAvailable(false);
+    assert.equal(await test.store.get("a"), null);
+    assert.deepEqual(test.records.get("a"), before);
+
+    test.setOpfsAvailable(true);
+    assert.equal(await (await test.store.get("a"))?.text(), "a");
+  });
+
+  it("removes the IndexedDB copy when a file is rewritten to OPFS", async () => {
+    const test = setup();
+    test.setOpfsAvailable(false);
+    await test.store.put("a", blobOf("old"));
+    assert.equal(test.records.get("a")?.backend, "idb");
+    assert.equal(test.idbBlobs.size, 1);
+
+    test.setOpfsAvailable(true);
+    await test.store.put("a", blobOf("new"));
+    assert.equal(test.idbBlobs.size, 0);
+    assert.equal(test.records.get("a")?.backend, "opfs");
+    assert.equal(await (await test.store.get("a"))?.text(), "new");
   });
 
   it("reports removed files that were handed out", async () => {
