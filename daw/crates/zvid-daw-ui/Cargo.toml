@@ -35,4 +35,4 @@ objc2-foundation = { version = "0.3", features = ["NSArray", "NSString", "NSURL"
 objc2-app-kit = { version = "0.3", features = ["NSWorkspace"] }
 
 [dev-dependencies]
-tao = "0.34"
+tao = "0.37"
