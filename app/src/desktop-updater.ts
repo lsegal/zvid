@@ -17,8 +17,8 @@ export type DesktopUpdaterDeps = {
   relaunch(): Promise<void>;
 };
 
-export type DesktopUpdateResult =
-  "up-to-date" | "declined" | "installed" | "failed";
+type NotInstalled = "up-to-date" | "declined";
+export type DesktopUpdateResult = NotInstalled | "installed" | "failed";
 
 async function loadDesktopUpdaterDeps(): Promise<DesktopUpdaterDeps | null> {
   const { isTauri } = await import("@tauri-apps/api/core");

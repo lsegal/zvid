@@ -16,8 +16,8 @@ type MediaItem = CompositionRendererState["mediaItems"][number];
 type SessionEffect = CompositionRendererState["effects"][number];
 export type Rgb = [number, number, number];
 type Orientation = "portrait" | "landscape";
-export type EffectMode =
-  "none" | "first-layer" | "all-layers" | "global" | "zoom";
+type LayerEffectMode = "first-layer" | "all-layers";
+export type EffectMode = "none" | LayerEffectMode | "global" | "zoom";
 
 export type SourceVideo = { url: string; width: number; height: number };
 

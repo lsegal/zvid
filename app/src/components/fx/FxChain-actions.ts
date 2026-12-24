@@ -46,8 +46,8 @@ export function movableSectionsFor(
   return FX_CHAIN_SECTIONS.filter((group) => shown[group]);
 }
 
-type TitleKeyAction =
-  { type: "move"; direction: -1 | 1; toStack: boolean } | { type: "remove" };
+type MoveAction = { type: "move"; direction: -1 | 1; toStack: boolean };
+type TitleKeyAction = MoveAction | { type: "remove" };
 
 function hasCommandModifier(event: ReactKeyboardEvent<HTMLElement>) {
   return event.ctrlKey || event.metaKey;

@@ -22,8 +22,8 @@ export type CachedMediaRecord = {
   sessions: string[];
 };
 
-export type CacheWriteResult =
-  { status: "cached" } | { status: "skipped"; reason: "quota" };
+type CacheSkipped = { status: "skipped"; reason: "quota" };
+export type CacheWriteResult = { status: "cached" } | CacheSkipped;
 
 // Kept free on top of the file itself so a write that only just fits doesn't
 // leave the origin at its quota.

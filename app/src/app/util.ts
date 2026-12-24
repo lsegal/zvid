@@ -114,12 +114,14 @@ type DataTransferLike = {
   items?: ArrayLike<{ kind: string; type: string }> | null;
 };
 
+type DragAccept = { kind: "accept"; fileCount: number };
+type DragReject = { kind: "reject" };
+type DragNone = { kind: "none" };
 /**
  * `accept`: media may be dragged, with `fileCount` media files when known (0
  * when the browser exposes no file details); `reject`: only non-media files.
  */
-export type SourceTrackDragState =
-  { kind: "accept"; fileCount: number } | { kind: "reject" } | { kind: "none" };
+export type SourceTrackDragState = DragAccept | DragReject | DragNone;
 
 /**
  * Classifies an in-progress file drag over the source tracks. During

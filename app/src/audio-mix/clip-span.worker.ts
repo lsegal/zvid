@@ -11,8 +11,9 @@ export type ClipSpanWorkerMessage =
   | { type: "store"; key: string; media: DecodedAudio }
   | { type: "render"; id: number; key: string; request: ClipSpanRequest };
 
-export type ClipSpanWorkerResponse =
-  { id: number; span: ClipSpan | null } | { id: number; error: string };
+type SpanResponse = { id: number; span: ClipSpan | null };
+type ErrorResponse = { id: number; error: string };
+export type ClipSpanWorkerResponse = SpanResponse | ErrorResponse;
 
 // The decoded media it keeps, about five minutes of 48 kHz stereo per
 // 100 MB.

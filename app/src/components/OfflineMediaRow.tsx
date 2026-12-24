@@ -10,8 +10,8 @@ import { pluralize } from "./OfflineMediaReport";
 
 export type ItemOutcome = Extract<RelinkOutcome, { item: MediaItem }>;
 
-type RowTone =
-  "offline" | "loading" | "linking" | "linked" | "warning" | "failed";
+type BusyTone = "loading" | "linking";
+type RowTone = "offline" | BusyTone | "linked" | "warning" | "failed";
 
 function rowState(
   entry: OfflineMediaEntry,

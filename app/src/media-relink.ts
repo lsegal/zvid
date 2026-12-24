@@ -11,8 +11,8 @@ import {
 } from "./relink";
 import type { ServerMediaRef } from "./session";
 
-export type RelinkSource =
-  { kind: "file"; file: File } | { kind: "ref"; ref: ServerMediaRef };
+type FileSource = { kind: "file"; file: File };
+export type RelinkSource = FileSource | { kind: "ref"; ref: ServerMediaRef };
 
 export type MediaRelinkCandidate = RelinkCandidate<RelinkSource>;
 

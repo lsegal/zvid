@@ -6,6 +6,7 @@ import type {
   RemoteMediaSource,
 } from "./remote-media-sync.ts";
 
+type Unreachable = "unavailable" | "offline";
 /**
  * Where a session media item stands on this client:
  * - `queued`: a peer or URL has or may have it; waiting for a transfer slot.
@@ -14,8 +15,7 @@ import type {
  * - `unavailable`: no connected peer could serve it, or its download failed.
  * - `offline`: not in a shared session, not downloadable and not on disk.
  */
-export type MediaSyncState =
-  "queued" | "receiving" | "ready" | "unavailable" | "offline";
+export type MediaSyncState = "queued" | "receiving" | "ready" | Unreachable;
 
 export type MediaSyncRole = "arrangement" | "source" | "unused";
 

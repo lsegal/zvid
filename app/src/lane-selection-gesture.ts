@@ -18,8 +18,8 @@ export type LaneSelectionGesture = {
   dragging: boolean;
 };
 
-export type LaneSelectionRelease =
-  { kind: "click"; playheadQ: number } | { kind: "drag" };
+type ClickRelease = { kind: "click"; playheadQ: number };
+export type LaneSelectionRelease = ClickRelease | { kind: "drag" };
 
 /**
  * The range between `anchorQ` and `currentQ`, never shorter than

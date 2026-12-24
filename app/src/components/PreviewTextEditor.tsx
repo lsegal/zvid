@@ -23,6 +23,7 @@ import {
   subscribeFonts,
 } from "../text-fonts.ts";
 import { createTextCanvas, layoutTextStyle } from "../text-render.ts";
+import type { Context2D } from "../text-render-canvas.ts";
 import { DEFAULT_TEXT, type TextStyle } from "../text-style.ts";
 import "./preview-text-editor.css";
 import { formatCssColor } from "../fill-paint.ts";
@@ -52,8 +53,7 @@ export function didPressEndTextEdit(event: Event) {
   return pressesThatEndedEditing.has(event);
 }
 
-type MeasureContext =
-  OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+type MeasureContext = Context2D;
 
 let measureContext: MeasureContext | null | undefined;
 

@@ -10,8 +10,8 @@ export const THRESHOLD_KEY = "Threshold";
 export const AMOUNT_KEY = "Amount";
 export const LISTEN_KEY = "Listen";
 
-export type DeEssNumberKey =
-  typeof FREQUENCY_KEY | typeof THRESHOLD_KEY | typeof AMOUNT_KEY;
+const NUMBER_KEYS = [FREQUENCY_KEY, THRESHOLD_KEY, AMOUNT_KEY] as const;
+export type DeEssNumberKey = (typeof NUMBER_KEYS)[number];
 
 export const DE_ESS_RANGES: Readonly<
   Record<DeEssNumberKey, { min: number; max: number; defaultValue: number }>

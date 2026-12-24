@@ -32,8 +32,9 @@ const HIGHEST_OFFSET = Math.max(...Object.values(NOTE_OFFSETS));
 const OCTAVE = 12;
 const DEFAULT_BASE_PITCH = 60;
 
-export type ComputerKeyboardKey =
-  { kind: "note"; offset: number } | { kind: "octave"; direction: -1 | 1 };
+type NoteKey = { kind: "note"; offset: number };
+type OctaveKey = { kind: "octave"; direction: -1 | 1 };
+export type ComputerKeyboardKey = NoteKey | OctaveKey;
 
 /** What the key at the physical position `code` does, if it's one of ours. */
 export function computerKeyboardKey(
