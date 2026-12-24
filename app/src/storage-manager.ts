@@ -201,9 +201,11 @@ export type SessionUsage = {
 };
 
 // Groups cached bytes by session for the storage UI. A file counts toward the
-// current session when that session references it, otherwise toward the last
-// session that did; files cached before sessions were tracked fall under
-// `unknownSession`.
+// current session only when that session references it, otherwise toward the
+// last session that did; files cached before sessions were tracked fall under
+// `unknownSession`. Session names aren't unique (every unsaved session is
+// "Untitled session"), so unreferenced files whose last session shares the
+// open session's name are listed as an earlier session of that name.
 export function summarizeSessionUsage(
   records: readonly CachedMediaRecord[],
   currentSession: string,
@@ -212,14 +214,21 @@ export function summarizeSessionUsage(
 ): SessionUsage[] {
   const bySession = new Map<string, SessionUsage>();
   for (const record of records) {
-    const session = referencedIds.has(record.id)
-      ? currentSession
-      : (record.sessions.at(-1) ?? unknownSession);
+    const current = referencedIds.has(record.id);
+    const last = record.sessions.at(-1);
+    let session = unknownSession;
+    if (current) {
+      session = currentSession;
+    } else if (last === currentSession) {
+      session = `Earlier “${last}”`;
+    } else if (last !== undefined) {
+      session = last;
+    }
     const usage = bySession.get(session) ?? {
       session,
       bytes: 0,
       count: 0,
-      current: session === currentSession,
+      current,
     };
     usage.bytes += record.size;
     usage.count += 1;
