@@ -141,7 +141,6 @@ describe("convertAls with dogfood3.als against dogfood3.lvp", () => {
     assert.equal(clip("12-4").captureOffset, goldenClip("12-4").captureOffset);
     assert.equal(clip("8-6").frameCount, goldenClip("8-6").frameCount);
     assert.equal(clip("8-6").captureOffset, goldenClip("8-6").captureOffset);
-    assert.equal(clip("16-2").frameCount, goldenClip("16-2").frameCount);
     assert.equal(clip("16-2").clipStart, goldenClip("16-2").clipStart);
   });
 
@@ -158,6 +157,13 @@ describe("convertAls with dogfood3.als against dogfood3.lvp", () => {
     it("16-2 captureOffset is the recording's frameStart (107, not 106)", () => {
       assert.equal(goldenClip("16-2").captureOffset, 106);
       assert.equal(clip("16-2").captureOffset, 107);
+    });
+
+    // The importer rounds both edges to frames, so adjacent clips share an
+    // edge; the Layers app rounded the length on its own. See #2313.
+    it("16-2 frameCount ends on its rounded end frame (317, not 316)", () => {
+      assert.equal(goldenClip("16-2").frameCount, 316);
+      assert.equal(clip("16-2").frameCount, 317);
     });
 
     it("drops 16-3, a 0.034-beat clip shorter than one frame, and reports it", () => {
@@ -319,6 +325,71 @@ describe("convertAls with synthetic sets", () => {
       session.clips?.[1].warpMarkers?.map((marker) => marker.clipId),
       ["5-1~1", "5-1~1"],
     );
+  });
+
+  const spans = (session: ProjectSession) =>
+    session.clips?.map(({ id, frameStart, frameCount }) => ({
+      id,
+      frameStart,
+      frameEnd: frameStart + frameCount,
+    }));
+
+  // Neither tempo is a whole number of frames per beat at 30 fps.
+  for (const [bpm, expected] of [
+    [125, [0, 14, 29, 43, 58]],
+    [128, [0, 4, 7, 11, 14]],
+  ] as const) {
+    it(`imports back-to-back clips at ${bpm} BPM without gaps or overlaps`, () => {
+      const length = bpm === 125 ? 1 : 0.25;
+      const clips = [0, 1, 2, 3].map((index) =>
+        audioClip({
+          id: index + 1,
+          currentStart: index * length,
+          currentEnd: (index + 1) * length,
+        }),
+      );
+      const { session } = convertAls(
+        doc([videoTrack({ clips })], {
+          tempo: bpm,
+          tempoAutomation: [{ time: -63072000, bpm }],
+        }),
+      );
+      assert.deepEqual(
+        spans(session),
+        [0, 1, 2, 3].map((index) => ({
+          id: `5-${index + 1}`,
+          frameStart: expected[index],
+          frameEnd: expected[index + 1],
+        })),
+      );
+    });
+  }
+
+  it("unrolls loop passes contiguously when a beat isn't whole frames", () => {
+    const looped = audioClip({
+      currentEnd: 4,
+      loop: {
+        loopStart: 0,
+        loopEnd: 1,
+        startRelative: 0,
+        loopOn: true,
+        hiddenLoopStart: 0,
+        hiddenLoopEnd: 1,
+      },
+    });
+    const { session } = convertAls(
+      doc([videoTrack({ clips: [looped] })], {
+        tempo: 125,
+        tempoAutomation: [{ time: -63072000, bpm: 125 }],
+      }),
+    );
+    // 14.4 frames per beat: the last pass ends at round(57.6) = 58.
+    assert.deepEqual(spans(session), [
+      { id: "5-1", frameStart: 0, frameEnd: 14 },
+      { id: "5-1~1", frameStart: 14, frameEnd: 29 },
+      { id: "5-1~2", frameStart: 29, frameEnd: 43 },
+      { id: "5-1~3", frameStart: 43, frameEnd: 58 },
+    ]);
   });
 
   it("plays a non-Layers audio clip from its sample", () => {
