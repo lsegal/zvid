@@ -1,8 +1,9 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { zvid } from "./control-surface.ts";
 import { undoLabel } from "./edit-menu.ts";
 
 // Playwright, not a unit test: it opens Ableton Live sets through
@@ -627,3 +628,156 @@ test("a clip with a tiny loop is skipped with a readable message and the rest op
   await expect(notice(page)).toContainText("(loop too short to import)");
   await expect(page.locator("[data-source-span-id]")).toHaveCount(1);
 });
+
+type SourceClip = {
+  id: string;
+  sourceTrackId: string;
+  startBeats: number;
+  durationBeats: number;
+};
+
+type SessionSummary = {
+  sourceTracks: { id: string; name: string }[];
+  sourceClips: SourceClip[];
+};
+
+// get_session rounds each value to 1e-6, so a start and a duration can each
+// be off by half of that.
+const BEAT_TOLERANCE = 2e-6;
+
+// Checks one source track's clips through get_session and on the timeline:
+// each starts where the previous one ends, the last ends on the frame nearest
+// `endBeat`, and no span overlaps the one before it.
+async function expectContiguous(
+  page: Page,
+  trackName: string,
+  count: number,
+  endBeat: number,
+  bpm: number,
+) {
+  const session = await zvid<SessionSummary>(page, "get_session");
+  const track = session.sourceTracks.find(({ name }) => name === trackName);
+  expect(track, trackName).toBeDefined();
+  const clips = session.sourceClips
+    .filter((clip) => clip.sourceTrackId === track?.id)
+    .sort((a, b) => a.startBeats - b.startBeats);
+  expect(clips).toHaveLength(count);
+  expect(clips[0]?.startBeats).toBeCloseTo(0, 6);
+  for (let index = 1; index < clips.length; index++) {
+    const previous = clips[index - 1] as SourceClip;
+    const gap =
+      (clips[index] as SourceClip).startBeats -
+      (previous.startBeats + previous.durationBeats);
+    expect(Math.abs(gap), `${trackName} clip ${index}`).toBeLessThanOrEqual(
+      BEAT_TOLERANCE,
+    );
+  }
+  // fps is 30 for these sets.
+  const framesPerBeat = (30 * 60) / bpm;
+  const last = clips[clips.length - 1] as SourceClip;
+  expect(
+    Math.abs(
+      last.startBeats +
+        last.durationBeats -
+        Math.round(endBeat * framesPerBeat) / framesPerBeat,
+    ),
+  ).toBeLessThanOrEqual(BEAT_TOLERANCE);
+
+  const spans = [];
+  for (const clip of clips) {
+    const span = page.locator(`[data-source-span-id="${clip.id}"]`);
+    await expect(span).toHaveCount(1);
+    spans.push(
+      await span.evaluate((element) => ({
+        left: Number.parseFloat((element as HTMLElement).style.left),
+        width: Number.parseFloat((element as HTMLElement).style.width),
+      })),
+    );
+  }
+  for (let index = 1; index < spans.length; index++) {
+    const previous = spans[index - 1] as { left: number; width: number };
+    expect(
+      spans[index]?.left,
+      `${trackName} span ${index}`,
+    ).toBeGreaterThanOrEqual(previous.left + previous.width - 0.01);
+  }
+}
+
+// A set at `bpm` with four back-to-back `clipBeats`-long audio clips on
+// "Hits", and on "Keys" a 4-beat MIDI clip looping every beat, which unrolls
+// into 4 passes. Neither tempo is a whole number of frames per beat at 30 fps.
+function contiguousSet(bpm: number, clipBeats: number) {
+  const sample = "/Users/nobody/Music/Samples/hit.wav";
+  return liveSet(
+    [
+      {
+        kind: "audio",
+        name: "Hits",
+        clips: [0, 1, 2, 3].map((index) => ({
+          kind: "audio" as const,
+          start: index * clipBeats,
+          end: (index + 1) * clipBeats,
+          sample,
+        })),
+      },
+      {
+        kind: "midi",
+        name: "Keys",
+        clips: [{ kind: "midi", start: 0, end: 4, loopLength: 1 }],
+      },
+    ],
+    { tempo: bpm },
+  );
+}
+
+for (const { bpm, clipBeats } of [
+  { bpm: 125, clipBeats: 1 },
+  { bpm: 128, clipBeats: 0.25 },
+]) {
+  test(`at ${bpm} BPM back-to-back clips and loop passes open contiguous and stay so after a .zvd export`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+    });
+    const path = await writeSet(
+      `Contiguous ${bpm}.als`,
+      gzip(contiguousSet(bpm, clipBeats)),
+    );
+    await page.goto("/");
+    await openSession(page, path);
+    await expect(notice(page)).toContainText(
+      "Imported 2 tracks and 8 clips as placeholders.",
+      { timeout: 30_000 },
+    );
+    await expect(statusItem(page, "Timeline:")).toContainText(`${bpm} BPM`);
+    await expectContiguous(page, "Hits", 4, 4 * clipBeats, bpm);
+    await expectContiguous(page, "Keys", 4, 4, bpm);
+
+    // Export the imported set as a .zvd and reopen it (#1827).
+    await page.getByRole("menuitem", { name: "File", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Export", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Project…", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Export Project" });
+    await dialog
+      .getByRole("checkbox", { name: "Include media files" })
+      .setChecked(false);
+    const downloading = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloading;
+    const saved = await writeSet(
+      `Contiguous ${bpm}.zvd`,
+      await readFile(await download.path()),
+    );
+
+    await page.goto("/");
+    await openSession(page, saved);
+    await expect(statusItem(page, "Session:")).toContainText(
+      `Contiguous ${bpm}.zvd`,
+      { timeout: 30_000 },
+    );
+    await expect(page.locator("[data-source-span-id]")).toHaveCount(8);
+    await expectContiguous(page, "Hits", 4, 4 * clipBeats, bpm);
+    await expectContiguous(page, "Keys", 4, 4, bpm);
+  });
+}
