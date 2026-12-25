@@ -105,12 +105,15 @@ export function convertClip(
             recordedAt ? recordedAt(segment.contentStartBeat) : startSeconds,
           ) - clipStart
         : (recording?.frameStart ?? 0);
+    // Rounding both edges, not the start and the length, keeps adjacent
+    // clips and loop passes sharing an edge when a beat isn't whole frames.
+    const frameStart = secondsToFrames(startSeconds, fps);
     return {
       id,
       trackId: String(track.id),
       name: clip.name,
-      frameStart: secondsToFrames(startSeconds, fps),
-      frameCount: secondsToFrames(endSeconds - startSeconds, fps),
+      frameStart,
+      frameCount: secondsToFrames(endSeconds, fps) - frameStart,
       frameOffset: 0,
       clipStart,
       filePath,
