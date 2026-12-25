@@ -747,7 +747,7 @@ for (const { bpm, clipBeats } of [
     await page.goto("/");
     await openSession(page, path);
     await expect(notice(page)).toContainText(
-      "Imported 2 tracks and 5 clips as placeholders.",
+      "Imported 2 tracks and 8 clips as placeholders.",
       { timeout: 30_000 },
     );
     await expect(statusItem(page, "Timeline:")).toContainText(`${bpm} BPM`);
