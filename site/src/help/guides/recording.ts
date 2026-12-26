@@ -67,12 +67,20 @@ export const recording: Guide = {
           items: [
             "**MIDI device** records from the device chosen in the MIDI device list, or from every device when none is chosen. Each device a take records from has its own light, so you can check it's sending before you start.",
             "**Computer keyboard** records the keys you type on: the home row (A to K) plays the white keys and the row above it the black keys, and Z and X shift the octave down and up. Choosing it turns on playing notes from the keyboard.",
-            "**Quantize** snaps each note to a grid as it lands, so the growing clip shows notes where they'll stay. Pick **Off**, or straight or triplet values from 1/4 down to 1/32 (1/4T, 1/8T and so on). With a grid on, the clip starts on the grid at or before the playhead.",
+            "**Quantize** snaps the start of each note to a grid as it lands, so the growing clip shows notes where they'll stay. Note lengths stay as you played them. Pick **Off**, or straight or triplet values from 1/4 down to 1/32 (1/4T, 1/8T and so on). With a grid on, the clip starts on the grid at or before the playhead.",
           ],
         },
         {
           type: "p",
           text: "Record behaves the same way as for video and audio. No camera or microphone is asked for. Every armed track gets a MIDI clip with the same notes, which play through the track's instrument, and the pass is a single **Record** undo step. While a MIDI pass runs, notes you play go to the recording rather than to an open piano roll.",
+        },
+        {
+          type: "p",
+          text: "Only notes that start during the pass are recorded. A key already down when recording starts adds no note, even if you let it go mid-pass. Keys still down when recording ends are kept: stopping playback, or pressing **Record** again, ends them at that point. Keys you play after Record is off still sound but aren't added.",
+        },
+        {
+          type: "p",
+          text: "A note that lands over an earlier note of the same pitch trims it, or replaces it if it covers it, just like placing notes in the piano roll. With a coarse grid, fast repeated presses of one key can snap onto the same step and merge, so a quick run of six presses at 1/4 may record as only three notes. Use a finer grid, or Off, for fast repeated notes.",
         },
         {
           type: "p",
