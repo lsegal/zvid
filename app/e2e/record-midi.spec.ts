@@ -63,11 +63,11 @@ async function addTrack(page: Page) {
 }
 
 async function arm(page: Page, index: number) {
-  const button = trackRows(page)
-    .nth(index)
-    .getByRole("button", { name: /^Arm .* for MIDI recording$/ });
-  await button.click();
-  await expect(button).toHaveAttribute("aria-pressed", "true");
+  const row = trackRows(page).nth(index);
+  await row
+    .getByRole("button", { name: /^Arm .* for MIDI recording$/ })
+    .click();
+  await expect(row).toHaveClass(/track-row--armed/);
 }
 
 // Leaves nothing focused, so typed keys go to the keyboard entry.
@@ -76,7 +76,9 @@ async function blur(page: Page) {
 }
 
 async function chooseQuantize(page: Page, value: string) {
-  const quantize = page.getByRole("combobox", { name: "Quantize" });
+  const quantize = page
+    .getByRole("complementary", { name: "Media" })
+    .getByRole("combobox", { name: "Quantize" });
   await quantize.click();
   await page.getByRole("option", { name: value, exact: true }).click();
   await expect(quantize).toHaveText(value);
