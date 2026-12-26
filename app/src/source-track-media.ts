@@ -7,11 +7,13 @@ import type {
 } from "./app/types.ts";
 import { getSwatch, stripFilenameExtension } from "./app/util.ts";
 import { addDefaultGain } from "./default-gain.ts";
+import { copyEffectStacks, sourceClipEffectTrackId } from "./fx-stack.ts";
 import { isEffectMedia, isImageMedia, type MediaItem } from "./media.ts";
 import { mediaRangeOf } from "./media-range.ts";
 import {
   getDroppedSourceSpanStartQ,
   placeDroppedSourceSpans,
+  recordedTakeSplitter,
 } from "./source-span-edit.ts";
 import { nextSourceTrackColorIndex } from "./source-track-color.ts";
 
@@ -59,7 +61,9 @@ export type SourceTrackMediaPlacement = Pick<
  * new track named after the first item, pre-trimmed to its In/Out range. The
  * clips go back to back from the drop position, overwriting what they land
  * on like a moved clip; on a locked track they go after its last clip.
- * Each clip of media with sound gets a Gain at 0 dB.
+ * Each clip of media with sound gets a Gain at 0 dB. A `recorded` take
+ * punches in instead: a clip it lands inside keeps both sides, the right one
+ * as a new clip with a copy of its stack.
  */
 export function addMediaToSourceTrack(
   current: Pick<
@@ -73,6 +77,7 @@ export function addMediaToSourceTrack(
   >,
   allItems: readonly MediaItem[],
   target: SourceTrackDropTarget,
+  { recorded = false }: { recorded?: boolean } = {},
 ): SourceTrackMediaPlacement {
   // LUTs make no clips; they stay in the Media drawer for effects to use.
   const items = allItems.filter((item) => !isEffectMedia(item));
@@ -135,12 +140,14 @@ export function addMediaToSourceTrack(
     tint: swatch.color,
     accent: swatch.accent,
   }));
+  const splitter = recorded ? recordedTakeSplitter() : undefined;
   const placed = placeDroppedSourceSpans(
     current.sourceSpans,
     current.clips,
     droppedSpans,
     startQ,
     current.bpm,
+    splitter?.splitOff,
   );
 
   return {
@@ -148,7 +155,13 @@ export function addMediaToSourceTrack(
     sourceSpans: placed.sourceSpans,
     clips: placed.clips,
     effects: addDefaultGain(
-      current.effects,
+      copyEffectStacks(
+        current.effects,
+        (splitter?.copies ?? []).map(
+          ([from, to]) =>
+            [sourceClipEffectTrackId(from), sourceClipEffectTrackId(to)] as const,
+        ),
+      ),
       { sourceSpans: droppedSpans },
       items,
     ),

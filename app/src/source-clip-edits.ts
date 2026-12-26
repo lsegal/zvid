@@ -16,6 +16,7 @@ import type { MidiNote } from "./midi-clip.ts";
 import { newMidiTimeline } from "./midi-clip-timeline.ts";
 import { addDefaultSynth, carryTrackInstrument } from "./midi-effects.ts";
 import {
+  recordedTakeSplitter,
   resolveSourceSpanOverlaps,
   retimeSourceSpan,
 } from "./source-span-edit.ts";
@@ -53,22 +54,34 @@ export function hasSourceClipsToPaste(clipboard: ClipClipboard | null) {
 
 // `spans` placed in order, each overwriting what it lands on in its track,
 // with the arrangement clips synced and each `[from, to]` stack copied
-// from `stackSource`.
+// from `stackSource`. With `splitter`, a span one lands inside keeps both
+// sides, as a recorded take leaves it, and its new right side gets a copy
+// of its stack.
 function placeSourceSpans(
   current: SourceClipProject,
-  sourceSpans: SourceSpan[],
   spans: readonly SourceSpan[],
   copies: Iterable<readonly [string, string]>,
-  stackSource = current.effects,
+  {
+    stackSource = current.effects,
+    splitter,
+  }: {
+    stackSource?: SourceClipProject["effects"];
+    splitter?: ReturnType<typeof recordedTakeSplitter>;
+  } = {},
 ): SourceClipPatch {
-  let nextSpans = sourceSpans;
+  let nextSpans = current.sourceSpans;
   for (const span of spans) {
     nextSpans = resolveSourceSpanOverlaps(
       [...nextSpans, span],
       span,
       current.bpm,
+      splitter?.splitOff,
     );
   }
+  const splitCopies = (splitter?.copies ?? []).map(
+    ([from, to]) =>
+      [sourceClipEffectTrackId(from), sourceClipEffectTrackId(to)] as const,
+  );
   return {
     sourceSpans: nextSpans,
     clips: syncClipsToSourceSpans(
@@ -77,7 +90,11 @@ function placeSourceSpans(
       nextSpans,
       current.bpm,
     ),
-    effects: copyEffectStacks(current.effects, copies, stackSource),
+    effects: copyEffectStacks(
+      current.effects,
+      [...copies, ...splitCopies],
+      stackSource,
+    ),
   };
 }
 
@@ -121,13 +138,9 @@ export function pasteIntoSourceTrack(
   const newPaths = [...new Set(spans.map((span) => span.mediaPath))].filter(
     (path) => !track.recordingPaths.includes(path),
   );
-  const placed = placeSourceSpans(
-    current,
-    current.sourceSpans,
-    spans,
-    copies,
-    clipboard.effects ?? current.effects,
-  );
+  const placed = placeSourceSpans(current, spans, copies, {
+    stackSource: clipboard.effects ?? current.effects,
+  });
   return {
     ...(newPaths.length
       ? {
@@ -171,7 +184,6 @@ export function duplicateSourceSpan(
 
   const placed = placeSourceSpans(
     current,
-    current.sourceSpans,
     [{ ...span, id, startQ: getClipEndQ(span, current.bpm), ...placement }],
     [[sourceClipEffectTrackId(spanId), sourceClipEffectTrackId(id)]],
   );
@@ -366,13 +378,15 @@ export function createMidiClip(
   if (durationQ <= 0) {
     return undefined;
   }
-  return placeMidiClip(current, track, atQ, durationQ, [], id);
+  return placeMidiClip(current, track, { atQ, durationQ, notes: [], id });
 }
 
 /**
  * A recorded MIDI clip `id` with `notes`, placed the way a recorded take is,
- * overwriting what it lands on, with the stack a new MIDI clip gets (see
- * createMidiClip). Undefined without the track.
+ * overwriting only what it covers, with the stack a new MIDI clip gets (see
+ * createMidiClip). A clip it lands inside keeps both sides, notes in place,
+ * the right one as a new clip with a copy of its stack (#2318). Undefined
+ * without the track.
  */
 export function createRecordedMidiClip(
   current: SourceClipProject,
@@ -384,22 +398,31 @@ export function createRecordedMidiClip(
 ): SourceClipPatch | undefined {
   const track = current.sourceTracks.find((item) => item.id === trackId);
   return track
-    ? placeMidiClip(current, track, Math.max(0, startQ), durationQ, notes, id)
+    ? placeMidiClip(
+        current,
+        track,
+        { atQ: Math.max(0, startQ), durationQ, notes, id },
+        recordedTakeSplitter(),
+      )
     : undefined;
 }
+
+type MidiClipPlacement = {
+  atQ: number;
+  durationQ: number;
+  notes: readonly MidiNote[];
+  id: string;
+};
 
 function placeMidiClip(
   current: SourceClipProject,
   track: SourceClipProject["sourceTracks"][number],
-  atQ: number,
-  durationQ: number,
-  notes: readonly MidiNote[],
-  id: string,
+  { atQ, durationQ, notes, id }: MidiClipPlacement,
+  splitter?: ReturnType<typeof recordedTakeSplitter>,
 ): SourceClipPatch {
   const swatch = getSwatch(track.colorIndex);
   const patch = placeSourceSpans(
     current,
-    current.sourceSpans,
     [
       {
         id,
@@ -416,6 +439,7 @@ function placeMidiClip(
       },
     ],
     [],
+    { splitter },
   );
   return {
     ...patch,
