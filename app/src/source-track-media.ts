@@ -159,7 +159,10 @@ export function addMediaToSourceTrack(
         current.effects,
         (splitter?.copies ?? []).map(
           ([from, to]) =>
-            [sourceClipEffectTrackId(from), sourceClipEffectTrackId(to)] as const,
+            [
+              sourceClipEffectTrackId(from),
+              sourceClipEffectTrackId(to),
+            ] as const,
         ),
       ),
       { sourceSpans: droppedSpans },

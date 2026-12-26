@@ -9,6 +9,7 @@ import {
   getDroppedSourceSpanStartQ,
   moveSourceSpanGroup,
   placeDroppedSourceSpans,
+  recordedTakeSplitter,
   resolveSourceSpanOverlaps,
   retimeSourceSpan,
   type SourceSpanDragLimits,
@@ -131,6 +132,68 @@ describe("resolveSourceSpanOverlaps", () => {
       layout(place(others, active)),
       layout([...others, active]),
     );
+  });
+});
+
+describe("recordedTakeSplitter", () => {
+  it("keeps both sides of a span a recorded take lands inside (#2318)", () => {
+    const counter = { next: 0 };
+    const splitter = recordedTakeSplitter(() => `piece-${counter.next++}`);
+    const original = span("a", 0, 8);
+    const placed = resolveSourceSpanOverlaps(
+      [original, span("take", 2, 2, { trimStartSeconds: 0 })],
+      span("take", 2, 2, { trimStartSeconds: 0 }),
+      BPM,
+      splitter.splitOff,
+    );
+    assert.deepEqual(layout(placed), [
+      ["a", "t1", 0, 2, 10],
+      ["piece-0", "t1", 4, 8, 12],
+      ["take", "t1", 2, 4, 0],
+    ]);
+    // Both sides play what the span played there.
+    assert.equal(mediaAt(placed[0], 1), mediaAt(original, 1));
+    assert.equal(mediaAt(placed[1], 5), mediaAt(original, 5));
+    assert.deepEqual(splitter.copies, [["a", "piece-0"]]);
+  });
+
+  it("copies a piece split again from the original span", () => {
+    const counter = { next: 0 };
+    const splitter = recordedTakeSplitter(() => `piece-${counter.next++}`);
+    const first = span("take-1", 1, 1, { trimStartSeconds: 0 });
+    const second = span("take-2", 5, 1, { trimStartSeconds: 0 });
+    let placed = [span("a", 0, 8)];
+    for (const take of [first, second]) {
+      placed = resolveSourceSpanOverlaps(
+        [...placed, take],
+        take,
+        BPM,
+        splitter.splitOff,
+      );
+    }
+    assert.deepEqual(
+      placed.map((item) => item.id),
+      ["a", "piece-0", "piece-1", "take-1", "take-2"],
+    );
+    assert.deepEqual(splitter.copies, [
+      ["a", "piece-0"],
+      ["a", "piece-1"],
+    ]);
+  });
+
+  it("trims a span over one edge of the take as a move does", () => {
+    const splitter = recordedTakeSplitter(() => "piece");
+    const placed = resolveSourceSpanOverlaps(
+      [span("a", 0, 4), span("take", 2, 4, { trimStartSeconds: 0 })],
+      span("take", 2, 4, { trimStartSeconds: 0 }),
+      BPM,
+      splitter.splitOff,
+    );
+    assert.deepEqual(layout(placed), [
+      ["a", "t1", 0, 2, 10],
+      ["take", "t1", 2, 6, 0],
+    ]);
+    assert.deepEqual(splitter.copies, []);
   });
 });
 
