@@ -3,6 +3,7 @@ import { registerHooks } from "node:module";
 import { afterEach, describe, it } from "node:test";
 import { INITIAL_PROJECT_STATE } from "../app/constants.ts";
 import type { ProjectState, SourceSpan } from "../app/types.ts";
+import { type SessionEffect, sourceClipEffectTrackId } from "../fx-stack.ts";
 import type { MediaItem } from "../media.ts";
 import {
   addRecordedMidiTakes,
@@ -139,8 +140,14 @@ describe("addRecordedTakes", () => {
     assert.deepEqual(next.sourceTracks[0]?.recordingPaths, ["take-cam.webm"]);
   });
 
-  it("overwrites what the take lands on, like dropped media", () => {
-    const next = addRecordedTakes(project, [
+  it("keeps both sides of a clip the take lands inside (#2318)", () => {
+    const oldGain = {
+      id: "gain-old",
+      trackId: sourceClipEffectTrackId("span-old"),
+      effectName: "Gain",
+      parameters: [{ name: "Gain", value: 0.5 }],
+    } as unknown as SessionEffect;
+    const next = addRecordedTakes({ ...project, effects: [oldGain] }, [
       { trackId: "cam", item: take("take-cam"), startQ: 8 },
     ]);
     const cam = next.sourceSpans
@@ -148,10 +155,10 @@ describe("addRecordedTakes", () => {
       .sort((a, b) => a.startQ - b.startQ);
     assert.deepEqual(
       cam.map((span) => span.mediaId),
-      ["take-cam", "old"],
+      ["old", "take-cam", "old"],
     );
-    // The take covers quarters 8–16 (4 s at 120 BPM); the old clip now
-    // starts after it, at the same point in its media.
+    // The take covers quarters 8–16 (4 s at 120 BPM); the old clip keeps
+    // 0–8 and plays on after it from the same point in its media.
     assert.deepEqual(
       cam.map((span) => [
         span.startQ,
@@ -159,9 +166,36 @@ describe("addRecordedTakes", () => {
         span.trimStartSeconds,
       ]),
       [
+        [0, 4, 0],
         [8, 4, 0],
         [16, 12, 8],
       ],
+    );
+    assert.equal(cam[0]?.id, "span-old");
+    // The right side is a clip of its own, with a copy of the old stack.
+    const right = cam[2];
+    assert.ok(right && right.id !== "span-old");
+    assert.deepEqual(
+      next.effects
+        .filter(
+          (effect) => effect.trackId === sourceClipEffectTrackId(right.id),
+        )
+        .map((effect) => [effect.effectName, effect.parameters[0]?.value]),
+      [["Gain", 0.5]],
+    );
+  });
+
+  it("removes a clip the take covers", () => {
+    const next = addRecordedTakes(project, [
+      {
+        trackId: "cam",
+        item: take("take-cam", { durationSeconds: 30 }),
+        startQ: 0,
+      },
+    ]);
+    assert.deepEqual(
+      next.sourceSpans.map((span) => span.mediaId),
+      ["take-cam"],
     );
   });
 
@@ -248,10 +282,15 @@ describe("addRecordedMidiTakes", () => {
       [b?.sourceTrackId, b?.startQ, b?.notes?.[0]?.pitch],
       ["cam", 2, 64],
     );
-    // The MIDI take lands on the old clip, which now starts after it.
-    assert.equal(
-      next.sourceSpans.find((span) => span.mediaId === "old")?.startQ,
-      6,
+    // The MIDI take lands inside the old clip, which keeps both sides.
+    assert.deepEqual(
+      next.sourceSpans
+        .filter((span) => span.mediaId === "old")
+        .map((span) => [span.startQ, span.durationSeconds]),
+      [
+        [0, 1],
+        [6, 17],
+      ],
     );
   });
 

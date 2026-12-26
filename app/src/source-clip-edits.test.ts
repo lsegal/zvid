@@ -17,6 +17,7 @@ import { createSynthEffect, midiChainOf } from "./midi-effects.ts";
 import {
   canPasteIntoSourceTrack,
   createMidiClip,
+  createRecordedMidiClip,
   deleteSourceSpan,
   duplicateSourceSpan,
   fitMidiClipDurationQ,
@@ -563,6 +564,69 @@ describe("createMidiClip", () => {
 
   it("does nothing for a missing track", () => {
     assert.equal(createMidiClip(project([]), "nope", 0, 4, "midi"), undefined);
+  });
+});
+
+describe("createRecordedMidiClip", () => {
+  const c4 = { pitch: 60, start: 0.62, length: 0.5, velocity: 100 };
+  const g4 = { pitch: 67, start: 0.1, length: 0.5, velocity: 100 };
+  // A MIDI clip from 0 to 8 holding a C4, with its own stack.
+  const { mediaId: _media, ...earlierTiming } = span("earlier", 0, 8, {
+    trimStartSeconds: 0,
+  });
+  const earlier: SourceSpan = { ...earlierTiming, mediaPath: "", notes: [c4] };
+  const earlierStack = effect("fx", sourceClipEffectTrackId("earlier"));
+
+  it("keeps both sides of a clip it is recorded inside (#2318)", () => {
+    const patch = createRecordedMidiClip(
+      project([earlier], { effects: [earlierStack] }),
+      "t1",
+      2,
+      2,
+      [g4],
+      "take",
+    );
+    const spans = patch?.sourceSpans ?? [];
+    const rightId = spans[1]?.id ?? "";
+    assert.ok(!["earlier", "take"].includes(rightId));
+    assert.deepEqual(timing(spans), [
+      "earlier@t1:0+2q from 0s",
+      `${rightId}@t1:4+4q from 2s`,
+      "take@t1:2+2q from 0s",
+    ]);
+    // The left side keeps its C4 where it was; the take has its own notes.
+    assert.deepEqual(spans[0]?.notes, [c4]);
+    assert.deepEqual(spans[2]?.notes, [g4]);
+    // The right side sounds through a copy of the clip's stack.
+    assert.deepEqual(
+      patch?.effects
+        ?.filter((item) => item.trackId === sourceClipEffectTrackId(rightId))
+        .map((item) => item.effectName),
+      ["Colorize"],
+    );
+    assert.equal(patch?.effects?.[0], earlierStack);
+  });
+
+  it("trims a clip over one edge and removes one it covers", () => {
+    const patch = createRecordedMidiClip(
+      project([span("a", 0, 4), span("b", 6, 1)]),
+      "t1",
+      2,
+      6,
+      [],
+      "take",
+    );
+    assert.deepEqual(timing(patch?.sourceSpans), [
+      "a@t1:0+2q from 10s",
+      "take@t1:2+6q from 0s",
+    ]);
+  });
+
+  it("does nothing for a missing track", () => {
+    assert.equal(
+      createRecordedMidiClip(project([]), "nope", 0, 4, [], "take"),
+      undefined,
+    );
   });
 });
 

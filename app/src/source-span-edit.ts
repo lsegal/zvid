@@ -54,18 +54,45 @@ export function retimeSourceSpan(
 /**
  * Places `activeSpan` and trims the spans it overlaps in its source track
  * exactly as `resolveClipOverlaps` does on a layer. Other tracks are
- * unchanged.
+ * unchanged. With `splitOff`, a span it lands inside keeps both sides, as
+ * a recorded take leaves it (see `recordedTakeSplitter`).
  */
 export function resolveSourceSpanOverlaps(
   spans: SourceSpan[],
   activeSpan: SourceSpan,
   bpm: number,
+  splitOff?: (span: SourceSpan) => SourceSpan,
 ) {
   return resolveContainerOverlaps(spans, activeSpan, bpm, {
     containerOf: (span) => span.sourceTrackId,
     retime: (span, startQ, durationQ) =>
       retimeSourceSpan(span, startQ, durationQ, bpm),
+    splitOff,
   });
+}
+
+/**
+ * How recorded takes split the spans they land inside (#2318): a punch-in
+ * replaces only what the take covers, so the span keeps both sides, its
+ * right side as a new span `createId` names. `copies` lists each
+ * `[original span id, new span id]` so the new span can get the original's
+ * stack; a piece split again copies from the original too.
+ */
+export function recordedTakeSplitter(
+  createId: () => string = () => `source-span-${crypto.randomUUID()}`,
+) {
+  const copies: Array<[string, string]> = [];
+  const originOf = new Map<string, string>();
+  return {
+    copies,
+    splitOff: (span: SourceSpan): SourceSpan => {
+      const id = createId();
+      const origin = originOf.get(span.id) ?? span.id;
+      originOf.set(id, origin);
+      copies.push([origin, id]);
+      return { ...span, id };
+    },
+  };
 }
 
 /**
@@ -150,7 +177,8 @@ export function getDroppedSourceSpanStartQ(
  * Places `dropped`, new spans for one source track in drop order, back to
  * back from `startQ`, overwriting the spans they land on in that track the
  * way a moved span does, with the arrangement clips synced to match. Without
- * `startQ` they go after the track's last span instead.
+ * `startQ` they go after the track's last span instead. `splitOff` keeps
+ * both sides of a span they land inside, as for a recorded take.
  */
 export function placeDroppedSourceSpans(
   sourceSpans: SourceSpan[],
@@ -158,6 +186,7 @@ export function placeDroppedSourceSpans(
   dropped: SourceSpan[],
   startQ: number | undefined,
   bpm: number,
+  splitOff?: (span: SourceSpan) => SourceSpan,
 ) {
   const trackId = dropped[0]?.sourceTrackId ?? "";
   let insertQ = startQ ?? getSourceTrackEndQ(sourceSpans, trackId, bpm);
@@ -181,6 +210,7 @@ export function placeDroppedSourceSpans(
       [...nextSourceSpans, span],
       span,
       bpm,
+      splitOff,
     );
   }
   return {

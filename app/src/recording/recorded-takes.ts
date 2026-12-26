@@ -17,8 +17,8 @@ export type PlacedTake = {
 
 /**
  * Adds every take's media item to the session and a clip of it at its start
- * on its track, overwriting what it lands on. Takes whose track is gone are
- * left out.
+ * on its track, overwriting only what it covers: a clip it lands inside
+ * keeps both sides (#2318). Takes whose track is gone are left out.
  */
 export function addRecordedTakes(
   current: ProjectState,
@@ -35,6 +35,7 @@ export function addRecordedTakes(
       { ...next, sourceTracksLocked: false },
       [take.item],
       { kind: "track", trackId: take.trackId, startQ: take.startQ },
+      { recorded: true },
     );
     next = { ...next, ...placed };
     added.push(take.item);

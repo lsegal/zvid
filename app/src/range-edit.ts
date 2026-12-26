@@ -99,6 +99,13 @@ export type OverlapContainer<Clip extends TimedClip> = {
   containerOf: (clip: Clip) => string;
   /** `clip` cut down to `[startQ, startQ + durationQ)`, content in place. */
   retime: (clip: Clip, startQ: number, durationQ: number) => Clip;
+  /**
+   * When set, a clip the active one lands inside keeps both its uncovered
+   * sides, the right one as the copy of the clip this returns (with its own
+   * id), the way a recorded take punches in. Without it, it keeps only the
+   * longer side.
+   */
+  splitOff?: (clip: Clip) => Clip;
 };
 
 /**
@@ -137,13 +144,14 @@ export function placeClips<Clip extends RangeClip>(
 /**
  * Places `activeClip` and trims the clips it overlaps in its container, the
  * way `resolveClipOverlaps` does on a layer: each keeps its longer uncovered
- * side, and is removed when it has none. Other containers are unchanged.
+ * side (both with `splitOff`), and is removed when it has none. Other
+ * containers are unchanged.
  */
 export function resolveContainerOverlaps<Clip extends TimedClip>(
   clips: Clip[],
   activeClip: Clip,
   bpm: number,
-  { containerOf, retime }: OverlapContainer<Clip>,
+  { containerOf, retime, splitOff }: OverlapContainer<Clip>,
 ) {
   const activeEndQ = getClipEndQ(activeClip, bpm);
   const activeContainer = containerOf(activeClip);
@@ -169,6 +177,13 @@ export function resolveContainerOverlaps<Clip extends TimedClip>(
 
     if (leftDurationQ <= EPSILON && rightDurationQ <= EPSILON) {
       return [];
+    }
+
+    if (splitOff && leftDurationQ > EPSILON && rightDurationQ > EPSILON) {
+      return [
+        retime(clip, clip.startQ, leftDurationQ),
+        retime(splitOff(clip), activeEndQ, rightDurationQ),
+      ];
     }
 
     if (leftDurationQ >= rightDurationQ && leftDurationQ > EPSILON) {
