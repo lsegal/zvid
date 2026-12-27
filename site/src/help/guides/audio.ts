@@ -63,7 +63,8 @@ export const audio: Guide = {
         {
           type: "list",
           items: [
-            "If any clip on a layer has sound, the layers are what you hear and the source tracks stay quiet. Otherwise every source clip with sound plays. MIDI clips count as sound: their notes play through their instrument.",
+            "If any layer clip shows media that has audio, the layers are what you hear and the source tracks stay quiet. What counts is the media, not what you hear: a layer clip whose Gain is muted, or whose layer's **fx** switch is off, still counts. Otherwise every source clip whose media has audio plays. A MIDI clip with notes and an enabled instrument counts too: its notes play through that instrument.",
+            "The switch covers the whole timeline. One short layer clip with audio silences every source track from start to end, even where no layer clip is playing. For continuous sound, cover the rest of the timeline with layer clips too.",
             "A layer clip inherits the effects of the source track and source clip it plays. They show read-only under **From source** at the start of its Clip section; edit them on the source.",
             "FX clips change the picture only. They have no sound of their own.",
             "Hiding a track hides its picture but never changes the audio.",
