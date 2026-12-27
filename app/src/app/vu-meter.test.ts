@@ -330,6 +330,51 @@ describe("StereoMeter", () => {
     assert.equal(meter.reading().left.clipped, false);
   });
 
+  it("latches clips from the mix before the limiter when given it", () => {
+    const meter = new StereoMeter();
+    // The limiter holds the bars at full scale while the mix before it is
+    // well over: the left clip light latches from the pre-limiter samples.
+    const limited = meter.update(
+      0,
+      block(tone(1), tone(1)),
+      false,
+      block(tone(fromDb(15)), tone(0.95)),
+    );
+    assert.equal(limited.left.clipped, true);
+    assert.equal(limited.right.clipped, false);
+    near(limited.left.levelDb, 0, 1e-9);
+    // It stays latched through quieter audio and frames with no new samples.
+    const empty = new Float32Array(0);
+    meter.update(16, block(empty, empty), false, block(empty, empty));
+    meter.update(32, block(silence, silence), false, block(silence, silence));
+    assert.equal(meter.reading().left.clipped, true);
+    meter.clearClips();
+    assert.equal(meter.reading().left.clipped, false);
+  });
+
+  it("latches a clip from a pre-limiter block on a frame between blocks", () => {
+    const meter = new StereoMeter();
+    const empty = new Float32Array(0);
+    meter.update(0, block(empty, empty), false, block(silence, tone(1.1)));
+    assert.equal(meter.reading().right.clipped, true);
+    assert.equal(meter.reading().left.clipped, false);
+  });
+
+  it("never latches a clip from a mix below 0 dBFS before the limiter", () => {
+    const meter = new StereoMeter();
+    let now = 0;
+    for (const level of [0.5, 0.95, 1]) {
+      // Even a post-limiter block over full scale doesn't light it: only the
+      // mix before the limiter decides.
+      const before = block(tone(level), tone(level));
+      meter.update(now, block(tone(1.2), tone(level)), false, before);
+      now += 16;
+    }
+    meter.update(now, block(tone(1), tone(1)), false, null);
+    assert.equal(meter.reading().left.clipped, false);
+    assert.equal(meter.reading().right.clipped, false);
+  });
+
   it("decays to idle once the signal stops", () => {
     const meter = new StereoMeter();
     meter.update(0, block(tone(0.5), tone(0.5)));

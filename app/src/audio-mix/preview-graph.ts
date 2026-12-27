@@ -1,6 +1,6 @@
 // The preview mixer's output graph (see preview-mixer.ts): the master gain,
-// the limiter, the analyser and VU meter tap beside it, the preview volume,
-// and the scrub filter after it.
+// the limiter, the analyser and VU meter tap beside it (with a clip tap
+// before the limiter), the preview volume, and the scrub filter after it.
 import type { PreviewVolume } from "../app/preview-volume.ts";
 import {
   createBandAnalyser,
@@ -122,10 +122,14 @@ export function createMixGraph(
   const limiter = context.createWaveShaper();
   limiter.curve = limiterCurve();
   const meter = createMeterTap(context);
+  // The clip light reads the mix before the limiter, which never exceeds
+  // full scale (see vu-meter.ts).
+  const preLimiter = createMeterTap(context);
   const analyser = createBandAnalyser(context);
   const output = context.createGain();
   output.gain.value = volume.muted ? 0 : volume.volume;
   master.connect(headroom);
+  master.connect(preLimiter.input);
   headroom.connect(limiter);
   limiter.connect(meter.input);
   limiter.connect(analyser);
@@ -143,7 +147,14 @@ export function createMixGraph(
       playheadSeconds: playback.playheadSeconds,
     });
   };
-  return { context, master, analyser, meter: meter.tap, output, syncScrub };
+  return {
+    context,
+    master,
+    analyser,
+    meter: { ...meter.tap, preLimiter: preLimiter.tap },
+    output,
+    syncScrub,
+  };
 }
 
 // Feeds `input` to the speakers both dry and through a high-pass, the dry

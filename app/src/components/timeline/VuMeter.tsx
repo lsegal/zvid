@@ -76,6 +76,7 @@ export function VuMeter({
   const meterRef = useRef(new StereoMeter());
   const tapRef = useRef<MasterMeterTap | null>(null);
   const readerRef = useRef(new MeterTapReader());
+  const clipReaderRef = useRef(new MeterTapReader());
   const lastAriaMsRef = useRef(-Infinity);
 
   const paint = useCallback((reading: StereoReading, nowMs: number) => {
@@ -121,13 +122,23 @@ export function VuMeter({
       "(prefers-reduced-motion: reduce)",
     ).matches;
     const reader = readerRef.current;
+    const clipReader = clipReaderRef.current;
     let frame = 0;
 
     const tick = (nowMs: number) => {
       // Stopped, the meter keeps reading the tap it has until it decays.
       const tap = isPlaying ? getMeterTap() : tapRef.current;
       tapRef.current = tap;
-      const reading = meter.update(nowMs, reader.read(tap), reducedMotion);
+      // A tap with a limiter latches the clip lights from the mix before it.
+      const clipBlock = tap?.preLimiter
+        ? clipReader.read(tap.preLimiter)
+        : undefined;
+      const reading = meter.update(
+        nowMs,
+        reader.read(tap),
+        reducedMotion,
+        clipBlock,
+      );
       if (!isPlaying && meter.isIdle()) {
         lastAriaMsRef.current = -Infinity;
         paint(reading, nowMs);
