@@ -84,6 +84,13 @@ describe("getFxKind", () => {
     );
   });
 
+  it("is text for a text clip", () => {
+    assert.equal(
+      getFxKind({ ...fxClip, kind: "text" }, mediaItemsById),
+      "text",
+    );
+  });
+
   it("is undefined without a media clip", () => {
     assert.equal(getFxKind(undefined, mediaItemsById), undefined);
     assert.equal(getFxKind(fxClip, mediaItemsById), undefined);

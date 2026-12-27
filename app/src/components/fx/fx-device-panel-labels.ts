@@ -2,6 +2,7 @@
 import { isMoveEffectName } from "../../fx/effects/move/move.ts";
 import { isPinnedDevice } from "../../fx-chain";
 import type { FxDevice } from "../../fx-stack";
+import { isTextEffectName } from "../../text-style.ts";
 
 const STACK_NAMES: Record<string, string> = {
   global: "the Global stack",
@@ -11,6 +12,9 @@ const STACK_NAMES: Record<string, string> = {
 // Explains the "Not supported here" chip on a device loaded onto a stack its
 // effect isn't designed for.
 export function getUnsupportedTitle(device: FxDevice) {
+  if (device.group === "clip" && isTextEffectName(device.effectName)) {
+    return `${device.name} only draws on a text clip. Remove it, or add a text clip for the words.`;
+  }
   const stack = STACK_NAMES[device.group] ?? "a layer";
   return `${device.name} isn't designed for ${stack}. Remove it, or add it where it is supported.`;
 }

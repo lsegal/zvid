@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { migrateColorizeReactivity } from "../../project-state-compat.ts";
 import { SPACING_MAX } from "../effects/order/order.ts";
-import { GLOBAL_EFFECT_TRACK_ID } from "./clip-stacks.ts";
-import { mapSessionEffectsToDevices } from "./devices.ts";
+import { clipEffectTrackId, GLOBAL_EFFECT_TRACK_ID } from "./clip-stacks.ts";
+import { mapSessionEffectsToDevices, TEXT_OVERRIDDEN_NOTE } from "./devices.ts";
 import {
   addEffect,
   ensureLayerLayouts,
@@ -353,5 +353,60 @@ describe("Order devices", () => {
       "1",
     );
     assert.equal(device?.domain, "video");
+  });
+});
+
+describe("Text devices on a clip's stack", () => {
+  const stack = clipEffectTrackId("c1");
+  function clipDevices(effects: SessionEffect[], clipIsText?: boolean) {
+    return mapSessionEffectsToDevices(
+      effects,
+      "1",
+      "Layer 1",
+      [],
+      new Set(),
+      stack,
+      "clip",
+      [],
+      clipIsText,
+    ).filter((device) => device.group === "clip");
+  }
+
+  it("marks a Text on a clip that isn't a text clip unsupported", () => {
+    const effects = addEffect([], stack, "Text", 0, "text");
+    const [text] = clipDevices(effects, false);
+    assert.equal(text.unsupported, true);
+    assert.equal(text.warning, undefined);
+  });
+
+  it("leaves a text clip's own Text supported", () => {
+    const effects = addEffect([], stack, "Text", 0, "text");
+    const [text] = clipDevices(effects, true);
+    assert.equal(text.unsupported, undefined);
+    assert.equal(text.warning, undefined);
+  });
+
+  it("leaves a Text alone when the clip's kind is unknown", () => {
+    const effects = addEffect([], stack, "Text", 0, "text");
+    assert.equal(clipDevices(effects)[0].unsupported, undefined);
+  });
+
+  it("notes which of a text clip's Texts the clip doesn't draw", () => {
+    let effects = addEffect([], stack, "Text", 0, "own");
+    effects = addEffect(effects, stack, "Text", 1, "pasted");
+    const warnings = () =>
+      clipDevices(effects, true).map((device) => [device.id, device.warning]);
+    // The last enabled Text wins.
+    assert.deepEqual(warnings(), [
+      ["own", TEXT_OVERRIDDEN_NOTE],
+      ["pasted", undefined],
+    ]);
+    // Bypassing it brings back the clip's own, and a bypassed Text draws
+    // nothing to override.
+    effects = setEffectEnabled(effects, "pasted", false);
+    assert.deepEqual(warnings(), [
+      ["own", undefined],
+      ["pasted", undefined],
+    ]);
   });
 });

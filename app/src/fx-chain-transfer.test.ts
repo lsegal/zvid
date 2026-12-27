@@ -60,6 +60,18 @@ describe("canPlaceDevice", () => {
     assert.equal(canPlaceDevice("Text", "layer", []), false);
   });
 
+  it("places a Text only on a text clip's stack without one", () => {
+    assert.equal(canPlaceDevice("Text", "clip", [], "text"), true);
+    assert.equal(
+      canPlaceDevice("Text", "clip", [{ effectName: "Text" }], "text"),
+      false,
+    );
+    assert.equal(canPlaceDevice("Text", "clip", []), false);
+    assert.equal(canPlaceDevice("Text", "clip", [], "video"), false);
+    assert.equal(canPlaceDevice("Text", "fxClip", [], "text"), false);
+    assert.equal(canPlaceDevice("Text", "layer", [], "text"), false);
+  });
+
   it("keeps one Layout per layer", () => {
     assert.equal(canPlaceDevice("Layout", "layer", []), true);
     assert.equal(
