@@ -70,12 +70,7 @@ export function getChainClipboard({
     return (
       clipboardEffectName !== undefined &&
       editableSections.includes(group) &&
-      canPlaceDevice(
-        clipboardEffectName,
-        scopeOf(group),
-        groups[group],
-        kind,
-      )
+      canPlaceDevice(clipboardEffectName, scopeOf(group), groups[group], kind)
     );
   }
 

@@ -127,7 +127,7 @@ describe("getDeviceMenuEntries", () => {
     ]);
   });
 
-  it("disables Cut and Delete for a fixed device", () => {
+  it("disables Cut and Delete for a fixed device, and Duplicate for a Text", () => {
     const { entries } = open(device({ effectName: "Text", group: "clip" }), {
       fixed: true,
       allowed: [],
@@ -137,7 +137,7 @@ describe("getDeviceMenuEntries", () => {
       "Bypass",
       "(Cut)",
       "Copy",
-      "Duplicate",
+      "(Duplicate)",
       "(Delete)",
       "Move",
     ]);
