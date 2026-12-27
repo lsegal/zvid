@@ -4,6 +4,7 @@ import {
   type FxDeviceGroup,
   isLayoutEffectName,
 } from "../../fx-stack.ts";
+import { isTextEffectName } from "../../text-style.ts";
 
 // The device a context menu was opened on, and where.
 export type DeviceMenuState = {
@@ -108,8 +109,10 @@ export function getDeviceMenuEntries(
       type: "item",
       id: "duplicate",
       label: "Duplicate",
-      // A stack has at most one Layout.
-      disabled: isLayoutEffectName(device.effectName),
+      // A stack has at most one Layout, and a clip draws a single Text.
+      disabled:
+        isLayoutEffectName(device.effectName) ||
+        isTextEffectName(device.effectName),
       onSelect: () => duplicateDevice(device),
     },
     {

@@ -23,6 +23,8 @@ import {
   isContentEffectName,
   isLayoutEffectName,
 } from "./fx-stack.ts";
+import { TEXT_CLIP_KIND } from "./text-clip.ts";
+import { isTextEffectName } from "./text-style.ts";
 
 export const FX_COLLAPSED_STORAGE_KEY = "zvid-fx-collapsed-devices";
 
@@ -86,6 +88,7 @@ export function getFxClipName(label: string, textPreview = "") {
 // MIDI clip's (`kind` "midi") audio and, on its own stack and its track's,
 // MIDI effects. A source track without media shown on its own (`kind`
 // "midiTrack") offers MIDI effects on its stack, as no other stack does.
+// Text draws only on a text clip (`kind` "text"), which already has one.
 export function addableEffectsFor(
   group: FxEffectScope,
   kind: string | undefined = undefined,
@@ -94,7 +97,7 @@ export function addableEffectsFor(
   return FX_EFFECT_DEFINITIONS.filter(
     (definition) =>
       isListedIn(definition, group) &&
-      canPlaceDevice(definition.effectName, group, stack) &&
+      canPlaceDevice(definition.effectName, group, stack, kind) &&
       definition.scopes.includes(group) &&
       isOfferedFor(getEffectDomain(definition), group, kind),
   );
@@ -473,13 +476,22 @@ export function isFixedDevice(
 }
 
 // Whether an `effectName` device can be pasted onto a `scope` stack holding
-// `stack`: its definition must support the scope, and a stack keeps a
-// single Layout.
+// `stack`, of a clip of `kind`: its definition must support the scope, a
+// stack keeps a single Layout, and a Text goes only on a text clip's stack
+// that has none, as it draws nothing elsewhere and a clip draws one Text.
 export function canPlaceDevice(
   effectName: string,
   scope: FxEffectScope,
   stack: readonly Pick<FxDevice, "effectName">[],
+  kind: string | undefined = undefined,
 ) {
+  if (isTextEffectName(effectName)) {
+    return (
+      scope === "clip" &&
+      kind === TEXT_CLIP_KIND &&
+      !stack.some((device) => isTextEffectName(device.effectName))
+    );
+  }
   return (
     isEffectSupportedIn(effectName, scope) &&
     !(

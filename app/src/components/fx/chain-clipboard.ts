@@ -14,6 +14,9 @@ type ChainClipboardOptions = {
   groups: FxChainGroups;
   // The stacks shown with a track, which devices can be pasted onto.
   editableSections: readonly FxDeviceGroup[];
+  // The selected clip's kind, such as "text", which decides where a Text
+  // can be pasted.
+  kind?: string;
   // The effect of the cut or copied device; undefined until one is.
   clipboardEffectName: string | undefined;
   scopeOf: (group: FxDeviceGroup) => FxEffectScope;
@@ -33,6 +36,7 @@ type ChainClipboardOptions = {
 export function getChainClipboard({
   groups,
   editableSections,
+  kind,
   clipboardEffectName,
   scopeOf,
   trackIdOf,
@@ -66,7 +70,12 @@ export function getChainClipboard({
     return (
       clipboardEffectName !== undefined &&
       editableSections.includes(group) &&
-      canPlaceDevice(clipboardEffectName, scopeOf(group), groups[group])
+      canPlaceDevice(
+        clipboardEffectName,
+        scopeOf(group),
+        groups[group],
+        kind,
+      )
     );
   }
 

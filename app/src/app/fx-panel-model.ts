@@ -13,7 +13,7 @@ import {
 } from "../fx-stack.ts";
 import type { MediaItem } from "../media.ts";
 import { getClipSourcePieces } from "../source-track-content.ts";
-import { isTextClip } from "../text-clip.ts";
+import { isTextClip, TEXT_CLIP_KIND } from "../text-clip.ts";
 import { getTextPreview, resolveTextStyle } from "../text-style.ts";
 import type { SourceSelection } from "./source-selection.ts";
 import { isClipAtPlayhead } from "./timeline-math.ts";
@@ -26,11 +26,15 @@ import type {
 import { getSwatch } from "./util.ts";
 
 // Audio clips have no visual effects; that only applies while one is
-// selected, not to the layer on its own.
+// selected, not to the layer on its own. A text clip is "text", the only
+// kind whose stack takes a Text device.
 export function getFxKind(
   selectedClip: ArrangementClip | undefined,
   mediaItemsById: ReadonlyMap<string, MediaItem>,
 ) {
+  if (isTextClip(selectedClip)) {
+    return TEXT_CLIP_KIND;
+  }
   return selectedClip?.mediaId
     ? mediaItemsById.get(selectedClip.mediaId)?.kind
     : undefined;
