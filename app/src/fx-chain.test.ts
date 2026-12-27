@@ -339,7 +339,7 @@ describe("effect categories", () => {
   });
 
   it("splits each group into its categories, in a fixed order", () => {
-    const groups = groupAddableEffects(addableEffectsFor("clip"));
+    const groups = groupAddableEffects(addableEffectsFor("clip", "text"));
     assert.deepEqual(
       groups.map((group) => [
         group.label,
@@ -513,10 +513,23 @@ describe("addableEffectsFor", () => {
     assert.ok(!names("global").includes("Color"));
   });
 
-  it("offers Text, which styles text clips, on clips only", () => {
-    assert.ok(names("clip").includes("Text"));
-    assert.ok(!names("layer").includes("Text"));
-    assert.ok(!names("global").includes("Text"));
+  it("offers Text, which styles text clips, on a text clip without one only", () => {
+    const text = (
+      group: FxEffectScope,
+      kind?: string,
+      stack = [] as Pick<FxDevice, "effectName">[],
+    ) =>
+      addableEffectsFor(group, kind, stack).some(
+        (definition) => definition.effectName === "Text",
+      );
+    assert.ok(text("clip", "text"));
+    assert.ok(!text("clip", "text", [{ effectName: "Text" }]));
+    for (const kind of [undefined, "video", "image", "fill"]) {
+      assert.ok(!text("clip", kind), `Text offered on a ${kind} clip`);
+    }
+    assert.ok(!text("fxClip"));
+    assert.ok(!text("layer", "text"));
+    assert.ok(!text("global", "text"));
   });
 
   it("offers Mask on layers, clips and FX clips", () => {

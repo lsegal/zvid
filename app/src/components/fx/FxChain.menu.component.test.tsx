@@ -116,6 +116,19 @@ describe("FX chain context menus", { timeout: 60_000 }, () => {
     }
   });
 
+  test("a copied Text doesn't paste onto a clip that has one", async () => {
+    await setUp();
+
+    await openDeviceMenu("clip", "Text");
+    await userEvent.click(item("Copy"));
+    await expect.poll(chainStatus).toBe("Copied Text");
+
+    const clip = await openStackMenu("Add device to this clip", "Clip");
+    await expect
+      .element(clip.getByRole("menuitem", { name: "Paste" }))
+      .toBeDisabled();
+  });
+
   test("copy and cut paste onto the right-clicked stack only", async () => {
     await setUp();
 

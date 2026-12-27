@@ -339,6 +339,7 @@ export function FxChain({
   const clipboard = getChainClipboard({
     groups,
     editableSections: movableSections,
+    kind,
     clipboardEffectName,
     scopeOf,
     trackIdOf: actions.trackIdOf,

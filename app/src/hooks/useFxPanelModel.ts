@@ -27,6 +27,7 @@ import {
 import type { MediaItem } from "../media";
 import { getMidiPanelModel, midiReactiveOnsets } from "../midi-panel-model.ts";
 import { resolveRenderClips } from "../render-clips.ts";
+import { isTextClip } from "../text-clip.ts";
 import { getMissingFonts, subscribeFonts } from "../text-fonts.ts";
 
 export type FxPanelModelInputs = {
@@ -148,6 +149,11 @@ export function useFxPanelModel({
       ? undefined
       : clipEffectTrackId(fxClipId);
   const fxClipName = sourceStacks ? sourceStacks.clipName : fxClip?.name;
+  // A Text device draws only on a text clip's stack.
+  const fxClipIsText =
+    fxClipTrackId === undefined
+      ? undefined
+      : !sourceStacks && isTextClip(selectedClip);
   const fxDevices = useMemo(
     () =>
       fxLayerTrackId
@@ -160,9 +166,11 @@ export function useFxPanelModel({
             fxClipTrackId,
             fxClipScope,
             fxClipLayerIds,
+            fxClipIsText,
           )
         : [],
     [
+      fxClipIsText,
       effects,
       fxClipLayerIds,
       fxClipScope,

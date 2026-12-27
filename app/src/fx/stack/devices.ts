@@ -9,6 +9,7 @@ import {
   getFallbackParameterDefinition,
   isEffectSupportedIn,
 } from "../../fx-registry.ts";
+import { isTextEffectName } from "../../text-style.ts";
 import { GLOBAL_EFFECT_TRACK_ID, getTrackGroup } from "./clip-stacks.ts";
 import {
   describeHiddenLayers,
@@ -170,6 +171,9 @@ export function mapSessionEffectsToDevices(
   // Ids of the layers beneath the selected FX clip at the playhead, for the
   // grid warning of an Order on its stack.
   clipLayerIds: readonly string[] = [],
+  // Whether the selected clip is a text clip, the only kind a Text draws
+  // on; left undefined when unknown, which marks no Text.
+  clipIsText?: boolean,
 ) {
   const layerDevices = effects
     .filter((effect) => laneId !== undefined && effect.trackId === laneId)
@@ -177,21 +181,56 @@ export function mapSessionEffectsToDevices(
   const globalDevices = effects
     .filter((effect) => effect.trackId === GLOBAL_EFFECT_TRACK_ID)
     .map((effect) => toDevice(effect, layerName, activeLayerIds));
-  const clipDevices = effects
-    .filter((effect) => effect.trackId === clipTrackId)
-    .map((effect, index) => {
-      const device = toDevice(
-        effect,
-        layerName,
-        clipScope === "fxClip" ? clipLayerIds : [],
-        missingFonts,
-        clipScope,
-      );
+  const clipEffects = effects.filter(
+    (effect) => effect.trackId === clipTrackId,
+  );
+  // The Text a text clip draws: its last enabled one.
+  const drawnText = clipEffects.findLast(
+    (effect) => effect.enabled !== false && isTextEffectName(effect.effectName),
+  );
+  const clipDevices = clipEffects
+    .map((effect) =>
+      markTextDevice(
+        toDevice(
+          effect,
+          layerName,
+          clipScope === "fxClip" ? clipLayerIds : [],
+          missingFonts,
+          clipScope,
+        ),
+        clipIsText,
+        drawnText,
+      ),
+    )
+    .map((device, index) =>
       // An FX clip arranges the layers beneath it before any of its other
       // effects run, wherever its Order sits in the stack.
-      return clipScope === "fxClip" && isLateOrder(device, index)
+      clipScope === "fxClip" && isLateOrder(device, index)
         ? { ...device, warning: ORDER_RUNS_FIRST_NOTE }
-        : device;
-    });
+        : device,
+    );
   return [...layerDevices, ...globalDevices, ...clipDevices];
+}
+
+// Shown on a text clip's Text that another, later enabled Text overrides.
+export const TEXT_OVERRIDDEN_NOTE =
+  "Not drawn: the clip shows its last enabled Text";
+
+// A Text on a clip's stack draws only on a text clip, and only the last
+// enabled one there: one elsewhere is unsupported, and a text clip's other
+// enabled ones say they aren't drawn.
+function markTextDevice(
+  device: FxDevice,
+  clipIsText: boolean | undefined,
+  drawnText: SessionEffect | undefined,
+): FxDevice {
+  if (clipIsText === undefined || !isTextEffectName(device.effectName)) {
+    return device;
+  }
+  if (!clipIsText) {
+    return { ...device, unsupported: true };
+  }
+  return device.enabled && device.id !== drawnText?.id && !device.warning
+    ? { ...device, warning: TEXT_OVERRIDDEN_NOTE }
+    : device;
 }
