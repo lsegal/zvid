@@ -125,6 +125,10 @@ export const audio: Guide = {
               "Copy or cut it",
               "Right-click the title for Cut, Copy and Duplicate, then right-click an empty part of a stack and choose **Paste**.",
             ],
+            [
+              "Copy a clip's content device",
+              "A text clip's **Text** device and a fill clip's **Color** device are part of the clip itself, and stay first in its Clip stack. They can't be cut, deleted, reordered or moved to another stack, and no device can go ahead of them, but **Copy** still works. A copied Text pastes only onto a text clip that has none; see [Text and titles](../video/#text).",
+            ],
             ["Reset a knob", "Double-click the knob or fader."],
             [
               "Type a value",

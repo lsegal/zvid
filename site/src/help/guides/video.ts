@@ -259,6 +259,10 @@ export const video: Guide = {
           text: "A text clip's **Text** device holds the words and every style control. Double-click the text in the preview (or select it and press [[Enter]]) to type right on the canvas. [[Enter]] adds a line, [[Esc]] or [[⌘/Ctrl]] + [[Enter]] finishes, [[⌘/Ctrl]] + [[B]], [[I]], [[U]] toggle bold, italic and underline, and [[⌘/Ctrl]] + [[Shift]] + [[>]] or [[<]] changes the size.",
         },
         {
+          type: "p",
+          text: "A Text device only draws on a text clip, so the Add menu offers **Text** nowhere else, and **Paste** and **Duplicate** won't add a second one. A Text left on another kind of clip, such as from an older session, shows **Not supported here**. If a text clip has more than one enabled Text, it draws the **last** one, which also names its timeline card, and the others say **Not drawn**. Bypass the last Text to fall back to the one before it.",
+        },
+        {
           type: "figure",
           shot: "video-text-edit",
           alt: "Typing Hello, zvid directly on the preview canvas.",
