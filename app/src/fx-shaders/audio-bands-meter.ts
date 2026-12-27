@@ -1,6 +1,14 @@
+// A pair of analysers, one per channel of a stereo signal.
+export type StereoAnalysers = { left: AnalyserNode; right: AnalyserNode };
+
 // The program mix's left and right channels, before the preview volume, for
-// the transport bar's VU meter. A mono mix reads the same on both.
-export type MasterMeterTap = { left: AnalyserNode; right: AnalyserNode };
+// the transport bar's VU meter. A mono mix reads the same on both. When the
+// mix ends in a limiter, `preLimiter` reads the same mix before it: the
+// limiter never lets the mix past full scale, so only there can the clip
+// light see it go over 0 dB.
+export type MasterMeterTap = StereoAnalysers & {
+  preLimiter?: StereoAnalysers;
+};
 
 // The meter reads only the samples that arrived since its last frame, so
 // each analyser keeps enough for frames this far apart: well past a 30 fps
@@ -31,5 +39,5 @@ export function createMeterTap(context: BaseAudioContext) {
     splitter.connect(analyser, channel);
     return analyser;
   });
-  return { input, tap: { left, right } as MasterMeterTap };
+  return { input, tap: { left, right } as StereoAnalysers };
 }

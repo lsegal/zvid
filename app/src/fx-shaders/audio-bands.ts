@@ -22,6 +22,7 @@ export {
   createMeterTap,
   type MasterMeterTap,
   meterFftSize,
+  type StereoAnalysers,
 } from "./audio-bands-meter.ts";
 export {
   createBandAnalyser,

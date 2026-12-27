@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { zvid } from "./control-surface.ts";
 
 // Stays in Playwright: it meters the app's real mixer playing imported
 // clips through their Gains and the preview volume.
@@ -199,6 +200,51 @@ test("the preview volume changes neither the bars nor the readout", async ({
   const muted = await settledLevels(page);
   expectNear(muted.bar, full.bar);
   expectNear(muted.readout, full.readout);
+});
+
+test("the clip light latches while the limiter holds the mix under 0 dB", async ({
+  page,
+}) => {
+  const clipped = page.locator(".vu-meter__channel.is-clipped");
+  await page.getByRole("button", { name: "Play timeline" }).click();
+  await expect.poll(() => readoutDb(page)).toBeGreaterThan(-30);
+
+  // A clip Gain of +10 dB puts the -12 dBFS tone at -2 dBFS: loud, but the
+  // mix stays under full scale before the limiter, so nothing latches.
+  await setClipGain(page, "10");
+  await expect.poll(() => barDb(page)).toBeGreaterThan(TONE_DB + 6);
+  const loud = await settledLevels(page);
+  expect(loud.bar).toBeLessThan(0);
+  await expect(clipped).toHaveCount(0);
+
+  // A Global Gain of +10 dB drives the mix to +8 dBFS before the limiter.
+  // The limiter holds the bars at full scale, but both clip lights latch.
+  const { id } = await zvid<{ id: string }>(page, "add_effect", {
+    effectName: "Gain",
+    target: "global",
+  });
+  await zvid(page, "set_effect_parameter", {
+    effectId: id,
+    key: "Gain",
+    value: 10,
+  });
+  await expect(clipped).toHaveCount(2, { timeout: 10_000 });
+  const limited = await settledLevels(page);
+  expect(limited.bar).toBeLessThanOrEqual(0);
+  expect(limited.bar).toBeGreaterThan(-1);
+
+  // Back under full scale, the lights stay latched until clicked.
+  await zvid(page, "set_effect_parameter", {
+    effectId: id,
+    key: "Gain",
+    value: 0,
+  });
+  await expect.poll(() => barDb(page)).toBeLessThan(-1);
+  await expect(clipped).toHaveCount(2);
+  await page.getByRole("button", { name: "Clear clip indicators" }).click();
+  await expect(clipped).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(clipped).toHaveCount(0);
 });
 
 test("with nothing contributing to the mix the meter reads empty", async ({

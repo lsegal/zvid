@@ -285,11 +285,20 @@ export class StereoMeter {
   // is nothing to measure. The bars follow the loudest of those samples.
   // Audio arrives in blocks, so a frame can fall between two and have no
   // new samples; the meter then stays as it is until the next one.
+  //
+  // `clipBlock`, when given, holds the same mix's samples before the master
+  // limiter, which never lets `block` past full scale: the clip lights then
+  // latch from it, marking a mix the limiter is holding down. Without it they
+  // latch from `block`.
   update(
     nowMs: number,
     block: MeterBlock | null,
     reducedMotion = false,
+    clipBlock?: MeterBlock | null,
   ): StereoReading {
+    if (clipBlock !== undefined) {
+      this.latchClips(clipBlock);
+    }
     if (block && !block.channels[0].length) {
       return this.reading();
     }
@@ -308,7 +317,7 @@ export class StereoMeter {
       return {
         levelDb,
         hold: holdPeak(channel.hold, levelDb, nowMs, elapsedMs, reducedMotion),
-        clipped: channel.clipped || peakDb > 0,
+        clipped: channel.clipped || (clipBlock === undefined && peakDb > 0),
       };
     });
     if (block) {
@@ -337,6 +346,18 @@ export class StereoMeter {
           channel.levelDb === -Infinity && channel.hold.db === -Infinity,
       )
     );
+  }
+
+  // Latches each channel whose samples in `block` go over full scale.
+  private latchClips(block: MeterBlock | null) {
+    if (!block) {
+      return;
+    }
+    this.channels.forEach((channel, index) => {
+      if (samplePeak(block.channels[index]) > 1) {
+        channel.clipped = true;
+      }
+    });
   }
 
   clearClips() {
