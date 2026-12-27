@@ -317,8 +317,7 @@ export class StereoMeter {
       return {
         levelDb,
         hold: holdPeak(channel.hold, levelDb, nowMs, elapsedMs, reducedMotion),
-        clipped:
-          channel.clipped || (clipBlock === undefined && peakDb > 0),
+        clipped: channel.clipped || (clipBlock === undefined && peakDb > 0),
       };
     });
     if (block) {
