@@ -98,7 +98,7 @@ async function openSession(page: Page, amplitude = TONE) {
 // Puts beats 0–2 of the 660 Hz source on a new layer of its own.
 async function addLayerClip(page: Page, high: SourceClip) {
   const layer = await zvid<Layer>(page, "add_layer", { name: "Sound" });
-  const clip = await zvid<{ id: string }>(page, "add_clip", {
+  const { clip } = await zvid<{ clip: { id: string } }>(page, "add_clip", {
     kind: "media",
     layerId: layer.id,
     startBeats: 0,
