@@ -43,9 +43,7 @@ async function placeOf(page: Page, effectId: string) {
 }
 
 async function effectById(page: Page, effectId: string) {
-  return (await session(page)).effects.find(
-    (effect) => effect.id === effectId,
-  );
+  return (await session(page)).effects.find((effect) => effect.id === effectId);
 }
 
 // The effect ids on one stack, in order.
@@ -213,9 +211,7 @@ test("Delete removes a device, and Undo puts it back on the same stack", async (
   await expectUndo(page, "Remove Compressor");
 
   await page.keyboard.press("Control+z");
-  await expect
-    .poll(() => stackIds(page, "layer", AUDIO_LAYER))
-    .toEqual(before);
+  await expect.poll(() => stackIds(page, "layer", AUDIO_LAYER)).toEqual(before);
   await expect(deviceTitle(page, compressor.id)).toBeVisible();
 });
 
