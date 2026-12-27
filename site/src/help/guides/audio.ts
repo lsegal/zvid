@@ -37,7 +37,7 @@ export const audio: Guide = {
       blocks: [
         {
           type: "p",
-          text: "zvid mixes like a console. Each clip runs through its own effects, the clips on a layer or source track are summed into that row's bus, and every bus is summed into the master, which runs the **Global** stack. A fixed soft limiter sits at the very end so the mix never goes over 0 dBFS.",
+          text: "zvid mixes like a console. Each clip runs through its own effects, the clips on a layer or source track are summed into that row's bus, and every bus is summed into the master, which runs the **Global** stack. A fixed soft limiter sits at the very end and holds the mix at or below 0 dBFS. Lossy exports such as MP4 (AAC) can still decode slightly above full scale, so leave some headroom when a mix leans hard on the limiter.",
         },
         {
           type: "table",
@@ -455,7 +455,7 @@ export const audio: Guide = {
         { type: "h3", text: "Level meters" },
         {
           type: "p",
-          text: "The transport bar's meter reads the finished mix, after every Gain and the master limiter but before your preview volume. Bars show each channel's peak from −60 to +6 dB, a hold line marks the recent peak for 1.5 seconds, and the readout shows the RMS level (\"-inf dB\" in silence). A clip light latches whenever a channel goes over 0 dB; click it to clear.",
+          text: "The transport bar's meter reads the finished mix, after every Gain and the master limiter but before your preview volume. Bars show each channel's peak from −60 to +6 dB, a hold line marks the recent peak for 1.5 seconds, and the readout shows the RMS level (\"-inf dB\" in silence). A clip light latches whenever a channel goes over 0 dB before the master limiter, which means the limiter is holding the mix down; click it to clear.",
         },
         {
           type: "figure",
