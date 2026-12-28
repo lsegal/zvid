@@ -879,10 +879,14 @@ async function tryOpenSample(page: Page, label: string) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
-// Clicks the Sessions drawer entry; a disabled entry ignores the click.
+// Clicks Sessions drawer entry `index`, unless it is disabled, the way a
+// user can't click it.
 async function tryOpenEntry(page: Page, index: number) {
   await showSessions(page);
-  await sessionEntries(page).nth(index).click({ force: true });
+  const entry = sessionEntries(page).nth(index);
+  if (await entry.isEnabled()) {
+    await entry.click();
+  }
 }
 
 // The shared project, the host's Undo and the share are all untouched.
