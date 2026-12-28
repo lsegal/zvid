@@ -9,6 +9,7 @@ import {
 import {
   hasUnsavedSessionChanges,
   isPristineProjectHistory,
+  OPEN_WHILE_COLLABORATING_REASON,
 } from "../app/new-session.ts";
 import type { ProjectState } from "../app/types.ts";
 import { logClient } from "../app/util.ts";
@@ -40,6 +41,9 @@ export type SessionLibraryInputs = {
   openWorkspaceSession: (session: SavedWorkspaceSession) => void;
   flushWorkspaceSession: () => Promise<void>;
   refuseReadOnlyEdit: () => boolean;
+  // Off while sharing or joined: opening an entry would replace every
+  // peer's project (#2338).
+  canOpenEntries: boolean;
   setStatus: (message: string) => void;
 };
 
@@ -68,6 +72,7 @@ export function useSessionLibrary({
   openWorkspaceSession,
   flushWorkspaceSession,
   refuseReadOnlyEdit,
+  canOpenEntries,
   setStatus,
 }: SessionLibraryInputs) {
   const [entries, setEntries] = useState<SessionLibrarySummary[]>([]);
@@ -89,6 +94,7 @@ export function useSessionLibrary({
     openWorkspaceSession,
     flushWorkspaceSession,
     refuseReadOnlyEdit,
+    canOpenEntries,
     setStatus,
   });
   latest.current = {
@@ -99,8 +105,18 @@ export function useSessionLibrary({
     openWorkspaceSession,
     flushWorkspaceSession,
     refuseReadOnlyEdit,
+    canOpenEntries,
     setStatus,
   };
+
+  // Refuses an open that would replace a shared project.
+  function refuseOpen() {
+    if (!latest.current.canOpenEntries) {
+      latest.current.setStatus(OPEN_WHILE_COLLABORATING_REASON);
+      return true;
+    }
+    return latest.current.refuseReadOnlyEdit();
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -227,7 +243,7 @@ export function useSessionLibrary({
   // A click on an entry opens it, first asking what to do with unsaved
   // changes to the open session.
   function openEntry(summary: SessionLibrarySummary) {
-    if (latest.current.refuseReadOnlyEdit()) {
+    if (refuseOpen()) {
       return;
     }
     const { projectHistory, hasUnsavedChanges } = latest.current;
@@ -245,6 +261,10 @@ export function useSessionLibrary({
       return;
     }
     if (choice === "save" && !(await saveToLibrary())) {
+      return;
+    }
+    // Sharing may have started while the prompt was open.
+    if (refuseOpen()) {
       return;
     }
     await openNow(summary);
@@ -335,6 +355,7 @@ export function useSessionLibrary({
     entries,
     currentEntryId: libraryId,
     saveToLibrary,
+    canOpenEntries,
     openEntry,
     pendingOpen,
     resolvePendingOpen,

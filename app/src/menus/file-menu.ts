@@ -1,6 +1,7 @@
 // The File menu, built as context-menu entries so the desktop menubar and
 // the phone's More sheet show the same items.
 import type { Dispatch, SetStateAction } from "react";
+import { OPEN_WHILE_COLLABORATING_REASON } from "../app/new-session.ts";
 import type { ContextMenuEntry } from "../context-menu.ts";
 import { SAMPLE_CHOICES, type SampleId } from "../sample/samples.ts";
 import { type Theme, themeMenuItem } from "../theme.ts";
@@ -8,6 +9,8 @@ import { type Theme, themeMenuItem } from "../theme.ts";
 type SetOpen = Dispatch<SetStateAction<boolean>>;
 
 export type FileMenuInputs = {
+  // Off while sharing or joined: New Session and File › Open would replace
+  // every peer's project.
   canStartNewSession: boolean;
   handleNewSession: () => void;
   handleOpenSession: () => Promise<unknown>;
@@ -47,6 +50,11 @@ export function buildFileMenuEntries(
   shortcuts: { newSession?: string; save?: string } = {},
 ): ContextMenuEntry[] {
   const { collaboration, offlineMedia } = inputs;
+  const replacesShare = !inputs.canStartNewSession;
+  const openBlocked = {
+    disabled: replacesShare,
+    title: replacesShare ? OPEN_WHILE_COLLABORATING_REASON : undefined,
+  };
   return [
     {
       type: "item",
@@ -65,6 +73,7 @@ export function buildFileMenuEntries(
           type: "item",
           id: "open-session",
           label: "Session…",
+          ...openBlocked,
           onSelect: () => void inputs.handleOpenSession(),
         },
         {
@@ -75,6 +84,7 @@ export function buildFileMenuEntries(
             type: "item",
             id: `open-sample-${id}`,
             label,
+            ...openBlocked,
             onSelect: () => inputs.sample.openSample(id),
           })),
         },

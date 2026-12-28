@@ -341,6 +341,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
   });
   const sessionFiles = useSessionFiles({
     boot,
+    collaborationMode,
     store,
     selection,
     media,
@@ -360,6 +361,7 @@ function App({ boot }: { boot: WorkspaceBoot }) {
     openWorkspaceSession: workspace.openWorkspaceSession,
     flushWorkspaceSession: workspace.flushWorkspaceSession,
     refuseReadOnlyEdit,
+    canOpenEntries: collaborationMode === "idle",
     setStatus,
   });
   const newSession = useNewSession({

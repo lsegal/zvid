@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { OPEN_WHILE_COLLABORATING_REASON } from "../app/new-session.ts";
 import type { ContextMenuEntry } from "../context-menu.ts";
 import {
   buildFileMenuEntries,
@@ -90,7 +91,12 @@ describe("File menu", () => {
     );
     assert.deepEqual(outline(entries), [
       "New Session (disabled)",
-      { Open: ["Session…", { Samples: ["Default", "MIDI"] }] },
+      {
+        Open: [
+          "Session… (disabled)",
+          { Samples: ["Default (disabled)", "MIDI (disabled)"] },
+        ],
+      },
       "Import Media",
       "Locate Offline Media…",
       "Media Storage…",
@@ -103,6 +109,25 @@ describe("File menu", () => {
       "Save",
       { Export: ["Video… (disabled)", "Project…"] },
     ]);
+  });
+
+  // Opening a session or sample while sharing or joined would replace
+  // every peer's project (#2338).
+  it("says why Open is off while sharing or joined", () => {
+    const open = item(
+      buildFileMenuEntries(inputs({ canStartNewSession: false })),
+      "open",
+    );
+    const session = item(open.submenu ?? [], "open-session");
+    const samples = item(open.submenu ?? [], "open-samples");
+    const midi = item(samples.submenu ?? [], "open-sample-midi");
+    assert.equal(session.title, OPEN_WHILE_COLLABORATING_REASON);
+    assert.equal(midi.title, OPEN_WHILE_COLLABORATING_REASON);
+
+    const idle = item(buildFileMenuEntries(inputs()), "open");
+    const idleSession = item(idle.submenu ?? [], "open-session");
+    assert.equal(idleSession.disabled, false);
+    assert.equal(idleSession.title, undefined);
   });
 
   it("switches to the other theme", () => {

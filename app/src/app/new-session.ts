@@ -51,3 +51,9 @@ export function isNewSessionShortcut(
     matchesShortcutKey(NEW_SESSION_SHORTCUT, event)
   );
 }
+
+// Opening another session or a sample while sharing or joined would
+// replace every peer's project, so those entry points refuse, as New
+// Session does (#2338).
+export const OPEN_WHILE_COLLABORATING_REASON =
+  "Stop sharing or disconnect to open another session. Opening one now would replace everyone's project.";

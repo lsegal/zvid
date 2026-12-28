@@ -9,6 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { OPEN_WHILE_COLLABORATING_REASON } from "../../app/new-session.ts";
 import type { ContextMenuEntry, MenuPoint } from "../../context-menu.ts";
 import type { SessionLibraryState } from "../../hooks/useSessionLibrary.ts";
 import {
@@ -77,6 +78,10 @@ export function SessionsTab({ library, closeButton }: SessionsTabProps) {
         type: "item",
         id: "open",
         label: "Open",
+        disabled: !library.canOpenEntries,
+        title: library.canOpenEntries
+          ? undefined
+          : OPEN_WHILE_COLLABORATING_REASON,
         onSelect: () => library.openEntry(entry),
       },
       { type: "separator" },
@@ -144,7 +149,11 @@ export function SessionsTab({ library, closeButton }: SessionsTabProps) {
               setRenamingId(entry.id);
             }
           }}
-          title={`Open ${entry.name}`}
+          title={
+            library.canOpenEntries
+              ? `Open ${entry.name}`
+              : OPEN_WHILE_COLLABORATING_REASON
+          }
           type="button"
         >
           {icon}

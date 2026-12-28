@@ -1,5 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
-import { isPristineProjectHistory } from "../app/new-session.ts";
+import {
+  isPristineProjectHistory,
+  OPEN_WHILE_COLLABORATING_REASON,
+} from "../app/new-session.ts";
+import type { CollaborationMode } from "../app/types.ts";
 import type { WorkspaceBoot } from "../app/workspace-types.ts";
 import type { AppMedia } from "./useAppMedia.ts";
 import type { ProjectStore } from "./useProjectStore.ts";
@@ -10,6 +14,7 @@ import type { WorkspaceSession } from "./useWorkspaceSession.ts";
 
 export type SessionFilesInputs = {
   boot: WorkspaceBoot;
+  collaborationMode: CollaborationMode;
   store: Pick<
     ProjectStore,
     | "projectHistory"
@@ -54,6 +59,7 @@ export type SessionFilesInputs = {
 // bundled sample (useSampleProject).
 export function useSessionFiles({
   boot,
+  collaborationMode,
   store,
   selection,
   media,
@@ -93,14 +99,33 @@ export function useSessionFiles({
     setHasUnsavedChanges: store.setHasUnsavedChanges,
     setStatus,
   });
+  // File › Open › Session… and Samples replace the whole project, which
+  // while sharing or joined would replace every peer's (#2338).
+  function refuseOpen() {
+    if (collaborationMode !== "idle") {
+      setStatus(OPEN_WHILE_COLLABORATING_REASON);
+      return true;
+    }
+    return refuseReadOnlyEdit();
+  }
   const sample = useSampleProject({
     boot,
     isPristine: () => isPristineProjectHistory(projectHistory),
-    refuseReadOnlyEdit,
+    refuseReadOnlyEdit: refuseOpen,
     openSamplePayload: sessionIO.openSamplePayload,
     setLayersCollapsed,
     setStatus,
   });
 
-  return { ...sessionIO, sample };
+  return {
+    ...sessionIO,
+    handleOpenSession: async () => {
+      if (collaborationMode !== "idle") {
+        setStatus(OPEN_WHILE_COLLABORATING_REASON);
+        return;
+      }
+      await sessionIO.handleOpenSession();
+    },
+    sample,
+  };
 }
