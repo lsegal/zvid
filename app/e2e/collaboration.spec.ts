@@ -522,9 +522,9 @@ test("a guest can't open another session or a sample while joined", async ({
   await expect(layerNames(guest)).toHaveText(hostLayers);
   await expect(layerNames(host)).toHaveText(hostLayers);
   await host.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await expect(
-    host.getByRole("menuitem", { name: "Undo", exact: true }),
-  ).not.toHaveAttribute("aria-disabled", "true");
+  const undo = host.getByRole("menuitem", { name: /^Undo Rename Layer 1/ });
+  await expect(undo).toBeVisible();
+  await expect(undo).not.toHaveAttribute("aria-disabled", "true");
 });
 
 async function disconnectFromShare(page: Page) {
