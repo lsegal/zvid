@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { createNewSessionHistory } from "../../app/new-session.ts";
+import {
+  createNewSessionHistory,
+  OPEN_WHILE_COLLABORATING_REASON,
+} from "../../app/new-session.ts";
 import type { SavedWorkspaceSession } from "../../app/workspace-types.ts";
 import { useSessionLibrary } from "../../hooks/useSessionLibrary.ts";
 import { getSessionLibraryStore } from "../../session-library.ts";
@@ -16,8 +19,17 @@ const noop = () => {};
 
 // The app's wiring of the library hook to the tab and its dialogs, over a
 // blank session with nothing unsaved, inside the open drawer that
-// media-drawer.css styles.
-function SessionsHost() {
+// media-drawer.css styles. `canOpenEntries` is off while sharing or joined;
+// opens and status messages are reported through the callbacks.
+function SessionsHost({
+  canOpenEntries = true,
+  onOpen = noop,
+  onStatus = noop,
+}: {
+  canOpenEntries?: boolean;
+  onOpen?: (session: SavedWorkspaceSession) => void;
+  onStatus?: (message: string) => void;
+}) {
   const library = useSessionLibrary({
     projectHistory: createNewSessionHistory(),
     hasUnsavedChanges: false,
@@ -27,10 +39,11 @@ function SessionsHost() {
     readWorkspaceSession: () => {
       throw new Error("not saving in this test");
     },
-    openWorkspaceSession: (_session: SavedWorkspaceSession) => {},
+    openWorkspaceSession: onOpen,
     flushWorkspaceSession: async () => {},
     refuseReadOnlyEdit: () => false,
-    setStatus: noop,
+    canOpenEntries,
+    setStatus: onStatus,
   });
   return (
     <>
@@ -112,5 +125,43 @@ describe("SessionsTab", () => {
 
     // What a reload would list.
     expect(await storedNames()).toEqual(["Demo"]);
+  });
+
+  // Opening an entry while sharing or joined would replace every peer's
+  // project (#2338).
+  test("entries don't open while sharing or joined", async () => {
+    const now = Date.now();
+    await getSessionLibraryStore().put({
+      id: "saved-1",
+      name: "Guest own",
+      createdAt: now,
+      updatedAt: now,
+      clipCount: 0,
+      payload: "{}",
+    });
+    const opened: SavedWorkspaceSession[] = [];
+    const statuses: string[] = [];
+    await render(
+      <SessionsHost
+        canOpenEntries={false}
+        onOpen={(session) => opened.push(session)}
+        onStatus={(message) => statuses.push(message)}
+      />,
+    );
+    await expect.element(entry("Guest own")).toBeVisible();
+    await expect
+      .element(entry("Guest own"))
+      .toHaveAttribute("title", OPEN_WHILE_COLLABORATING_REASON);
+
+    await entry("Guest own").click();
+    expect(opened).toEqual([]);
+    expect(statuses).toEqual([OPEN_WHILE_COLLABORATING_REASON]);
+
+    await entry("Guest own").click({ button: "right" });
+    await expect
+      .element(page.getByRole("menuitem", { name: "Open", exact: true }))
+      .toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+    expect(opened).toEqual([]);
   });
 });

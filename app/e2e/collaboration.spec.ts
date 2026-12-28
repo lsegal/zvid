@@ -465,6 +465,68 @@ test("New Session is off while sharing", async ({ browser }) => {
   ).toHaveAttribute("aria-disabled", "true");
 });
 
+// Opening another session or a sample would replace every peer's project
+// and the host's Undo history (#2338).
+test("a guest can't open another session or a sample while joined", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const host = await openApp(browser);
+  await addLayers(host);
+  await renameLayer(host, "1", "Host layer");
+  const hostLayers = ["Host layer", "Layer 2", "Layer 3"];
+  const invitePath = await startSharing(host);
+
+  // The guest has a saved session of its own in Sessions.
+  const guest = await openApp(browser);
+  await renameLayer(guest, "1", "Guest own");
+  await guest.keyboard.press("ControlOrMeta+s");
+  await expect(
+    guest.getByText("Saved Untitled Session to Sessions."),
+  ).toBeVisible();
+  await guest.goto(invitePath);
+  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
+    timeout: 30_000,
+  });
+  await expect(layerNames(guest)).toHaveText(hostLayers);
+
+  // File › Open › Session… and Samples are off, with the reason.
+  await guest.getByRole("menuitem", { name: "File", exact: true }).click();
+  await guest.getByRole("menuitem", { name: "Open", exact: true }).hover();
+  const openSession = guest.getByRole("menuitem", {
+    name: "Session…",
+    exact: true,
+  });
+  await expect(openSession).toHaveAttribute("aria-disabled", "true");
+  await expect(openSession).toHaveAttribute("title", /Stop sharing/);
+  await guest.getByRole("menuitem", { name: "Samples", exact: true }).hover();
+  await expect(
+    guest.getByRole("menuitem", { name: "MIDI", exact: true }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await guest.keyboard.press("Escape");
+  await guest.keyboard.press("Escape");
+  await guest.keyboard.press("Escape");
+
+  // A Sessions entry refuses to open and says why.
+  await guest.getByRole("button", { name: "Sessions", exact: true }).click();
+  await guest
+    .getByRole("list", { name: "Sessions" })
+    .getByRole("button")
+    .first()
+    .click();
+  await expect(guest.locator(".status-bar__message")).toContainText(
+    "Stop sharing or disconnect to open another session.",
+  );
+
+  // Both peers keep the host's project, and the host can still undo.
+  await expect(layerNames(guest)).toHaveText(hostLayers);
+  await expect(layerNames(host)).toHaveText(hostLayers);
+  await host.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const undo = host.getByRole("menuitem", { name: /^Undo Rename Layer 1/ });
+  await expect(undo).toBeVisible();
+  await expect(undo).not.toHaveAttribute("aria-disabled", "true");
+});
+
 async function disconnectFromShare(page: Page) {
   await page.getByRole("menuitem", { name: "File", exact: true }).click();
   await page
