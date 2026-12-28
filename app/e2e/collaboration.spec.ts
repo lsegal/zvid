@@ -7,6 +7,7 @@ import {
   test,
 } from "@playwright/test";
 import { addLayers } from "./layers.ts";
+import { waitForSave } from "./saved-session.ts";
 import { startSignalingServer } from "./signaling-server.ts";
 
 // Playwright, not a component test: it shares a session between two browser
@@ -821,5 +822,185 @@ test("edits saved after Disconnect from Share survive a reload", async ({
   await guest.reload();
   await expect(layerNames(guest)).toHaveText(["Edited after disconnect"]);
   // The host never received the guest's own session.
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
+});
+
+function sessionEntries(page: Page) {
+  return page
+    .getByRole("complementary", { name: "Sessions" })
+    .getByRole("list", { name: "Sessions" })
+    .getByRole("button");
+}
+
+async function showSessions(page: Page) {
+  if (!(await sessionEntries(page).first().isVisible())) {
+    await page.getByRole("button", { name: "Sessions", exact: true }).click();
+  }
+  await expect(sessionEntries(page).first()).toBeVisible();
+}
+
+// A host that renamed Layer 1 to "Host layer" after sharing, so it has Undo
+// history, and a guest with its own saved session ("Guest own") that joined.
+async function joinWithSavedGuest(browser: Browser) {
+  const host = await openApp(browser);
+  const invitePath = await startSharing(host);
+  await renameLayer(host, "1", "Host layer");
+
+  const guest = await openApp(browser);
+  await renameLayer(guest, "1", "Guest own");
+  await guest.keyboard.press("ControlOrMeta+s");
+  await expect(guest.getByText(/^Saved .* to Sessions\./)).toBeVisible();
+  await guest.goto(invitePath);
+  await expect(connectionStatus(guest)).toHaveText("1 peer connected", {
+    timeout: 30_000,
+  });
+  await expect(connectionStatus(host)).toHaveText("1 peer connected");
+  await expect(layerNames(guest)).toHaveText(["Host layer"]);
+  return { host, guest };
+}
+
+// Tries File › Open › Samples › `label`. A disabled Samples item (or a
+// disabled sample) is not chosen, the way a user can't choose it.
+async function tryOpenSample(page: Page, label: string) {
+  await page.getByRole("menuitem", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open", exact: true }).hover();
+  const samples = page.getByRole("menuitem", { name: "Samples", exact: true });
+  await expect(samples).toBeVisible();
+  if ((await samples.getAttribute("aria-disabled")) !== "true") {
+    await samples.hover();
+    const sample = page.getByRole("menuitem", { name: label, exact: true });
+    await expect(sample).toBeVisible();
+    if ((await sample.getAttribute("aria-disabled")) !== "true") {
+      await sample.click();
+      return;
+    }
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+// Clicks Sessions drawer entry `index`, unless it is disabled, the way a
+// user can't click it.
+async function tryOpenEntry(page: Page, index: number) {
+  await showSessions(page);
+  const entry = sessionEntries(page).nth(index);
+  if (await entry.isEnabled()) {
+    await entry.click();
+  }
+}
+
+// The shared project, the host's Undo and the share are all untouched.
+async function expectSharedProjectKept(host: Page, guest: Page) {
+  await expect(
+    guest.getByRole("dialog", { name: "Save changes to this session?" }),
+  ).toHaveCount(0);
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
+  await expect(layerNames(guest)).toHaveText(["Host layer"]);
+  await expect(connectionStatus(host)).toHaveText("1 peer connected");
+  await expect(connectionStatus(guest)).toHaveText("1 peer connected");
+}
+
+test("a guest can't open a session or sample over the shared project", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { host, guest } = await joinWithSavedGuest(browser);
+
+  // Its own saved session, from the Sessions drawer.
+  await tryOpenEntry(guest, 0);
+  await expectSharedProjectKept(host, guest);
+
+  // A sample, from File › Open › Samples.
+  await tryOpenSample(guest, "MIDI");
+  await expectSharedProjectKept(host, guest);
+
+  // The host's Undo still takes back the host's own rename.
+  await host.keyboard.press("ControlOrMeta+z");
+  await expect(layerNames(host)).toHaveText(["Layer 1"]);
+  await expect(layerNames(guest)).toHaveText(["Layer 1"]);
+  await host.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
+
+  // A reload restores the host's own project.
+  await waitForSave(host, "Host layer");
+  await host.reload();
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
+});
+
+test("the host can't open a session or sample while sharing", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const host = await openApp(browser);
+  await renameLayer(host, "1", "Saved before");
+  await host.keyboard.press("ControlOrMeta+s");
+  await expect(host.getByText(/^Saved .* to Sessions\./)).toBeVisible();
+  await startSharing(host);
+  await renameLayer(host, "1", "Host layer");
+
+  // Like New Session, the open items are off while sharing.
+  await host.getByRole("menuitem", { name: "File", exact: true }).click();
+  await host.getByRole("menuitem", { name: "Open", exact: true }).hover();
+  await expect(
+    host.getByRole("menuitem", { name: "Session…", exact: true }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await host.keyboard.press("Escape");
+  await expect(host.getByRole("menu")).toHaveCount(0);
+
+  await tryOpenSample(host, "Default");
+  await tryOpenEntry(host, 0);
+  await expect(
+    host.getByRole("dialog", { name: "Save changes to this session?" }),
+  ).toHaveCount(0);
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
+  await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
+
+  await waitForSave(host, "Host layer");
+  await host.reload();
+  await expect(layerNames(host)).toHaveText(["Host layer"]);
+});
+
+// Opens Sessions entry `index` from a clean state, discarding unsaved
+// changes, and returns its layers.
+async function reopenEntry(page: Page, index: number) {
+  await showSessions(page);
+  await sessionEntries(page).nth(index).click();
+  const prompt = page.getByRole("dialog", {
+    name: "Save changes to this session?",
+  });
+  if (await prompt.isVisible({ timeout: 1_000 }).catch(() => false)) {
+    await prompt.getByRole("button", { name: "Don't Save" }).click();
+  }
+  await expect(prompt).toHaveCount(0);
+  await expect(layerNames(page).first()).toBeVisible();
+  return layerNames(page).allTextContents();
+}
+
+test("a guest's Save while joined adds a copy and keeps its own session", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { host, guest } = await joinWithSavedGuest(browser);
+
+  await guest.keyboard.press("ControlOrMeta+s");
+  await expect(guest.getByText(/^Saved .* to Sessions\./)).toBeVisible();
+  await disconnectFromShare(guest);
+  await expect(connectionStatus(guest)).toHaveText("Not connected");
+  await expect(layerNames(guest)).toHaveText(["Guest own"]);
+
+  await showSessions(guest);
+  await expect(sessionEntries(guest)).toHaveCount(2);
+  // Each entry reopens with its own layers, and opening one never writes
+  // over the other, so a second pass finds both unchanged.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const opened = [await reopenEntry(guest, 0), await reopenEntry(guest, 1)];
+    expect(opened.map((layers) => layers.join()).sort()).toEqual([
+      "Guest own",
+      "Host layer",
+    ]);
+  }
+
+  await waitForSave(host, "Host layer");
+  await host.reload();
   await expect(layerNames(host)).toHaveText(["Host layer"]);
 });
