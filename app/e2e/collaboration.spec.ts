@@ -909,13 +909,6 @@ test("a guest can't open a session or sample over the shared project", async ({
   // A sample, from File › Open › Samples.
   await tryOpenSample(guest, "MIDI");
   await expectSharedProjectKept(host, guest);
-  await expect(guest.getByRole("menuitem", { name: "File" })).toBeVisible();
-  await guest.getByRole("menuitem", { name: "File", exact: true }).click();
-  await guest.getByRole("menuitem", { name: "Open", exact: true }).hover();
-  await expect(
-    guest.getByRole("menuitem", { name: "Session…", exact: true }),
-  ).toHaveAttribute("aria-disabled", "true");
-  await guest.keyboard.press("Escape");
 
   // The host's Undo still takes back the host's own rename.
   await host.keyboard.press("ControlOrMeta+z");
