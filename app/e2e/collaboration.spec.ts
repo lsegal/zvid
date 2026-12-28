@@ -993,15 +993,15 @@ test("a guest's Save while joined adds a copy and keeps its own session", async 
 
   await showSessions(guest);
   await expect(sessionEntries(guest)).toHaveCount(2);
-  const opened = [await reopenEntry(guest, 0), await reopenEntry(guest, 1)];
-  expect(opened.map((layers) => layers.join()).sort()).toEqual([
-    "Guest own",
-    "Host layer",
-  ]);
-  // Reopening the copy never wrote it over the guest's own entry.
-  expect(
-    await reopenEntry(guest, opened[0][0] === "Guest own" ? 0 : 1),
-  ).toEqual(["Guest own"]);
+  // Each entry reopens with its own layers, and opening one never writes
+  // over the other, so a second pass finds both unchanged.
+  for (let pass = 0; pass < 2; pass += 1) {
+    const opened = [await reopenEntry(guest, 0), await reopenEntry(guest, 1)];
+    expect(opened.map((layers) => layers.join()).sort()).toEqual([
+      "Guest own",
+      "Host layer",
+    ]);
+  }
 
   await waitForSave(host, "Host layer");
   await host.reload();
