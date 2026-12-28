@@ -33,7 +33,7 @@ export const collaboration: Guide = {
             "While you're sharing, a link button next to **Stop Share** copies the invite again. If your browser blocks the clipboard, zvid shows the link selected so you can copy it yourself.",
             "Invites made on your own computer's development server only work on your computer or network. Share from the deployed app to invite others.",
             "**New Session** is disabled while you share, because starting over would wipe everyone's project.",
-            "Opening another session is off too, whether you're sharing or joined: the **Sessions** drawer entries, **File › Open › Session…** and **File › Open › Samples** are disabled. **Stop Share** or **Disconnect from Share** first, then open it.",
+            "Opening another session is off too, whether you're sharing or joined: **File › Open › Session…** and **File › Open › Samples** are disabled, and clicking an entry in the **Sessions** drawer tells you why instead of opening it. **Stop Share** or **Disconnect from Share** first, then open it.",
           ],
         },
         { type: "h3", text: "Joining" },
