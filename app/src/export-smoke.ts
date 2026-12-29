@@ -105,7 +105,7 @@ async function destination(filename: string): Promise<SaveTarget | null> {
     };
   const extension = filename.slice(filename.lastIndexOf(".") + 1);
   const path = await invoke<string | null>("pick_save_path", {
-    fileName: filename,
+    defaultName: filename,
     filter: { name: extension.toUpperCase(), extensions: [extension] },
   });
   return path ? { kind: "native-path", filename, path } : null;

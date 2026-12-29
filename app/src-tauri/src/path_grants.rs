@@ -215,7 +215,10 @@ impl PathGrants {
   }
 
   /// `Ok` when `raw` is granted, otherwise the error the commands return.
-  pub fn check(&self, raw: &str) -> Result<(), String> {
+  /// Every path-taking command calls this (or `check_path_scopes` or
+  /// `check_session_media`) first; `app/scripts/check-tauri-path-commands.mjs`
+  /// enforces it.
+  pub fn check_path_scope(&self, raw: &str) -> Result<(), String> {
     if self.allows(raw) {
       Ok(())
     } else {
@@ -223,6 +226,39 @@ impl PathGrants {
         "zvid has no permission to use {raw}. Open or save it through a file dialog first."
       ))
     }
+  }
+}
+
+impl PathGrants {
+  /// `check_path_scope` for each of `paths`.
+  pub fn check_path_scopes(&self, paths: &[String]) -> Result<(), String> {
+    paths.iter().try_for_each(|path| self.check_path_scope(path))
+  }
+
+  /// Checks that the session at `session_path` is granted, then grants the
+  /// media it refers to that it may (see `session_may_grant`) and that is
+  /// there. Returns whether each path is now usable, and what it granted.
+  pub fn check_session_media(
+    &self,
+    session_path: &str,
+    paths: &[String],
+  ) -> Result<Vec<(bool, Option<Granted>)>, String> {
+    self.check_path_scope(session_path)?;
+    let session = normalize(session_path).unwrap_or_default();
+    Ok(
+      paths
+        .iter()
+        .map(|raw| {
+          let usable = normalize(raw)
+            .is_some_and(|path| session_may_grant(&session, &path) && path.is_file());
+          if usable {
+            (true, self.grant_file(raw))
+          } else {
+            (false, None)
+          }
+        })
+        .collect(),
+    )
   }
 }
 
@@ -242,7 +278,7 @@ mod tests {
 
     let key = abs(&home.path().join(".ssh/id_ed25519"));
     assert!(!grants.allows(&key));
-    let error = grants.check(&key).unwrap_err();
+    let error = grants.check_path_scope(&key).unwrap_err();
     assert!(error.contains("no permission"), "{error}");
     assert!(error.contains("id_ed25519"), "{error}");
   }

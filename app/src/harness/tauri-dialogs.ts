@@ -66,7 +66,7 @@ export function createTauriDialogs({
     },
     async prepareSave(filename, options) {
       const selected = await invoke<string | null>("pick_save_path", {
-        fileName: filename,
+        defaultName: filename,
         filter: options?.extensions?.length
           ? {
               name: options.description ?? "Media export",

@@ -99,35 +99,8 @@ fn grant_file(app: &AppHandle, grants: &PathGrants, path: &str) {
   }
 }
 
-// Grants the media a session refers to when it may (see
-// `path_grants::session_may_grant`) and the file is there. Returns whether
-// each path is now usable.
-fn grant_session_media(
-  grants: &PathGrants,
-  session_path: &str,
-  paths: &[String],
-) -> Result<Vec<(bool, Option<Granted>)>, String> {
-  grants.check(session_path)?;
-  let session = path_grants::normalize(session_path).unwrap_or_default();
-  Ok(
-    paths
-      .iter()
-      .map(|raw| {
-        let usable = path_grants::normalize(raw).is_some_and(|path| {
-          path_grants::session_may_grant(&session, &path) && path.is_file()
-        });
-        if usable {
-          (true, grants.grant_file(raw))
-        } else {
-          (false, None)
-        }
-      })
-      .collect(),
-  )
-}
-
 fn open_session_with(grants: &PathGrants, session_path: String) -> Result<(SessionOpenPayload, Vec<Granted>), String> {
-  grants.check(&session_path)?;
+  grants.check_path_scope(&session_path)?;
   let raw = fs::read_to_string(&session_path)
     .map_err(|error| format!("Failed to read session file: {error}"))?;
   let session: serde_json::Value =
@@ -138,7 +111,7 @@ fn open_session_with(grants: &PathGrants, session_path: String) -> Result<(Sessi
   let mut newly_granted = Vec::new();
   for (media, (usable, granted)) in media_refs
     .iter_mut()
-    .zip(grant_session_media(grants, &session_path, &paths)?)
+    .zip(grants.check_session_media(&session_path, &paths)?)
   {
     media.exists = usable;
     newly_granted.extend(granted);
@@ -164,6 +137,7 @@ fn open_session(
   grants: State<PathGrants>,
   session_path: String,
 ) -> Result<SessionOpenPayload, String> {
+  grants.check_path_scope(&session_path)?;
   let (payload, granted) = open_session_with(&grants, session_path)?;
   for granted in &granted {
     allow_asset(&app, granted);
@@ -180,8 +154,9 @@ fn resolve_session_media(
   session_path: String,
   paths: Vec<String>,
 ) -> Result<Vec<bool>, String> {
+  let resolved = grants.check_session_media(&session_path, &paths)?;
   Ok(
-    grant_session_media(&grants, &session_path, &paths)?
+    resolved
       .into_iter()
       .map(|(usable, granted)| {
         if let Some(granted) = granted {
@@ -195,20 +170,21 @@ fn resolve_session_media(
 
 #[tauri::command]
 fn read_file_bytes(grants: State<PathGrants>, path: String) -> Result<Vec<u8>, String> {
-  grants.check(&path)?;
+  grants.check_path_scope(&path)?;
   fs::read(&path).map_err(|error| format!("Failed to read file bytes: {error}"))
 }
 
 // Enough of a file to sniff its format without reading all of it.
 #[tauri::command]
 fn read_file_prefix(grants: State<PathGrants>, path: String, length: usize) -> Result<Vec<u8>, String> {
+  grants.check_path_scope(&path)?;
   read_prefix(&grants, &path, length)
 }
 
 fn read_prefix(grants: &PathGrants, path: &str, length: usize) -> Result<Vec<u8>, String> {
   use std::io::Read;
 
-  grants.check(path)?;
+  grants.check_path_scope(path)?;
   let file = fs::File::open(path).map_err(|error| format!("Failed to read file: {error}"))?;
   let mut prefix = Vec::with_capacity(length);
   file
@@ -221,12 +197,13 @@ fn read_prefix(grants: &PathGrants, path: &str, length: usize) -> Result<Vec<u8>
 fn check_files(grants: &PathGrants, paths: &[String]) -> Result<Vec<bool>, String> {
   paths
     .iter()
-    .map(|path| grants.check(path).map(|()| Path::new(path).is_file()))
+    .map(|path| grants.check_path_scope(path).map(|()| Path::new(path).is_file()))
     .collect()
 }
 
 #[tauri::command]
 fn files_exist(grants: State<PathGrants>, paths: Vec<String>) -> Result<Vec<bool>, String> {
+  grants.check_path_scopes(&paths)?;
   check_files(&grants, &paths)
 }
 
@@ -234,7 +211,7 @@ fn files_exist(grants: State<PathGrants>, paths: Vec<String>) -> Result<Vec<bool
 // stays responsive meanwhile.
 #[tauri::command]
 async fn write_file_bytes(grants: State<'_, PathGrants>, path: String, bytes: Vec<u8>) -> Result<(), String> {
-  grants.check(&path)?;
+  grants.check_path_scope(&path)?;
   fs::write(&path, bytes).map_err(|error| format!("Failed to write file: {error}"))
 }
 
@@ -315,11 +292,11 @@ async fn pick_media_folder(app: AppHandle, grants: State<'_, PathGrants>) -> Res
 async fn pick_save_path(
   app: AppHandle,
   grants: State<'_, PathGrants>,
-  file_name: String,
+  default_name: String,
   filter: Option<DialogFilter>,
 ) -> Result<Option<String>, String> {
   let path = dialog(&app, filter.as_ref())
-    .set_file_name(file_name)
+    .set_file_name(default_name)
     .blocking_save_file()
     .and_then(picked);
   if let Some(path) = &path {
@@ -386,7 +363,7 @@ fn list_media_files(
   root: String,
   extensions: Vec<String>,
 ) -> Result<Vec<String>, String> {
-  grants.check(&root)?;
+  grants.check_path_scope(&root)?;
   let root = PathBuf::from(root);
   if !root.is_dir() {
     return Err(format!("Not a folder: {}", root.display()));
