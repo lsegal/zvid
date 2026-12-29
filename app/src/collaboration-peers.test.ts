@@ -1,12 +1,28 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { PEER_UNREACHABLE_MESSAGE } from "./collaboration-diagnostics.ts";
-import { syncTrackedPeers, untrackAllPeers } from "./collaboration-peers.ts";
-import {
-  type BaseControllerContext,
-  PEER_CONNECT_TIMEOUT_MS,
-  type TrackedPeer,
-} from "./collaboration-types.ts";
+import type { TrackedPeer } from "./collaboration-types.ts";
+
+// The collaboration modules import their siblings without an extension, as
+// Vite allows.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith(".") && !/\.[cm]?[jt]sx?$/.test(specifier)) {
+      return nextResolve(`${specifier}.ts`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { PEER_UNREACHABLE_MESSAGE } = await import(
+  "./collaboration-diagnostics.ts"
+);
+const { syncTrackedPeers, untrackAllPeers } = await import(
+  "./collaboration-peers.ts"
+);
+const { PEER_CONNECT_TIMEOUT_MS } = await import("./collaboration-types.ts");
+type BaseControllerContext =
+  import("./collaboration-types.ts").BaseControllerContext;
 
 type Listener = (...args: unknown[]) => void;
 
@@ -70,10 +86,7 @@ function createContext(options: { room?: boolean } = {}) {
       signalingConns: [],
       awareness: { getStates: () => new Map() },
       doc: { clientID: 1 },
-      room:
-        options.room === false
-          ? null
-          : { webrtcConns, bcConns: new Set() },
+      room: options.room === false ? null : { webrtcConns, bcConns: new Set() },
     },
     signalingTimedOut: false,
     bootstrapped: false,
@@ -336,7 +349,10 @@ describe("collaboration peers", () => {
 
     peer.emit("close");
 
-    assert.deepEqual(logs.at(-1), ["collaboration:peer:close", { peerId: "a" }]);
+    assert.deepEqual(logs.at(-1), [
+      "collaboration:peer:close",
+      { peerId: "a" },
+    ]);
   });
 
   it("untracks all peers and stops their stall timers", () => {

@@ -1,11 +1,11 @@
-import { emitConnectionState, setLastError } from "./collaboration-connection.ts";
-import { PEER_UNREACHABLE_MESSAGE } from "./collaboration-diagnostics.ts";
+import { emitConnectionState, setLastError } from "./collaboration-connection";
+import { PEER_UNREACHABLE_MESSAGE } from "./collaboration-diagnostics";
 import {
   type BaseControllerContext,
   PEER_CONNECT_TIMEOUT_MS,
   type PeerLike,
   type TrackedPeer,
-} from "./collaboration-types.ts";
+} from "./collaboration-types";
 
 function describeError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
