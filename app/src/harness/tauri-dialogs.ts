@@ -1,4 +1,6 @@
 // Native file dialogs and the window-close guard of the Tauri desktop app.
+// The file dialogs run in the native process, which grants what the user
+// picks: the file commands refuse any path never granted.
 import type { ServerMediaRef } from "../session";
 import type { Harness } from "./contracts";
 import { MEDIA_EXTENSIONS } from "./media-extensions";
@@ -24,20 +26,10 @@ export function createTauriDialogs({
   | "prepareSave"
   | "guardWindowClose"
 > {
-  const { open, save } = dialog;
   return {
     async pickSession() {
-      const selected = await open({
-        multiple: false,
-        directory: false,
-        filters: [
-          {
-            name: "Session or Ableton Live Set",
-            extensions: ["zvd", "lvp", "als", "json"],
-          },
-        ],
-      });
-      if (!selected || Array.isArray(selected)) {
+      const selected = await invoke<string | null>("pick_session");
+      if (!selected) {
         return null;
       }
 
@@ -48,29 +40,21 @@ export function createTauriDialogs({
       };
     },
     async pickMedia(options) {
-      const selected = await open({
+      const paths = await invoke<string[] | null>("pick_media", {
         multiple: options?.multiple ?? true,
-        directory: false,
-        filters: [
-          {
-            name: "Media",
-            extensions: MEDIA_EXTENSIONS,
-          },
-        ],
       });
-      if (!selected) {
+      if (!paths) {
         return null;
       }
 
-      const paths = Array.isArray(selected) ? selected : [selected];
       return {
         kind: "refs" as const,
         refs: paths.map(toMediaRef),
       };
     },
     async pickMediaFolder() {
-      const selected = await open({ multiple: false, directory: true });
-      if (!selected || Array.isArray(selected)) {
+      const selected = await invoke<string | null>("pick_media_folder");
+      if (!selected) {
         return null;
       }
 
@@ -81,18 +65,16 @@ export function createTauriDialogs({
       return { kind: "refs" as const, refs: paths.map(toMediaRef) };
     },
     async prepareSave(filename, options) {
-      const selected = await save({
-        defaultPath: filename,
-        filters: options?.extensions?.length
-          ? [
-              {
-                name: options.description ?? "Media export",
-                extensions: options.extensions.map((value) =>
-                  value.replace(/^\./, ""),
-                ),
-              },
-            ]
-          : undefined,
+      const selected = await invoke<string | null>("pick_save_path", {
+        fileName: filename,
+        filter: options?.extensions?.length
+          ? {
+              name: options.description ?? "Media export",
+              extensions: options.extensions.map((value) =>
+                value.replace(/^\./, ""),
+              ),
+            }
+          : null,
       });
       if (!selected) {
         return null;

@@ -1,5 +1,4 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { save as nativeSave } from "@tauri-apps/plugin-dialog";
 import { DEFAULT_TIME_SIGNATURE } from "./audio-mix/processor";
 import type { AudioMix } from "./audio-mix/resolve";
 import { exportExtension } from "./export-options";
@@ -28,6 +27,8 @@ function required<T extends Element>(selector: string): T {
 
 const status = required<HTMLElement>("#status");
 const native = isTauri();
+// The desktop app only writes into this folder when it was started with
+// ZVID_AUTOMATION_OUTPUT_DIR naming it (debug builds only).
 const automationOutputDir = native
   ? new URLSearchParams(location.search).get("automationOutputDir")
   : null;
@@ -103,9 +104,9 @@ async function destination(filename: string): Promise<SaveTarget | null> {
       path: `${automationOutputDir}/${filename}`,
     };
   const extension = filename.slice(filename.lastIndexOf(".") + 1);
-  const path = await nativeSave({
-    defaultPath: filename,
-    filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+  const path = await invoke<string | null>("pick_save_path", {
+    fileName: filename,
+    filter: { name: extension.toUpperCase(), extensions: [extension] },
   });
   return path ? { kind: "native-path", filename, path } : null;
 }
