@@ -669,6 +669,26 @@ describe("media helpers", () => {
     }
   });
 
+  it("never shares a URL that names this machine's files", () => {
+    for (const url of [
+      "blob:take",
+      "asset://localhost/Users/me/take.mov",
+      "file:///Users/me/take.mov",
+      "http://asset.localhost/C:/Users/me/take.mov",
+      "https://ASSET.localhost/C:/Users/me/take.mov",
+      "//asset.localhost/C:/Users/me/take.mov",
+      "/\\asset.localhost/C:/Users/me/take.mov",
+      "x",
+    ]) {
+      const shared = toShareableMediaItem(
+        lutItem({ previewUrl: url, thumbnailUrl: url }),
+      );
+      assert.equal(shared.previewUrl, "", url);
+      assert.equal(shared.thumbnailUrl, undefined, url);
+      assert.equal(shared.availability, "offline", url);
+    }
+  });
+
   it("hydrates a session's existing media from its shareable URL", () => {
     const palette = { color: "#123", accent: "#456" };
     const video = buildFallbackMediaItem(
