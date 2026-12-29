@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkSource, checkTree, isScopedFile } from "./check-collab-secrets.mjs";
+import {
+  checkSource,
+  checkTree,
+  isScopedFile,
+} from "./check-collab-secrets.mjs";
 
 const PROVIDER_FILE = "src/collaboration-room.ts";
 const GENERATOR_FILE = "src/share-invite.ts";
@@ -43,13 +47,22 @@ describe("check-collab-secrets provider passwords", () => {
   });
 
   const rejected = [
-    ["the trimmed-or-undefined password on main", "password: options.password?.trim() || undefined,"],
+    [
+      "the trimmed-or-undefined password on main",
+      "password: options.password?.trim() || undefined,",
+    ],
     ["password: undefined", "password: undefined,"],
     ["an empty password", 'password: "",'],
     ["the raw option", "password: options.password,"],
     ["a shorthand password", "password,"],
-    ["an optional helper call", "password: requireShareSecret?.(options.password),"],
-    ["a helper fallback", 'password: requireShareSecret(options.password) || "",'],
+    [
+      "an optional helper call",
+      "password: requireShareSecret?.(options.password),",
+    ],
+    [
+      "a helper fallback",
+      'password: requireShareSecret(options.password) || "",',
+    ],
     ["no password at all", ""],
   ];
   for (const [label, password] of rejected) {
@@ -114,7 +127,10 @@ describe("check-collab-secrets room and secret generators", () => {
   it("rejects fewer than 16 random bytes", () => {
     const problems = checkSource(
       GENERATOR_FILE,
-      STRONG_GENERATORS.replace("SHARE_TOKEN_BYTES = 16", "SHARE_TOKEN_BYTES = 8"),
+      STRONG_GENERATORS.replace(
+        "SHARE_TOKEN_BYTES = 16",
+        "SHARE_TOKEN_BYTES = 8",
+      ),
     );
     assert.ok(problems.some((p) => /at least 16 bytes \(got 8\)/.test(p)));
     assert.ok(problems.some((p) => /generateShareSecret must draw/.test(p)));
@@ -136,7 +152,10 @@ describe("check-collab-secrets room and secret generators", () => {
     assert.equal(isScopedFile("src/share-invite.test.ts"), false);
     assert.equal(isScopedFile("src/app/util.ts"), false);
     assert.deepEqual(
-      checkSource("src/app/util.ts", "export const pick = () => Math.random();"),
+      checkSource(
+        "src/app/util.ts",
+        "export const pick = () => Math.random();",
+      ),
       [],
     );
   });

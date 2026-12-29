@@ -1,3 +1,6 @@
+// The hooks read import.meta.env, which Vite types and the test project
+// does not.
+/// <reference types="vite/client" />
 // Guardrail for #2361 and #2364: every way of starting a share or building
 // an invite must give the room a name and a secret of at least 128 bits each,
 // and the y-webrtc provider must get that secret as its password. Drives the
@@ -101,6 +104,8 @@ const noop = () => {};
 const copied: string[] = [];
 const globals = globalThis as Record<string, unknown>;
 globals.__viteEnv = { DEV: true };
+// logClient narrates every room join and leave.
+console.info = noop;
 globals.__fakeWebrtcProviders = [];
 globals.IS_REACT_ACT_ENVIRONMENT = true;
 globals.window ??= globalThis;
@@ -389,7 +394,9 @@ describe("every share entry point uses a 128-bit room and secret", () => {
     const app = await renderApp();
     const before = providers().length;
     await act(async () =>
-      app.collaboration.setConnectInviteValue(`${ORIGIN}/?room=${"a".repeat(32)}`),
+      app.collaboration.setConnectInviteValue(
+        `${ORIGIN}/?room=${"a".repeat(32)}`,
+      ),
     );
     await act(async () => {
       await app.actions.handleConnectToShare();

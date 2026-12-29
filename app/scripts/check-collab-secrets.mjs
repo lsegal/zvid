@@ -16,7 +16,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const APP_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 const SOURCE_DIR = path.join(APP_DIR, "src");
 
 // Constructors that open a shared collaboration channel.
@@ -306,7 +309,8 @@ function randomBufferBytes(context, argument) {
 
 function isGetRandomValues(node) {
   return (
-    ts.isCallExpression(node) && calleeName(node.expression) === "getRandomValues"
+    ts.isCallExpression(node) &&
+    calleeName(node.expression) === "getRandomValues"
   );
 }
 

@@ -58,10 +58,7 @@ function send(
   ws: FakeSocket,
   message: unknown,
 ) {
-  broker.webSocketMessage(
-    ws as unknown as WebSocket,
-    JSON.stringify(message),
-  );
+  broker.webSocketMessage(ws as unknown as WebSocket, JSON.stringify(message));
 }
 
 const topic = (index: number) => `room-${index.toString(16).padStart(8, "0")}`;
