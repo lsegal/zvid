@@ -3,6 +3,7 @@ import {
   getCollaborationRole,
   getSessionIceServers,
   parseSignalingUrls,
+  SIGNALING_ENDPOINT_POLICY,
 } from "../app/collaboration-config.ts";
 import { INITIAL_PROJECT_STATE } from "../app/constants.ts";
 import type { ProjectState } from "../app/types.ts";
@@ -136,6 +137,7 @@ export function useCollaborationController({
         roomName,
         password: collaborationPassword.trim(),
         signalingUrls: parseSignalingUrls(collaborationSignaling),
+        signalingPolicy: SIGNALING_ENDPOINT_POLICY,
         role: getCollaborationRole(collaborationMode),
         iceServers,
         log: logClient,
