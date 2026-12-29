@@ -5,9 +5,11 @@ import {
   generateShareRoomName,
   generateShareSecret,
   isLocalHostname,
+  MISSING_SHARE_SECRET_MESSAGE,
   parseInviteParams,
   removeInviteParams,
   removeInvitePassword,
+  requireShareSecret,
   withJoinedRoom,
 } from "./share-invite.ts";
 
@@ -229,5 +231,32 @@ describe("share tokens", () => {
     });
     assert.equal(new URL(url).searchParams.has("password"), false);
     assert.equal(parseInviteParams(url).password, secret);
+  });
+});
+
+describe("requireShareSecret", () => {
+  const SECRET = "AbCdEfGhIjKlMnOpQrStU_";
+
+  it("returns a 128-bit base64url secret, trimmed", () => {
+    assert.equal(requireShareSecret(SECRET), SECRET);
+    assert.equal(requireShareSecret(` ${SECRET}-x \n`), `${SECRET}-x`);
+  });
+
+  it("refuses a missing, short or malformed secret", () => {
+    for (const secret of [
+      undefined,
+      "",
+      "   ",
+      "s3cret",
+      SECRET.slice(1),
+      `${SECRET.slice(1)}!`,
+      `${SECRET} ${SECRET}`,
+    ]) {
+      assert.throws(
+        () => requireShareSecret(secret),
+        new Error(MISSING_SHARE_SECRET_MESSAGE),
+        String(secret),
+      );
+    }
   });
 });

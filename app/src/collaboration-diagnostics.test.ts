@@ -10,6 +10,7 @@ import {
   parseIceServers,
   summarizeCollaboration,
 } from "./collaboration-diagnostics.ts";
+import { MISSING_SHARE_SECRET_MESSAGE } from "./share-invite.ts";
 
 const SIGNAL = "wss://signal.example";
 
@@ -69,6 +70,19 @@ describe("hasTurnServer", () => {
 });
 
 describe("summarizeCollaboration", () => {
+  it("reports an invite refused for a missing secret", () => {
+    const refused = {
+      ...EMPTY_COLLABORATION_DIAGNOSTICS,
+      lastError: MISSING_SHARE_SECRET_MESSAGE,
+    };
+    for (const role of ["guest", "host"] as const) {
+      assert.deepEqual(summarizeCollaboration(role, refused), {
+        label: "Invite is missing its secret",
+        tone: "error",
+      });
+    }
+  });
+
   it("waits for the signaling server before reporting it unreachable", () => {
     const connecting = diagnostics({
       signaling: [{ url: SIGNAL, connected: false }],

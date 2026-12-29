@@ -12,6 +12,7 @@ import {
   SIGNALING_TIMEOUT_MS,
 } from "./collaboration-types";
 import { allowedEndpoints } from "./endpoint-policy.ts";
+import { requireShareSecret } from "./share-invite.ts";
 import {
   BUILT_IN_SIGNALING_URLS,
   signalingEndpointPolicy,
@@ -27,7 +28,7 @@ export function createRoomProvider<T extends Record<string, unknown>>(
   log: CollaborationLog,
 ) {
   const provider = new WebrtcProvider(options.roomName, doc, {
-    password: options.password?.trim() || undefined,
+    password: requireShareSecret(options.password),
     signaling: allowedEndpoints(
       nonEmpty(options.signalingUrls) ?? BUILT_IN_SIGNALING_URLS,
       options.signalingPolicy ?? signalingEndpointPolicy(),
@@ -42,7 +43,6 @@ export function createRoomProvider<T extends Record<string, unknown>>(
     role: options.role,
     signaling: provider.signalingUrls,
     iceServers: options.iceServers?.map((server) => server.urls),
-    password: Boolean(options.password?.trim()),
   });
   return provider;
 }
