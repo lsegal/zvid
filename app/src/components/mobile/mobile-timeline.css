@@ -12,10 +12,12 @@
    the edge itself. It reaches into the labels rather than past them, since
    anything past the edge covers the lanes' first beat, which the timeline
    can't scroll out from under it (#2351): a clip there couldn't be tapped
-   or start-trimmed. It stops short of the hide switch's icon. */
+   or start-trimmed. It ends on the lanes' 1px border, short of beat 0,
+   where a range there centers its start handle (#2357), and stops at the
+   hide switch's icon. */
 .app-shell--phone .label-resize-handle {
-  --rail-reach: 16px;
-  --rail-spill: 4px;
+  --rail-reach: 17px;
+  --rail-spill: 1px;
   left: calc(var(--label-width) - var(--rail-reach));
   width: calc(var(--rail-reach) + var(--rail-spill));
   margin-left: calc(var(--label-width) - var(--rail-reach));
