@@ -166,7 +166,11 @@ function assertCleanedUp(element: FakeMediaElement) {
 
 describe("createMetadataFallbackItem", () => {
   it("reads a video's duration and size through a video element", async () => {
-    behaviors.video.push({ duration: 12.5, videoWidth: 1920, videoHeight: 1080 });
+    behaviors.video.push({
+      duration: 12.5,
+      videoWidth: 1920,
+      videoHeight: 1080,
+    });
 
     const item = await createMetadataFallbackItem(options());
 
@@ -230,7 +234,7 @@ describe("createMetadataFallbackItem", () => {
     assert.equal(item.durationSeconds, 42);
     assert.equal(item.hasAudio, true);
     assert.equal(item.hasVideo, false);
-    assert.equal("width" in item && item.width !== undefined, false);
+    assert.equal(item.width, undefined);
     assert.deepEqual(
       created.map((element) => element.tag),
       ["audio"],
