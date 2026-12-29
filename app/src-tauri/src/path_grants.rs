@@ -30,6 +30,9 @@ struct Stored {
   files: BTreeSet<PathBuf>,
   #[serde(default)]
   dirs: BTreeSet<PathBuf>,
+  // Granted for this launch only.
+  #[serde(skip)]
+  unsaved_dirs: BTreeSet<PathBuf>,
 }
 
 /// What changed when a grant was added, for the asset protocol scope.
@@ -122,6 +125,7 @@ pub fn session_may_grant(session: &Path, media: &Path) -> bool {
 
 impl PathGrants {
   /// Grants kept in memory only, for tests.
+  #[cfg(test)]
   pub fn in_memory() -> Self {
     Self::default()
   }
@@ -188,6 +192,13 @@ impl PathGrants {
     Some(Granted::Dir(path))
   }
 
+  /// Grants a folder for this launch only, without saving it.
+  pub fn grant_dir_unsaved(&self, raw: &str) -> Option<Granted> {
+    let path = normalize(raw)?;
+    self.state.lock().unwrap().unsaved_dirs.insert(path.clone());
+    Some(Granted::Dir(path))
+  }
+
   /// Whether `raw` is a granted file or lies below a granted folder.
   pub fn allows(&self, raw: &str) -> bool {
     let Some(path) = normalize(raw) else {
@@ -196,7 +207,11 @@ impl PathGrants {
     let path = key(&path);
     let state = self.state.lock().unwrap();
     state.files.iter().any(|file| key(file) == path)
-      || state.dirs.iter().any(|dir| path.starts_with(key(dir)))
+      || state
+        .dirs
+        .iter()
+        .chain(&state.unsaved_dirs)
+        .any(|dir| path.starts_with(key(dir)))
   }
 
   /// `Ok` when `raw` is granted, otherwise the error the commands return.
@@ -294,6 +309,20 @@ mod tests {
         Granted::Dir(normalize(&folder).unwrap()),
       ]
     );
+  }
+
+  #[test]
+  fn forgets_launch_only_grants_on_restart() {
+    let config = tempfile::tempdir().unwrap();
+    let store = config.path().join(STORE_FILE);
+    let output = abs(&config.path().join("smoke"));
+    {
+      let grants = PathGrants::load(store.clone());
+      grants.grant_dir_unsaved(&output).unwrap();
+      assert!(grants.allows(&format!("{output}/a.mp4")));
+    }
+
+    assert!(!PathGrants::load(store).allows(&format!("{output}/a.mp4")));
   }
 
   #[test]

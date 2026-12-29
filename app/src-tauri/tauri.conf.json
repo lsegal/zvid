@@ -35,20 +35,7 @@
       },
       "assetProtocol": {
         "enable": true,
-        "scope": [
-          "$HOME/**",
-          "$DESKTOP/**",
-          "$DOCUMENT/**",
-          "$DOWNLOAD/**",
-          "$VIDEO/**",
-          "$TEMP/**",
-          "$APPLOCALDATA/**",
-          "C:/**",
-          "D:/**",
-          "/Users/**",
-          "/home/**",
-          "/tmp/**"
-        ]
+        "scope": []
       }
     }
   },
