@@ -8,18 +8,21 @@
   padding-inline: 8px;
 }
 
-/* The rail's handle: a finger-wide target on the labels' edge, mostly
-   past it so the labels' own switches stay clear, with its line on the
-   edge itself. */
+/* The rail's handle: a wider target on the labels' edge, with its line on
+   the edge itself. It reaches into the labels rather than past them, since
+   anything past the edge covers the lanes' first beat, which the timeline
+   can't scroll out from under it (#2351): a clip there couldn't be tapped
+   or start-trimmed. It stops short of the hide switch's icon. */
 .app-shell--phone .label-resize-handle {
-  --rail-inset: 8px;
-  left: calc(var(--label-width) - var(--rail-inset));
-  width: var(--mobile-tap);
-  margin-left: calc(var(--label-width) - var(--rail-inset));
+  --rail-reach: 16px;
+  --rail-spill: 4px;
+  left: calc(var(--label-width) - var(--rail-reach));
+  width: calc(var(--rail-reach) + var(--rail-spill));
+  margin-left: calc(var(--label-width) - var(--rail-reach));
 }
 
 .app-shell--phone .label-resize-handle::before {
-  left: var(--rail-inset);
+  left: var(--rail-reach);
   background: var(--line-strong);
   opacity: 0.6;
 }

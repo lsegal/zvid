@@ -1,4 +1,6 @@
 import { describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { callZvid } from "../../component-test/control.ts";
 import { usePhone } from "../../component-test/viewport.ts";
 import {
   addLayers,
@@ -7,6 +9,7 @@ import {
   chooseFromMore,
   drag,
   findByRole,
+  hold,
   isVisible,
   moveFinger,
   PLAYWRIGHT_TEST_TIMEOUT,
@@ -14,6 +17,7 @@ import {
   renderApp,
   timelineEdges,
   touch,
+  wait,
 } from "../../mobile/phone-app-test-utils.tsx";
 import { useLayerReorder } from "../../use-layer-reorder.ts";
 import { LayerHeader } from "./LayerHeader";
@@ -56,8 +60,9 @@ describe(`${LayerHeader.name} on a phone`, {
     await renderApp();
     const before = header("1");
     const rail = await findByRole("separator", "Resize track labels");
-    expect(rail.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
-    const from = { x: before.x + before.width + 8, y: before.y + 20 };
+    // Wider than its line, reaching into the labels (#2351).
+    expect(rail.getBoundingClientRect().width).toBeGreaterThanOrEqual(20);
+    const from = { x: before.x + before.width - 8, y: before.y + 20 };
     await drag(from, { x: from.x + 50, y: from.y });
     await expect
       .poll(() => header("1").width)
@@ -66,6 +71,64 @@ describe(`${LayerHeader.name} on a phone`, {
     const edges = timelineEdges();
     expect(Math.abs(edges.lane - edges.labels)).toBeLessThanOrEqual(1);
     expect(Math.abs(edges.line - edges.labels)).toBeLessThan(4);
+  });
+
+  // #2351: the timeline can't scroll its first beat out from under the
+  // labels' edge, so the edge's target stays off the lanes, past the
+  // labels' border, and clear of the hide switch's icon.
+  test("the labels' edge leaves the lanes' first beat to the timeline", async () => {
+    await usePhone();
+    await renderApp();
+    const rail = (
+      await findByRole("separator", "Resize track labels")
+    ).getBoundingClientRect();
+    const lane = boxOf('[data-timeline-lane-id="1"]');
+    expect(rail.right).toBeLessThanOrEqual(lane.x + 4);
+    const eye = boxOf('[data-layer-header-id="1"] .track-label__hide svg');
+    expect(rail.left).toBeGreaterThanOrEqual(eye.right);
+
+    await callZvid("add_clip", {
+      kind: "fill",
+      layerId: "1",
+      startBeats: 0,
+      durationBeats: 8,
+    });
+    const clip = async () => (await callZvid("get_session")).clips[0];
+    const width = header("1").width;
+    const selected = () => document.querySelector(".clip-card--selected");
+
+    // A tap on the clip's first beat selects it.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(selected).toBeNull();
+    const card = boxOf(".clip-card");
+    await hold({ x: card.x + 10, y: card.y + card.height / 2 }, 30);
+    await expect.poll(selected).not.toBeNull();
+
+    // Its start handle, now showing, trims it.
+    const handle = centerOf(".clip-card__handle--start");
+    // Two beats at the default zoom.
+    await drag(handle, { x: handle.x + 56, y: handle.y }, 0, 200);
+    await expect
+      .poll(async () => {
+        const { startBeats, durationBeats } = await clip();
+        return [startBeats, durationBeats];
+      })
+      .toEqual([2, 6]);
+    expect(header("1").width).toBe(width);
+
+    // A double tap on the first beat, now empty, selects a grid cell there,
+    // and the first tap drops the clip's selection. Past the edge's own
+    // target, since Chromium's touch adjustment moves a tap on empty space
+    // within a few px of it onto it.
+    const at = { x: lane.x + 20, y: lane.y + lane.height / 2 };
+    await hold(at, 30);
+    await wait(80);
+    await hold(at, 30);
+    await expect
+      .poll(() => isVisible(document.querySelector(".timeline-selection")))
+      .toBe(true);
+    await expect.poll(selected).toBeNull();
+    expect(header("1").width).toBe(width);
   });
 
   test("a long press on a layer's label picks it up to reorder", async () => {
