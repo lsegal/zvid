@@ -387,7 +387,7 @@ describe("alsMainAudioPath", () => {
       alsPath,
     );
     const dirs = alsMediaSearchDirs(alsPath, "C:\\Users\\me\\Documents");
-    // Tauri checks every candidate in one `files_exist` call, then locates
+    // Tauri checks every candidate in one `resolve_session_media` call, then locates
     // each recording from that batch's answers.
     const candidates = alsMediaCandidatePaths(imported, dirs);
     const onDisk = new Set([

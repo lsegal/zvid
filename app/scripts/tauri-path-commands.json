@@ -1,11 +1,8 @@
 {
-  "guards": ["check_path_scope"],
-  "allowlist": {
-    "open_session": "Opens the session file the user picked in the Open dialog or dropped on the window. Remote project state never names a session to open. Pending the granted-path registry that follows #2359.",
-    "read_file_bytes": "Hydrates media and reads opened session files. Since #2359 a peer can't choose its path: remote state keeps only this machine's own media paths (collaboration-remote-media.ts, covered by collaboration-sync-policy.test.ts). Pending the granted-path registry that follows #2359.",
-    "read_file_prefix": "Sniffs the format of a file the user is opening or importing. Remote project state never reaches it. Pending the granted-path registry that follows #2359.",
-    "files_exist": "Reports only whether paths exist, for an opened session's media; reads no contents. Remote project state never reaches it. Pending the granted-path registry that follows #2359.",
-    "write_file_bytes": "Writes saves and exports to the path the user picked in a Save dialog. Remote project state never reaches it. Pending the granted-path registry that follows #2359.",
-    "list_media_files": "Lists media file names under a folder the user picked in a folder dialog; reads no contents. Remote project state never reaches it. Pending the granted-path registry that follows #2359."
-  }
+  "guards": [
+    "check_path_scope",
+    "check_path_scopes",
+    "check_session_media"
+  ],
+  "allowlist": {}
 }

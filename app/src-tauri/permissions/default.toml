@@ -29,6 +29,21 @@ description = "Enables the write_file_bytes command."
 commands.allow = ["write_file_bytes"]
 
 [[permission]]
+identifier = "allow-resolve-session-media"
+description = "Enables the resolve_session_media command."
+commands.allow = ["resolve_session_media"]
+
+[[permission]]
+identifier = "allow-list-media-files"
+description = "Enables the list_media_files command."
+commands.allow = ["list_media_files"]
+
+[[permission]]
+identifier = "allow-file-dialogs"
+description = "Enables the native file dialogs that grant the paths they pick."
+commands.allow = ["pick_session", "pick_media", "pick_media_folder", "pick_save_path"]
+
+[[permission]]
 identifier = "allow-agent-relay"
 description = "Enables the agent_relay_ready and agent_relay_respond commands."
 commands.allow = ["agent_relay_ready", "agent_relay_respond"]
@@ -59,6 +74,9 @@ permissions = [
   "allow-read-file-prefix",
   "allow-files-exist",
   "allow-write-file-bytes",
+  "allow-resolve-session-media",
+  "allow-list-media-files",
+  "allow-file-dialogs",
   "allow-agent-relay",
   "allow-chatgpt",
   "allow-midi",

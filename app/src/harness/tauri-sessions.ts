@@ -44,6 +44,11 @@ export function createTauriSessionOpener({
   documentDir,
   toMediaRef,
 }: TauriSessionDeps) {
+  // Which of the media files a session refers to are there, granting the
+  // native process's file commands access to them.
+  const resolveMedia = (sessionPath: string, paths: string[]) =>
+    invoke<boolean[]>("resolve_session_media", { sessionPath, paths });
+
   // Imports a Live set with its sibling `.wav` mixdown, if any, and locates
   // its recordings in their ZVID Capture record folder, beside the set, in
   // the project's sibling `Recorded` folder, then in Documents/Layers/Recorded.
@@ -52,9 +57,7 @@ export function createTauriSessionOpener({
     sessionPath: string,
   ): Promise<SessionOpenResponse> => {
     const audioPath = siblingAudioFilename(sessionPath);
-    const [audioExists] = await invoke<boolean[]>("files_exist", {
-      paths: [audioPath],
-    });
+    const [audioExists] = await resolveMedia(sessionPath, [audioPath]);
     const audioFilename = audioExists ? audioPath : undefined;
     const imported = await importAls(bytes, sessionPath, { audioFilename });
     const documentsDir = await documentDir().catch(() => undefined);
@@ -65,9 +68,7 @@ export function createTauriSessionOpener({
       documentsDir,
     );
     const candidates = alsMediaCandidatePaths(imported, dirs, recordDirOf);
-    const exists = await invoke<boolean[]>("files_exist", {
-      paths: candidates,
-    });
+    const exists = await resolveMedia(sessionPath, candidates);
     const found = new Set(candidates.filter((_, index) => exists[index]));
     if (audioFilename) {
       found.add(audioFilename);
@@ -107,7 +108,7 @@ export function createTauriSessionOpener({
       .filter((ref) => !ref.exists)
       .map((ref) => ref.path);
     const exists = missing.length
-      ? await invoke<boolean[]>("files_exist", { paths: missing })
+      ? await resolveMedia(sessionPath, missing)
       : [];
     const found = new Set(missing.filter((_, index) => exists[index]));
     const mediaRefs = payload.mediaRefs.map((ref) =>

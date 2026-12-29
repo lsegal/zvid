@@ -345,10 +345,10 @@
       "description": "Permission identifier",
       "oneOf": [
         {
-          "description": "Default application permissions.\n#### This default permission set includes:\n\n- `allow-open-session`\n- `allow-list-font-families`\n- `allow-read-file-bytes`\n- `allow-read-file-prefix`\n- `allow-files-exist`\n- `allow-write-file-bytes`\n- `allow-agent-relay`\n- `allow-chatgpt`\n- `allow-midi`",
+          "description": "Default application permissions.\n#### This default permission set includes:\n\n- `allow-open-session`\n- `allow-list-font-families`\n- `allow-read-file-bytes`\n- `allow-read-file-prefix`\n- `allow-files-exist`\n- `allow-write-file-bytes`\n- `allow-resolve-session-media`\n- `allow-list-media-files`\n- `allow-file-dialogs`\n- `allow-agent-relay`\n- `allow-chatgpt`\n- `allow-midi`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default application permissions.\n#### This default permission set includes:\n\n- `allow-open-session`\n- `allow-list-font-families`\n- `allow-read-file-bytes`\n- `allow-read-file-prefix`\n- `allow-files-exist`\n- `allow-write-file-bytes`\n- `allow-agent-relay`\n- `allow-chatgpt`\n- `allow-midi`"
+          "markdownDescription": "Default application permissions.\n#### This default permission set includes:\n\n- `allow-open-session`\n- `allow-list-font-families`\n- `allow-read-file-bytes`\n- `allow-read-file-prefix`\n- `allow-files-exist`\n- `allow-write-file-bytes`\n- `allow-resolve-session-media`\n- `allow-list-media-files`\n- `allow-file-dialogs`\n- `allow-agent-relay`\n- `allow-chatgpt`\n- `allow-midi`"
         },
         {
           "description": "Enables the agent_relay_ready and agent_relay_respond commands.",
@@ -363,6 +363,12 @@
           "markdownDescription": "Enables Sign in with ChatGPT and requests on the user's ChatGPT plan."
         },
         {
+          "description": "Enables the native file dialogs that grant the paths they pick.",
+          "type": "string",
+          "const": "allow-file-dialogs",
+          "markdownDescription": "Enables the native file dialogs that grant the paths they pick."
+        },
+        {
           "description": "Enables the files_exist command.",
           "type": "string",
           "const": "allow-files-exist",
@@ -373,6 +379,12 @@
           "type": "string",
           "const": "allow-list-font-families",
           "markdownDescription": "Enables the list_font_families command."
+        },
+        {
+          "description": "Enables the list_media_files command.",
+          "type": "string",
+          "const": "allow-list-media-files",
+          "markdownDescription": "Enables the list_media_files command."
         },
         {
           "description": "Enables reading MIDI input where the webview has no Web MIDI.",
@@ -397,6 +409,12 @@
           "type": "string",
           "const": "allow-read-file-prefix",
           "markdownDescription": "Enables the read_file_prefix command."
+        },
+        {
+          "description": "Enables the resolve_session_media command.",
+          "type": "string",
+          "const": "allow-resolve-session-media",
+          "markdownDescription": "Enables the resolve_session_media command."
         },
         {
           "description": "Enables the write_file_bytes command.",
