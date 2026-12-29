@@ -49,7 +49,9 @@ export function isAllowedEndpoint(url: string, policy: EndpointPolicy) {
   // `ws://127.0.0.1@evil.example` puts the loopback address in the userinfo.
   if (parsed.username || parsed.password) return false;
   if (policy.loopback && LOOPBACK_HOSTNAMES.has(parsed.hostname)) return true;
-  return (policy.urls ?? []).some((allowed) => normalized(allowed) === parsed.href);
+  return (policy.urls ?? []).some(
+    (allowed) => normalized(allowed) === parsed.href,
+  );
 }
 
 export class EndpointPolicyError extends Error {

@@ -70,7 +70,7 @@ describe("findSinks", () => {
         new EventSource(location.hash.slice(1));
         fetch(sessionStorage.getItem("endpoint"));
         window.fetch(localStorage.getItem("endpoint"));
-        globalThis.fetch(\`\${location.origin}/x\`);
+        globalThis.fetch(location.origin + "/x");
         void import(params.get("plugin"));
         const provider = new WebrtcProvider(room, doc, {
           signaling: [localStorage.getItem("signal")],
@@ -83,7 +83,7 @@ describe("findSinks", () => {
         "new EventSource(location.hash.slice(1))",
         'fetch(sessionStorage.getItem("endpoint"))',
         'fetch(localStorage.getItem("endpoint"))',
-        "fetch(`${location.origin}/x`)",
+        'fetch(location.origin + "/x")',
         'import()(params.get("plugin"))',
         'signaling([localStorage.getItem("signal")])',
         "signaling(options)",
@@ -132,7 +132,12 @@ describe("checkEndpointSinks", () => {
   });
 
   it("passes an allowlisted sink with a reason", () => {
-    const entry = { file: "src/a.ts", sink: "fetch", argument: "url", reason: "blob" };
+    const entry = {
+      file: "src/a.ts",
+      sink: "fetch",
+      argument: "url",
+      reason: "blob",
+    };
     assert.deepEqual(checkEndpointSinks([sink], [entry]), {
       failures: [],
       stale: [],
@@ -141,8 +146,18 @@ describe("checkEndpointSinks", () => {
   });
 
   it("reports stale and unexplained allowlist entries", () => {
-    const stale = { file: "src/gone.ts", sink: "fetch", argument: "url", reason: "x" };
-    const bare = { file: "src/a.ts", sink: "fetch", argument: "url", reason: " " };
+    const stale = {
+      file: "src/gone.ts",
+      sink: "fetch",
+      argument: "url",
+      reason: "x",
+    };
+    const bare = {
+      file: "src/a.ts",
+      sink: "fetch",
+      argument: "url",
+      reason: " ",
+    };
     const result = checkEndpointSinks([sink], [stale, bare]);
     assert.deepEqual(result.stale, [stale]);
     assert.deepEqual(result.unexplained, [bare]);
@@ -155,7 +170,10 @@ describe("app/src", () => {
       (path) => findSinks(path, readFileSync(join(appDir, path), "utf8")),
     );
     const allowlist = JSON.parse(
-      readFileSync(join(appDir, "scripts/endpoint-sinks-allowlist.json"), "utf8"),
+      readFileSync(
+        join(appDir, "scripts/endpoint-sinks-allowlist.json"),
+        "utf8",
+      ),
     );
     const result = checkEndpointSinks(sinks, allowlist);
     assert.deepEqual(result.failures, []);

@@ -44,7 +44,10 @@ describe("signaling defaults", () => {
   });
 
   it("drops override servers outside the policy", () => {
-    assert.equal(resolveSignaling("wss://old-default.example", DEFAULT), DEFAULT);
+    assert.equal(
+      resolveSignaling("wss://old-default.example", DEFAULT),
+      DEFAULT,
+    );
     assert.equal(
       resolveSignaling(`${PUBLIC_SIGNALING_URL},wss://mine.example`, DEFAULT),
       PUBLIC_SIGNALING_URL,

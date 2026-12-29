@@ -90,7 +90,10 @@ describe("isAllowedEndpoint", () => {
     const policy = { protocols: ["wss:"], urls: ["wss://signal.zvid.app"] };
     assert.equal(isAllowedEndpoint("wss://signal.zvid.app", policy), true);
     assert.equal(isAllowedEndpoint("wss://SIGNAL.zvid.app/", policy), true);
-    assert.equal(isAllowedEndpoint("wss://signal.zvid.app.evil", policy), false);
+    assert.equal(
+      isAllowedEndpoint("wss://signal.zvid.app.evil", policy),
+      false,
+    );
     assert.equal(isAllowedEndpoint("wss://signal.zvid.app/x", policy), false);
     assert.equal(isAllowedEndpoint("ws://signal.zvid.app", policy), false);
     assert.equal(isAllowedEndpoint("ws://127.0.0.1:1", policy), false);
@@ -118,7 +121,6 @@ describe("agent relay entry points", () => {
       assert.equal(resolveAgentRelayUrl(search, storage), null);
       assert.equal(storage.values.size, 0);
     });
-
   }
 
   for (const url of HOSTILE) {

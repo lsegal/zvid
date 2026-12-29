@@ -21,7 +21,10 @@ import ts from "typescript";
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const allowlistPath = join(appDir, "scripts", "endpoint-sinks-allowlist.json");
 
-export const VALIDATORS = new Set(["assertAllowedEndpoint", "allowedEndpoints"]);
+export const VALIDATORS = new Set([
+  "assertAllowedEndpoint",
+  "allowedEndpoints",
+]);
 const VALIDATOR_MODULE = /(^|\/)endpoint-policy(\.ts)?$/;
 // Modules whose exported constants are reviewed, built-in endpoints.
 export const CONSTANT_MODULES = [
@@ -31,7 +34,8 @@ export const CONSTANT_MODULES = [
 
 const SOURCE_EXTENSIONS = /\.(ts|tsx)$/;
 // Tests and their helpers don't ship.
-const EXCLUDED_FILES = /(\.test\.[^.]+|\.d\.ts|-test-utils\.tsx?|-test-harness\.tsx?)$/;
+const EXCLUDED_FILES =
+  /(\.test\.[^.]+|\.d\.ts|-test-utils\.tsx?|-test-harness\.tsx?)$/;
 const EXCLUDED_DIRS = new Set([
   "component-test",
   "fixtures",
@@ -99,9 +103,7 @@ function literalConsts(sourceFile) {
 }
 
 function isLiteral(node) {
-  return (
-    ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
-  );
+  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
 }
 
 function unwrap(node) {
@@ -279,10 +281,7 @@ function main() {
     findSinks(path, readFileSync(join(appDir, path), "utf8")),
   );
   const allowlist = JSON.parse(readFileSync(allowlistPath, "utf8"));
-  const { failures, stale, unexplained } = checkEndpointSinks(
-    sinks,
-    allowlist,
-  );
+  const { failures, stale, unexplained } = checkEndpointSinks(sinks, allowlist);
   for (const sink of failures) {
     console.error(
       `app/${sink.file}:${sink.line}: ${sink.sink}(${sink.argument}) takes an unchecked endpoint. Pass a literal, a constant from signaling-servers.ts or ice-servers.ts, or the result of assertAllowedEndpoint/allowedEndpoints (src/endpoint-policy.ts).`,
