@@ -124,7 +124,7 @@ export function Timeline({
               onPointerMove={labelResize.handleLabelResizePointerMove}
               onPointerUp={labelResize.handleLabelResizePointerEnd}
               onPointerCancel={labelResize.handleLabelResizePointerEnd}
-              onDoubleClick={() => labelResize.commitLabelWidth(limits.default)}
+              onDoubleClick={labelResize.handleLabelResizeDoubleClick}
               onKeyDown={labelResize.handleLabelResizeKeyDown}
             />
           </div>

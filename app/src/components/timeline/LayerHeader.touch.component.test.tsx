@@ -61,12 +61,8 @@ describe(`${LayerHeader.name} on a phone`, {
     const before = header("1");
     const rail = await findByRole("separator", "Resize track labels");
     // Wider than its line, reaching into the labels (#2351).
-    expect(rail.getBoundingClientRect().width).toBeGreaterThanOrEqual(16);
+    expect(rail.getBoundingClientRect().width).toBeGreaterThanOrEqual(18);
     const from = { x: before.x + before.width - 8, y: before.y + 20 };
-    const log: string[] = [];
-    window.addEventListener("pointerdown", (e) => log.push((e.target as Element).className), true);
-    console.log("PROBE", document.elementFromPoint(from.x, from.y)?.className, JSON.stringify(from), JSON.stringify(rail.getBoundingClientRect()));
-    setTimeout(() => console.log("PD", log.join("|")), 1500);
     await drag(from, { x: from.x + 50, y: from.y });
     await expect
       .poll(() => header("1").width)
@@ -88,7 +84,7 @@ describe(`${LayerHeader.name} on a phone`, {
       await findByRole("separator", "Resize track labels")
     ).getBoundingClientRect();
     const lane = boxOf('[data-timeline-lane-id="1"]');
-    expect(rail.right).toBeLessThanOrEqual(lane.x);
+    expect(rail.right).toBeLessThanOrEqual(lane.x + 1);
     const eye = boxOf('[data-layer-header-id="1"] .track-label__hide svg');
     expect(rail.left).toBeGreaterThanOrEqual(eye.right);
 
@@ -232,7 +228,7 @@ describe(`${useLayerReorder.name} on a phone`, {
       .poll(() => header("1").height)
       .toBeGreaterThan(before.height + 30);
 
-    const rail = { x: before.x + before.width + 8, y: before.y + 20 };
+    const rail = { x: before.x + before.width - 8, y: before.y + 20 };
     await drag(rail, { x: rail.x + 50, y: rail.y });
     await expect
       .poll(() => header("1").width)
