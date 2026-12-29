@@ -355,16 +355,31 @@ export function inferMediaKind(name: string): MediaKind {
   }
 }
 
-function isShareableMediaUrl(url: string | undefined) {
-  if (!url) {
+// The desktop app's asset protocol serves local files over this host on
+// Windows (`http://asset.localhost/C:/...`), so such a URL is a local path.
+const LOCAL_ASSET_HOST = "asset.localhost";
+
+// A URL that means the same thing on every machine: same-origin, or http(s)
+// to a server. Not a blob:, asset: or file: URL, and not the desktop app's
+// local asset host, which name this machine's files.
+export function isShareableMediaUrl(url: unknown): url is string {
+  // Peers' project state is unchecked JSON, so this may not be a string.
+  if (typeof url !== "string" || !url) {
     return false;
   }
 
-  return (
-    url.startsWith("/") ||
-    url.startsWith("http://") ||
-    url.startsWith("https://")
-  );
+  if (url.startsWith("/")) {
+    // A protocol-relative `//host/...` names a host, not this origin.
+    return !url.startsWith("//") && !url.startsWith("/\\");
+  }
+  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+    return false;
+  }
+  try {
+    return new URL(url).hostname.toLowerCase() !== LOCAL_ASSET_HOST;
+  } catch {
+    return false;
+  }
 }
 
 export function toShareableMediaItem(item: MediaItem): MediaItem {

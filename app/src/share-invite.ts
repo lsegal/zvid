@@ -68,6 +68,37 @@ function parsePublicAppUrl(value: string | undefined) {
   }
 }
 
+// 16 random bytes, 128 bits. The room name is sent to signaling servers, so
+// it has to be too long to guess or sweep.
+const SHARE_TOKEN_BYTES = 16;
+
+function randomBytes(count: number) {
+  const bytes = new Uint8Array(count);
+  crypto.getRandomValues(bytes);
+  return bytes;
+}
+
+// A fresh room name for a share, as 32 hex characters.
+export function generateShareRoomName() {
+  return Array.from(randomBytes(SHARE_TOKEN_BYTES), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+// A fresh secret for a share. y-webrtc uses it as the room password, which
+// encrypts signaling and keeps out peers without it. It only travels in the
+// invite's URL fragment, which servers never see.
+export function generateShareSecret() {
+  let binary = "";
+  for (const byte of randomBytes(SHARE_TOKEN_BYTES)) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
 export function buildPublicShareUrl(
   roomName: string,
   password: string,

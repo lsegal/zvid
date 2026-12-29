@@ -15,6 +15,7 @@ import {
 } from "../collaboration-storage.ts";
 import { loadIceServers, resolveRelayIceServersUrl } from "../ice-servers.ts";
 import {
+  generateShareRoomName,
   type InviteParams,
   parseInviteParams,
   removeInvitePassword,
@@ -242,10 +243,6 @@ export function getInitialCollaborationConfig() {
   };
 }
 
-function buildShareRoomName() {
-  return crypto.randomUUID().replaceAll("-", "").slice(0, 8);
-}
-
 export function parseCollaborationInvite(value: string) {
   const rawValue = value.trim();
   if (!rawValue) {
@@ -330,7 +327,7 @@ export function buildCollaborationViewModel(
   );
 
   return {
-    pendingShareRoom: activeShareRoom || buildShareRoomName(),
+    pendingShareRoom: activeShareRoom || generateShareRoomName(),
     signalingLabel: parseSignalingUrls(collaborationSignaling).join(", "),
     stateLabel: summary.label,
     stateTone: summary.tone,

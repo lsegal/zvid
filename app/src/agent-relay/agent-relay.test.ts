@@ -95,10 +95,15 @@ test("reads the relay URL from ?agent-relay and remembers it", () => {
     "ws://127.0.0.1:5000",
   );
   assert.equal(
-    agentRelayUrlFromSearch("?agent-relay=ws://host:1/x"),
-    "ws://host:1/x",
+    agentRelayUrlFromSearch("?agent-relay=ws://localhost:1/x"),
+    "ws://localhost:1/x",
+  );
+  assert.equal(
+    agentRelayUrlFromSearch("?agent-relay=ws://[::1]:2"),
+    "ws://[::1]:2",
   );
   assert.equal(agentRelayUrlFromSearch("?agent-relay=javascript:1"), null);
+  assert.equal(agentRelayUrlFromSearch("?agent-relay=99999"), null);
 
   const stored = new Map<string, string>();
   const storage = {
@@ -111,6 +116,36 @@ test("reads the relay URL from ?agent-relay and remembers it", () => {
     "ws://127.0.0.1:6000",
   );
   assert.equal(resolveAgentRelayUrl("", storage), "ws://127.0.0.1:6000");
+});
+
+test("refuses relay URLs that aren't on this machine", () => {
+  for (const value of [
+    "wss://attacker.example",
+    "ws://host:1/x",
+    "ws://127.0.0.1.attacker.example:1",
+    "ws://localhost.attacker.example",
+    "ws://user@attacker.example",
+    "ws://127.0.0.1@attacker.example",
+    "ws://attacker.example@127.0.0.1",
+    "http://127.0.0.1:47311",
+  ]) {
+    assert.equal(
+      agentRelayUrlFromSearch(`?agent-relay=${encodeURIComponent(value)}`),
+      null,
+      value,
+    );
+  }
+
+  const stored = new Map([["zvid.agentRelayUrl", "wss://attacker.example"]]);
+  const storage = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  };
+  assert.equal(resolveAgentRelayUrl("", storage), null);
+  assert.equal(
+    resolveAgentRelayUrl("?agent-relay=wss://attacker.example", storage),
+    null,
+  );
 });
 
 test("answers the desktop app's relayed requests through its command", async () => {

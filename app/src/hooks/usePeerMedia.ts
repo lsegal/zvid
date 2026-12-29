@@ -60,6 +60,14 @@ export function usePeerMediaState({
 
   const resolvePeerMedia = useCallback(
     async (mediaId: string) => {
+      // Peers only get the current project's media, never whatever else
+      // the media cache holds.
+      const item = projectSnapshotRef.current.mediaItems.find(
+        (candidate) => candidate.id === mediaId,
+      );
+      if (!item) {
+        return null;
+      }
       try {
         const cachedBlob = await getCachedMediaBlob(mediaId);
         if (cachedBlob) {
@@ -77,14 +85,11 @@ export function usePeerMediaState({
         return null;
       }
 
-      const item = projectSnapshotRef.current.mediaItems.find(
-        (candidate) => candidate.id === mediaId,
-      );
       return getHarness().readMediaBlob({
         id: mediaId,
-        name: item?.name ?? mediaId,
+        name: item.name,
         previewUrl,
-        sourcePath: item?.sourcePath,
+        sourcePath: item.sourcePath,
       });
     },
     [localMediaOverridesRef, projectSnapshotRef],
