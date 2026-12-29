@@ -27,6 +27,10 @@ test.use({
   },
 });
 
+// A well-formed share secret (128 bits, base64url) for rooms no host opened.
+// Joins without one are refused before the room is opened.
+const SECRET_FRAGMENT = `#password=${"Zv1d".repeat(6)}`;
+
 let signaling: Awaited<ReturnType<typeof startSignalingServer>>;
 const contexts: BrowserContext[] = [];
 
@@ -574,7 +578,7 @@ test("a guest with no host waits, then says the host wasn't found", async ({
   // its own signaling setting, and drops it from the address bar.
   const guest = await openApp(
     browser,
-    `/?room=nobody-home&signal=${encodeURIComponent("ws://127.0.0.1:9")}`,
+    `/?room=nobody-home&signal=${encodeURIComponent("ws://127.0.0.1:9")}${SECRET_FRAGMENT}`,
     { clock: true },
   );
   await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
@@ -591,7 +595,7 @@ test("a guest with no host waits, then says the host wasn't found", async ({
 });
 
 test("an unreachable signaling server is reported", async ({ browser }) => {
-  const guest = await openApp(browser, "/?room=nowhere", {
+  const guest = await openApp(browser, `/?room=nowhere${SECRET_FRAGMENT}`, {
     clock: true,
     signalingUrl: "ws://127.0.0.1:9",
   });
@@ -609,13 +613,17 @@ test("an unreachable signaling server is reported", async ({ browser }) => {
 test("a signaling server saved by an older version is dropped for the configured one", async ({
   browser,
 }) => {
-  const guest = await openApp(browser, "/?room=stale-profile", {
-    storedSettings: {
-      signaling: "ws://127.0.0.1:9",
-      name: "Velvet Tape",
-      color: "#ff7c7c",
+  const guest = await openApp(
+    browser,
+    `/?room=stale-profile${SECRET_FRAGMENT}`,
+    {
+      storedSettings: {
+        signaling: "ws://127.0.0.1:9",
+        name: "Velvet Tape",
+        color: "#ff7c7c",
+      },
     },
-  });
+  );
   await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
     timeout: 15_000,
   });
@@ -679,9 +687,13 @@ test("a guest's Undo leaves the host's edits alone", async ({ browser }) => {
   await expect(layerNames(host)).toHaveText(renamed);
 });
 
-for (const [label, hash] of [
-  ["the wrong password", "password=wrong"],
-  ["no password", ""],
+// A guest without the host's secret never joins: a well-formed wrong secret
+// can't decrypt the host's signaling, and a missing or malformed one is
+// refused before the room is opened.
+for (const [label, hash, refused] of [
+  ["the wrong password", SECRET_FRAGMENT.slice(1), false],
+  ["a malformed password", "password=wrong", true],
+  ["no password", "", true],
 ] as const) {
   test(`an invite with ${label} never reaches the host's project`, async ({
     browser,
@@ -701,14 +713,20 @@ for (const [label, hash] of [
         clock: true,
       },
     );
-    await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
-      timeout: 15_000,
-    });
-    // Past the app's 20 s wait for a host (HOST_TIMEOUT_MS).
-    await guest.clock.fastForward(21_000);
-    await expect(connectionStatus(guest)).toHaveText(
-      "Host not found, check the invite and that the host is sharing",
-    );
+    if (refused) {
+      await expect(connectionStatus(guest)).toHaveText(
+        "Invite is missing its secret",
+      );
+    } else {
+      await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
+        timeout: 15_000,
+      });
+      // Past the app's 20 s wait for a host (HOST_TIMEOUT_MS).
+      await guest.clock.fastForward(21_000);
+      await expect(connectionStatus(guest)).toHaveText(
+        "Host not found, check the invite and that the host is sharing",
+      );
+    }
     await expect(layerNames(guest)).toHaveText(["Layer 1"]);
     await expect(connectionStatus(host)).toHaveText(
       "Sharing, waiting for peer",

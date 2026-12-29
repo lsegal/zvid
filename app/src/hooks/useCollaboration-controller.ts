@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import {
   getCollaborationRole,
   getSessionIceServers,
+  IDLE_COLLABORATION_STATE,
   parseSignalingUrls,
   SIGNALING_ENDPOINT_POLICY,
 } from "../app/collaboration-config.ts";
@@ -133,25 +134,39 @@ export function useCollaborationController({
         return;
       }
       setCollaborationIceServers(iceServers);
-      controller = createCollaborationController<ProjectState>({
-        roomName,
-        password: collaborationPassword.trim(),
-        signalingUrls: parseSignalingUrls(collaborationSignaling),
-        signalingPolicy: SIGNALING_ENDPOINT_POLICY,
-        role: getCollaborationRole(collaborationMode),
-        iceServers,
-        log: logClient,
-        initialState: INITIAL_PROJECT_STATE,
-        bootstrapState: projectSnapshotRef.current,
-        user: {
-          name: collaborationName.trim() || initialCollaborationConfig.name,
-          color: collaborationColor,
-        },
-        onRemoteState: applyRemoteProjectState,
-        onConnectionState: setCollaborationState,
-        onShareEnded: () => shareEndedHandlerRef.current(),
-        resolveMedia: resolvePeerMedia,
-      });
+      try {
+        controller = createCollaborationController<ProjectState>({
+          roomName,
+          password: collaborationPassword.trim(),
+          signalingUrls: parseSignalingUrls(collaborationSignaling),
+          signalingPolicy: SIGNALING_ENDPOINT_POLICY,
+          role: getCollaborationRole(collaborationMode),
+          iceServers,
+          log: logClient,
+          initialState: INITIAL_PROJECT_STATE,
+          bootstrapState: projectSnapshotRef.current,
+          user: {
+            name: collaborationName.trim() || initialCollaborationConfig.name,
+            color: collaborationColor,
+          },
+          onRemoteState: applyRemoteProjectState,
+          onConnectionState: setCollaborationState,
+          onShareEnded: () => shareEndedHandlerRef.current(),
+          resolveMedia: resolvePeerMedia,
+        });
+      } catch (error) {
+        // A room without a valid share secret is never joined unencrypted.
+        const message = error instanceof Error ? error.message : String(error);
+        logClient("collaboration:room:refused", { message });
+        setCollaborationState({
+          ...IDLE_COLLABORATION_STATE,
+          diagnostics: {
+            ...IDLE_COLLABORATION_STATE.diagnostics,
+            lastError: message,
+          },
+        });
+        return;
+      }
       collaborationControllerRef.current = controller;
     });
 
