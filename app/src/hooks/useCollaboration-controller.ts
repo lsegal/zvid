@@ -13,15 +13,7 @@ import {
   type CollaborationController,
   createCollaborationController,
 } from "../collaboration";
-import { sanitizeRemoteMediaItems } from "../collaboration-remote-media.ts";
-import {
-  migrateEffectAnimation,
-  migrateEffectModulation,
-  migrateMainAudio,
-  migrateRenamedEffects,
-  stripClipSelectionFlags,
-  stripLegacySnapMode,
-} from "../project-state-compat.ts";
+import { prepareRemoteProjectState } from "../collaboration-remote-state.ts";
 import type { CollaborationInputs } from "./useCollaboration.ts";
 
 export type CollaborationControllerInputs = Pick<
@@ -70,24 +62,10 @@ export function useCollaborationController({
 
   const applyRemoteProjectState = useCallback(
     (remoteSnapshot: ProjectState) => {
-      const migrated = stripLegacySnapMode(
-        stripClipSelectionFlags(migrateMainAudio(remoteSnapshot)),
+      const snapshot = prepareRemoteProjectState(
+        remoteSnapshot,
+        projectSnapshotRef.current,
       );
-      // A peer on an older build still sends renamed effects' old names,
-      // and animation or modulation settings in an older shape.
-      // A peer's media paths name files on its disk, not this one's, so
-      // only this machine's own paths are kept (see
-      // collaboration-remote-media.ts).
-      const snapshot = {
-        ...migrated,
-        mediaItems: sanitizeRemoteMediaItems(
-          migrated.mediaItems,
-          projectSnapshotRef.current.mediaItems,
-        ),
-        effects: migrateEffectModulation(
-          migrateEffectAnimation(migrateRenamedEffects(migrated.effects)),
-        ),
-      };
       if (
         JSON.stringify(projectSnapshotRef.current) === JSON.stringify(snapshot)
       ) {
