@@ -1,5 +1,5 @@
 import type { CollaborationDiagnostics } from "./collaboration-diagnostics";
-import { mapCollaborators } from "./collaboration-presence";
+import { mapCollaborators } from "./collaboration-presence.ts";
 import type { BaseControllerContext } from "./collaboration-types";
 
 function countPeers(ctx: BaseControllerContext) {
