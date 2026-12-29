@@ -594,16 +594,6 @@ test("a guest with no host waits, then says the host wasn't found", async ({
   await expect(layerNames(guest)).toHaveText(["Layer 1"]);
 });
 
-test("an invite without a secret is refused, not joined unencrypted", async ({
-  browser,
-}) => {
-  const guest = await openApp(browser, "/?room=no-secret");
-  await expect(connectionStatus(guest)).toHaveText(
-    "Invite is missing its secret",
-  );
-  await expect(layerNames(guest)).toHaveText(["Layer 1"]);
-});
-
 test("an unreachable signaling server is reported", async ({ browser }) => {
   const guest = await openApp(browser, `/?room=nowhere${SECRET_FRAGMENT}`, {
     clock: true,
@@ -697,35 +687,53 @@ test("a guest's Undo leaves the host's edits alone", async ({ browser }) => {
   await expect(layerNames(host)).toHaveText(renamed);
 });
 
-test("an invite with the wrong password never reaches the host's project", async ({
-  browser,
-}) => {
-  const host = await openApp(browser);
-  await renameLayer(host, "1", "Host layer");
-  const invitePath = await startSharing(host);
-  // A well-formed secret that is not the host's.
-  const url = new URL(invitePath, "http://invite.test");
-  url.hash = SECRET_FRAGMENT;
-
-  const guest = await openApp(
+// A guest without the host's secret never joins: a well-formed wrong secret
+// can't decrypt the host's signaling, and a missing or malformed one is
+// refused before the room is opened.
+for (const [label, hash, refused] of [
+  ["the wrong password", SECRET_FRAGMENT.slice(1), false],
+  ["a malformed password", "password=wrong", true],
+  ["no password", "", true],
+] as const) {
+  test(`an invite with ${label} never reaches the host's project`, async ({
     browser,
-    `${url.pathname}${url.search}${url.hash}`,
-    {
-      clock: true,
-    },
-  );
-  await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
-    timeout: 15_000,
+  }) => {
+    const host = await openApp(browser);
+    await renameLayer(host, "1", "Host layer");
+    const invitePath = await startSharing(host);
+    // Every share has its own secret, so a guest without it can't join.
+    const url = new URL(invitePath, "http://invite.test");
+    expect(url.hash).toMatch(/^#password=[\w-]{22}$/);
+    url.hash = hash;
+
+    const guest = await openApp(
+      browser,
+      `${url.pathname}${url.search}${url.hash}`,
+      {
+        clock: true,
+      },
+    );
+    if (refused) {
+      await expect(connectionStatus(guest)).toHaveText(
+        "Invite is missing its secret",
+      );
+    } else {
+      await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
+        timeout: 15_000,
+      });
+      // Past the app's 20 s wait for a host (HOST_TIMEOUT_MS).
+      await guest.clock.fastForward(21_000);
+      await expect(connectionStatus(guest)).toHaveText(
+        "Host not found, check the invite and that the host is sharing",
+      );
+    }
+    await expect(layerNames(guest)).toHaveText(["Layer 1"]);
+    await expect(connectionStatus(host)).toHaveText(
+      "Sharing, waiting for peer",
+    );
+    await expect(layerNames(host)).toHaveText(["Host layer"]);
   });
-  // Past the app's 20 s wait for a host (HOST_TIMEOUT_MS).
-  await guest.clock.fastForward(21_000);
-  await expect(connectionStatus(guest)).toHaveText(
-    "Host not found, check the invite and that the host is sharing",
-  );
-  await expect(layerNames(guest)).toHaveText(["Layer 1"]);
-  await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
-  await expect(layerNames(host)).toHaveText(["Host layer"]);
-});
+}
 
 test("a guest is told the host left when the host's page closes without Stop Share", async ({
   browser,
