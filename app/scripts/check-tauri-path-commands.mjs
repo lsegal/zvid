@@ -74,9 +74,8 @@ export function maskRust(text) {
       i = j + 1;
       continue;
     }
-    const char = /^'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'/.exec(
-      rest,
-    );
+    const char =
+      /^'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'/.exec(rest);
     if (char) {
       out += `'${blank(char[0].slice(1, -1))}'`;
       i += char[0].length;
@@ -205,9 +204,9 @@ export function findCommands(text) {
 
 function callsGuard(statement, guards) {
   return guards.some((guard) =>
-    new RegExp(`(?:^|[^\\w])${guard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\(`).test(
-      statement,
-    ),
+    new RegExp(
+      `(?:^|[^\\w])${guard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\(`,
+    ).test(statement),
   );
 }
 
@@ -236,8 +235,17 @@ export function checkTauriPathCommands(files, config) {
     for (const command of findCommands(file.text)) {
       seen.add(command.name);
       const missing = unguardedParams(command, config.guards);
-      if (missing.length === 0) continue;
       const reason = allowlist[command.name];
+      if (missing.length === 0) {
+        // The allowlist only shrinks: a command that now checks its paths
+        // comes off it.
+        if (reason !== undefined) {
+          errors.push(
+            `${file.path}:${command.line}: \`${command.name}\` checks its paths now; remove it from the allowlist`,
+          );
+        }
+        continue;
+      }
       if (typeof reason === "string" && reason.trim()) continue;
       errors.push(
         `${file.path}:${command.line}: \`${command.name}\` takes ${missing
@@ -291,5 +299,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     process.exit(1);
   }
-  console.log("Every path-taking Tauri command checks its path scope.");
+  console.log(
+    "Every path-taking Tauri command checks its path scope or is allowlisted.",
+  );
 }

@@ -130,6 +130,21 @@ fn list_media_files(root: String) -> Vec<String> { walk(&root) }
     );
   });
 
+  it("flags an allowlist entry for a command that checks its paths now", () => {
+    const errors = check(
+      `
+#[tauri::command]
+fn read_file_bytes(path: String) -> Vec<u8> {
+  check_path_scope(&path)?;
+  fs::read(&path).unwrap()
+}
+`,
+      { allowlist: { read_file_bytes: "Was unchecked." } },
+    );
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /remove it from the allowlist/);
+  });
+
   it("flags an allowlist entry for a command that's gone", () => {
     assert.deepEqual(check("", { allowlist: { gone: "Was safe." } }), [
       "allowlisted command `gone` no longer exists",
@@ -171,14 +186,26 @@ fn files_exist(paths: Vec<String>) -> Vec<bool> {
 });
 
 describe("the desktop app's commands", () => {
-  it("all check their paths", () => {
-    const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-    const errors = checkTauriPathCommands(
-      collectRustFiles(join(appDir, "src-tauri", "src")),
-      JSON.parse(
-        readFileSync(join(appDir, "scripts", "tauri-path-commands.json"), "utf8"),
-      ),
+  const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const files = collectRustFiles(join(appDir, "src-tauri", "src"));
+  const appConfig = JSON.parse(
+    readFileSync(join(appDir, "scripts", "tauri-path-commands.json"), "utf8"),
+  );
+
+  it("all check their paths or are allowlisted", () => {
+    assert.deepEqual(checkTauriPathCommands(files, appConfig), []);
+  });
+
+  it("fail the check without the allowlist", () => {
+    // The allowlisted commands are found, so the check is live; it shrinks
+    // as they gain a scope check.
+    const errors = checkTauriPathCommands(files, {
+      ...appConfig,
+      allowlist: {},
+    });
+    assert.deepEqual(
+      errors.map((error) => /`(\w+)`/.exec(error)?.[1]).sort(),
+      Object.keys(appConfig.allowlist).sort(),
     );
-    assert.deepEqual(errors, []);
   });
 });

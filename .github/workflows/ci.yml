@@ -58,6 +58,12 @@ jobs:
       - name: Check generated FX index
         run: node app/scripts/gen-fx-index.mjs --check
 
+      # Webview data can come from collaboration peers and opened files, so
+      # every Tauri command that takes a path must check it against the
+      # path scope first, or be allowlisted with why it is safe (#2362).
+      - name: Check Tauri path commands
+        run: node app/scripts/check-tauri-path-commands.mjs
+
       # `pnpm lint` type-checks daw/ui too.
       - name: Install plugin UI dependencies
         run: pnpm --dir daw/ui install --frozen-lockfile
