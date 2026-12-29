@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildPublicShareUrl,
+  generateShareRoomName,
+  generateShareSecret,
   isLocalHostname,
   parseInviteParams,
   removeInviteParams,
@@ -193,5 +195,39 @@ describe("isLocalHostname", () => {
     assert.equal(isLocalHostname("zvid.example.com"), false);
     assert.equal(isLocalHostname("172.32.0.1"), false);
     assert.equal(isLocalHostname("203.0.113.7"), false);
+  });
+});
+
+describe("share tokens", () => {
+  it("generates 128-bit hex room names", () => {
+    const names = new Set(
+      Array.from({ length: 64 }, () => generateShareRoomName()),
+    );
+    assert.equal(names.size, 64);
+    for (const name of names) {
+      assert.match(name, /^[0-9a-f]{32}$/);
+    }
+  });
+
+  it("generates 128-bit URL-safe secrets", () => {
+    const secrets = new Set(
+      Array.from({ length: 64 }, () => generateShareSecret()),
+    );
+    assert.equal(secrets.size, 64);
+    for (const secret of secrets) {
+      assert.match(secret, /^[\w-]{22}$/);
+      const bytes = Buffer.from(secret, "base64url");
+      assert.equal(bytes.length, 16);
+    }
+  });
+
+  it("puts the secret in the fragment and reads it back", () => {
+    const secret = generateShareSecret();
+    const { url } = buildPublicShareUrl(generateShareRoomName(), secret, {
+      origin: "https://zvid.example.com",
+      pathname: "/",
+    });
+    assert.equal(new URL(url).searchParams.has("password"), false);
+    assert.equal(parseInviteParams(url).password, secret);
   });
 });
