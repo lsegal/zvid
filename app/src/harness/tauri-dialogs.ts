@@ -3,8 +3,8 @@
 // picks: the file commands refuse any path never granted.
 import type { ServerMediaRef } from "../session";
 import type { Harness } from "./contracts";
-import { MEDIA_EXTENSIONS } from "./media-extensions";
-import { basename, type TauriInvoke } from "./tauri-media-ref";
+import { MEDIA_EXTENSIONS } from "./media-extensions.ts";
+import { basename, type TauriInvoke } from "./tauri-media-ref.ts";
 
 type TauriDialog = typeof import("@tauri-apps/plugin-dialog");
 
