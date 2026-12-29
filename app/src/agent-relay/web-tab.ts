@@ -1,4 +1,8 @@
 import {
+  assertAllowedEndpoint,
+  LOOPBACK_WEBSOCKET_POLICY,
+} from "../endpoint-policy.ts";
+import {
   type AgentCommandHost,
   type AgentRelayHello,
   respondToAgentRelayMessage,
@@ -70,7 +74,9 @@ export function connectWebTabAgentRelay(
   options: WebTabRelayOptions,
 ): () => void {
   const createSocket =
-    options.createSocket ?? ((target) => new WebSocket(target));
+    options.createSocket ??
+    ((target) =>
+      new WebSocket(assertAllowedEndpoint(target, LOOPBACK_WEBSOCKET_POLICY)));
   const reconnectDelayMs = options.reconnectDelayMs ?? RECONNECT_DELAY_MS;
   let stopped = false;
   let socket: WebSocket | null = null;

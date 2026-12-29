@@ -14,9 +14,9 @@ export type EndpointPolicy = {
   readonly urls?: readonly string[];
 };
 
-/** A local relay or test server: ws:// on this machine only. */
+/** A local relay or test server: a WebSocket on this machine only. */
 export const LOOPBACK_WEBSOCKET_POLICY: EndpointPolicy = {
-  protocols: ["ws:"],
+  protocols: ["ws:", "wss:"],
   loopback: true,
 };
 

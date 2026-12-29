@@ -1,0 +1,92 @@
+[
+  {
+    "file": "src/audio-mix/drum-samples.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A bundled drum sample's same-origin asset path from the built-in drum banks."
+  },
+  {
+    "file": "src/audio-mix/offline.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite."
+  },
+  {
+    "file": "src/audio-mix/preview-buffer-voice.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite."
+  },
+  {
+    "file": "src/components/InstallerDownloads.tsx",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A same-origin installers manifest path constant from capture-installers.ts, passed by the dialogs."
+  },
+  {
+    "file": "src/fx/effects/lut/lut-media.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite. Bundled LUTs are same-origin asset paths."
+  },
+  {
+    "file": "src/fx/effects/shape/custom-mask.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite."
+  },
+  {
+    "file": "src/harness/web-media.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "Only reached for blob: URLs (the url.startsWith(\"blob:\") branch), which the page itself created."
+  },
+  {
+    "file": "src/harness/web.ts",
+    "sink": "fetch",
+    "argument": "endpoint",
+    "reason": "The literal same-origin paths /api/session/open and /api/session/open-file, passed by this file's callers."
+  },
+  {
+    "file": "src/harness/web.ts",
+    "sink": "fetch",
+    "argument": "target.previewUrl",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite."
+  },
+  {
+    "file": "src/hooks/useControlSurface.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "The control surface's import_media command, which fetches the URL its caller names by design. Callers are page scripts or an agent relay, and the relay itself only connects through assertAllowedEndpoint (#2360)."
+  },
+  {
+    "file": "src/hooks/useMediaElementMeterTap.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite."
+  },
+  {
+    "file": "src/hooks/useSampleMedia-batch.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "The sample loader's asset URLs, which come from the bundled sample manifest."
+  },
+  {
+    "file": "src/image-media-frames.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite."
+  },
+  {
+    "file": "src/lottie-player.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite."
+  },
+  {
+    "file": "src/waveform-loader.ts",
+    "sink": "fetch",
+    "argument": "url",
+    "reason": "A media URL the app made for the session's own media: a blob: URL from an imported file or a same-origin asset path, never a value read from the page URL, storage or an invite."
+  }
+]
