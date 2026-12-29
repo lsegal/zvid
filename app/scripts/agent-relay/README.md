@@ -38,8 +38,9 @@ example `{"command": "node", "args": ["/path/to/zvid/app/scripts/agent-relay/zvi
   the server on `ws://127.0.0.1:47311` and keeps reconnecting while the
   server isn't running, so the tab and the agent can start in either order.
   The setting lasts until the tab closes. `?agent-relay=<port>` or
-  `?agent-relay=ws://host:port` points the tab at a server started with
-  `--port`. When several tabs connect, the most recent one is driven.
+  `?agent-relay=ws://127.0.0.1:port` points the tab at a server started
+  with `--port`. Only `127.0.0.1`, `localhost` and `[::1]` relays are
+  accepted, so a link can't connect the tab to another machine. When several tabs connect, the most recent one is driven.
 - **Desktop app.** Nothing to set up: whenever the desktop app runs, it
   listens on a loopback port and records the port and a per-launch token in
   `agent-relay.json` in its app data folder (`~/Library/Application
