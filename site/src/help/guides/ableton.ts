@@ -1,4 +1,4 @@
-import type { Guide } from "./types";
+import { compactTable, type Guide } from "./types";
 
 export const ableton: Guide = {
   id: "ableton",
@@ -26,11 +26,9 @@ export const ableton: Guide = {
       id: "install",
       title: "Installing ZVID Capture",
       blocks: [
-        {
-          type: "table",
-          compact: true,
-          head: ["", "Requirement"],
-          rows: [
+        compactTable(
+          ["", "Requirement"],
+          [
             ["Live", "Ableton Live 12 or later"],
             [
               "macOS",
@@ -42,7 +40,7 @@ export const ableton: Guide = {
               "Anything your computer sees as a camera: built-in, USB, an iPhone through Continuity Camera, or a phone webcam app",
             ],
           ],
-        },
+        ),
         {
           type: "installer",
           items: [
@@ -81,11 +79,9 @@ export const ableton: Guide = {
       id: "plugin",
       title: "The plugin window",
       blocks: [
-        {
-          type: "table",
-          compact: true,
-          head: ["Part", "What's there"],
-          rows: [
+        compactTable(
+          ["Part", "What's there"],
+          [
             [
               "Header",
               "The status (**No camera**, **Ready to capture**, a running timer while capturing, or **Camera unavailable**) and the camera menu, which lists each device as Built-in, USB, Continuity or Virtual.",
@@ -107,7 +103,7 @@ export const ableton: Guide = {
               "The camera's resolution and frame rate, any dropped frames, **Install Live companion**, and the version.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "A take whose file has been moved shows **File missing**. A capture made without playback, so it has no place on the timeline, shows **Not placed**.",

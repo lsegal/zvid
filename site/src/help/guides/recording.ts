@@ -1,4 +1,4 @@
-import type { Guide } from "./types";
+import { compactTable, type Guide } from "./types";
 
 export const recording: Guide = {
   id: "recording",
@@ -92,11 +92,9 @@ export const recording: Guide = {
       id: "transport",
       title: "How Record behaves",
       blocks: [
-        {
-          type: "table",
-          compact: true,
-          head: ["When you", "zvid"],
-          rows: [
+        compactTable(
+          ["When you", "zvid"],
+          [
             [
               "Press Record while stopped",
               "Starts playback at the playhead and records every armed track.",
@@ -118,7 +116,7 @@ export const recording: Guide = {
               "Ends playback and recording together.",
             ],
           ],
-        },
+        ),
         {
           type: "list",
           items: [
@@ -163,11 +161,9 @@ export const recording: Guide = {
       id: "troubleshooting",
       title: "If something goes wrong",
       blocks: [
-        {
-          type: "table",
-          compact: true,
-          head: ["Message", "What to do"],
-          rows: [
+        compactTable(
+          ["Message", "What to do"],
+          [
             [
               '"…has no camera or microphone selected."',
               "Pick a Video or Audio input on the Record tab or the track's Record device.",
@@ -205,7 +201,7 @@ export const recording: Guide = {
               "Allow MIDI access in your browser's site settings, or record from the computer keyboard.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "A tab that's open read-only (because the session is open in another tab) won't record. Take over the session first. Want to film while Ableton Live plays instead? See [Ableton Live](../ableton/).",

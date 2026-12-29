@@ -1,14 +1,9 @@
-import type { Block, Guide } from "./types";
+import { type Block, compactTable, type Guide } from "./types";
 
 // The Synth's and Granular's control tables: one control per row, with its
 // range and default.
 function instrumentControls(rows: string[][]): Block {
-  return {
-    type: "table",
-    compact: true,
-    head: ["Control", "Range", "Default"],
-    rows,
-  };
+  return compactTable(["Control", "Range", "Default"], rows);
 }
 
 // An envelope stage, timed from 1 ms to 10 s.
@@ -39,11 +34,9 @@ export const audio: Guide = {
           type: "p",
           text: "zvid mixes like a console. Each clip runs through its own effects, the clips on a layer or source track are summed into that row's bus, and every bus is summed into the master, which runs the **Global** stack. A fixed soft limiter sits at the very end and holds the mix at or below 0 dBFS. Lossy exports such as MP4 (AAC) can still decode slightly above full scale, so leave some headroom when a mix leans hard on the limiter.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Stack", "What it processes"],
-          rows: [
+        compactTable(
+          ["Stack", "What it processes"],
+          [
             ["Clip", "That clip alone. Reverse and Re-Pitch live only here."],
             [
               "Layer or Track",
@@ -51,7 +44,7 @@ export const audio: Guide = {
             ],
             ["Global", "The whole mix, just before the master limiter."],
           ],
-        },
+        ),
         {
           type: "figure",
           shot: "audio-chain",
@@ -103,11 +96,9 @@ export const audio: Guide = {
             "The Add menu, with the **Dynamics** category open. Audio categories are Volume & Stereo, EQ & Filter, Dynamics, Modulation & Delay, Distortion and Utility.",
           width: 760,
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["To", "Do this"],
-          rows: [
+        compactTable(
+          ["To", "Do this"],
+          [
             ["Bypass a device", "Click its power button."],
             ["Collapse it", "Click the chevron, or double-click its title."],
             [
@@ -140,7 +131,7 @@ export const audio: Guide = {
               "Hold [[Shift]] while scrolling, or use the arrow keys, Page Up/Down and Home/End.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "Right-clicking empty space in a stack also offers **Clear All**, which removes the Layer and Clip devices and keeps Global. A device placed on a stack it doesn't work on shows a **Not supported here** chip.",
@@ -428,11 +419,9 @@ export const audio: Guide = {
           shot: "audio-modulation",
           alt: "The Compressor with its Modulation section attached, set to Transient mode.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Mode", "Controls"],
-          rows: [
+        compactTable(
+          ["Mode", "Controls"],
+          [
             [
               "Transient",
               "Listens for hits on the effect's own input. Timing Slow, Normal or Fast · Reactivity 0–100% · Amplitude −10× to 10× · Motion None, Bounce, Wobble or Single",
@@ -442,7 +431,7 @@ export const audio: Guide = {
               "Runs on session time, the same clock as video Animation, so synced LFOs line up with picture. Sync On or Off · Shape Sine, Triangle, Saw Up, Saw Down, Square or Random · Rate 4 bars to 1/32 with dotted and triplet values, or 0.05–20 Hz · Depth −10× to 10× (negative inverts) · Phase 0–360°",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "Each effect starts by moving its most musical knob: Frequency on the cuts, Threshold on the Compressor, Drive on Saturation, Mix on Delay and Reverb, Pan on Stereo, and so on. Swings are a share of the knob's travel, so frequency and time knobs swing musically.",

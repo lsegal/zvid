@@ -1,4 +1,4 @@
-import type { Guide } from "./types";
+import { compactTable, type Guide } from "./types";
 
 export const video: Guide = {
   id: "video",
@@ -33,11 +33,9 @@ export const video: Guide = {
           ],
         },
         { type: "h3", text: "Effect stacks" },
-        {
-          type: "table",
-          compact: true,
-          head: ["Stack", "Applies to"],
-          rows: [
+        compactTable(
+          ["Stack", "Applies to"],
+          [
             ["Clip", "That clip, first."],
             ["Layer", "Each of the layer's clips."],
             ["Global", "The finished frame."],
@@ -46,7 +44,7 @@ export const video: Guide = {
               "Everything beneath it, for the clip's time and inside its box.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "A layer clip also inherits its source track's and source clip's effects, ahead of its own. The FX panel shows the stacks left to right as **Global**, the layer, then **Clip**. Turning a layer's FX off (its **fx** button, or **Disable FX** in its menu) bypasses its effects; content devices like Layout, Color and Text still apply.",
@@ -268,11 +266,9 @@ export const video: Guide = {
           alt: "Typing Hello, zvid directly on the preview canvas.",
           width: 520,
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Control", "Options (default)"],
-          rows: [
+        compactTable(
+          ["Control", "Options (default)"],
+          [
             [
               "Font and Weight",
               "Any weight the font has, Thin to Black (Regular)",
@@ -292,7 +288,7 @@ export const video: Guide = {
               "8–600 px (96) · 0.6–3× (1.2×) · −0.2–1 em (0) · 0–200 px",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "The font picker searches three groups: **Bundled** fonts (Inter, Montserrat, Playfair Display, Bebas Neue, Anton, Space Grotesk, IBM Plex Mono), popular **Google Fonts** (and any other family by name), and **Local** fonts on your computer. Local fonts may look different for collaborators who don't have them. Type a name that isn't listed to get **Use Google Font “…”**.",
@@ -319,11 +315,9 @@ export const video: Guide = {
           shot: "video-transition",
           alt: "The Transition device on an FX clip with its type menu and options, and its Animation section beside it.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Type", "Options"],
-          rows: [
+        compactTable(
+          ["Type", "Options"],
+          [
             [
               "Fade, Dissolve, Dissolve (Noise), Zoom, Page Curl, Twirl, Ripple, Zoom Blur, Spin, Morph, Pixelate, Glitch, Dip to White",
               "None",
@@ -344,7 +338,7 @@ export const video: Guide = {
             ["Clock Wipe, Burn", "Softness"],
             ["Radial Wipe", "Origin: Center or a corner · Softness"],
           ],
-        },
+        ),
         { type: "h3", text: "What gets blended" },
         {
           type: "list",
@@ -388,11 +382,9 @@ export const video: Guide = {
         },
         { type: "h3", text: "Transform on the canvas" },
         { type: "video", id: "transform" },
-        {
-          type: "table",
-          compact: true,
-          head: ["To", "Do this"],
-          rows: [
+        compactTable(
+          ["To", "Do this"],
+          [
             [
               "Select",
               "Click the topmost layer under the pointer. [[Esc]] deselects.",
@@ -414,7 +406,7 @@ export const video: Guide = {
               "Drag the origin marker. Double-click it to center.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "Edits go to the selected clip's own Transform (added on your first edit), or to the layer's Transform when only a layer is selected.",
@@ -446,11 +438,9 @@ export const video: Guide = {
           type: "p",
           text: "When a clip with a **Move** is selected, the preview draws its motion path: **Start**, the numbered waypoints and **End** as dots joined by the path.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["To", "Do this"],
-          rows: [
+        compactTable(
+          ["To", "Do this"],
+          [
             [
               "Move a point",
               "Drag its dot. Hold [[Shift]] to lock to one axis.",
@@ -461,7 +451,7 @@ export const video: Guide = {
             ],
             ["Remove a waypoint", "Right-click or [[Alt]]-click its dot."],
           ],
-        },
+        ),
         {
           type: "p",
           text: "On the Move device, the **Start**, **1**–**4** and **End** chips pick which point the knobs edit, and they stay in sync with the dot you last touched on the preview. A dimmed chip adds the next waypoint, and **Remove** deletes the selected one.",

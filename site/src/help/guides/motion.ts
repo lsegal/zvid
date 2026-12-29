@@ -1,4 +1,4 @@
-import type { Guide } from "./types";
+import { compactTable, type Guide } from "./types";
 
 export const motion: Guide = {
   id: "motion",
@@ -55,11 +55,9 @@ export const motion: Guide = {
           type: "p",
           text: "Clip edges on the session's first or last frame don't animate, so the video doesn't open or close on a tween. The last frame is the end of the whole session's content, not of the clip's layer: add a clip anywhere later in the session, on any layer, and a clip that used to end the session starts animating out. Exporting a shorter range doesn't change this.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Control", "Options (default)"],
-          rows: [
+        compactTable(
+          ["Control", "Options (default)"],
+          [
             [
               "Timing",
               "Slow, Normal, Fast or Full (Normal). Full eases in until the middle of the clip and back out by its end. Short clips shorten both sides to fit.",
@@ -73,7 +71,7 @@ export const motion: Guide = {
               "Order's entrance style, labeled Transition. It's a separate control from the [Transition effect](../video/#transitions). **Push** slides layers in from the canvas edge, **Squish** grows them from nothing (Squish).",
             ],
           ],
-        },
+        ),
         {
           type: "figure",
           shot: "motion-order",
@@ -104,11 +102,9 @@ export const motion: Guide = {
           shot: "motion-reactive",
           alt: "Pixelate on the MIDI sample's logo text, with its Animation section in Reactive mode: Timing, Reactivity, Amplitude, Motion and Parameters.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Control", "Range (default)"],
-          rows: [
+        compactTable(
+          ["Control", "Range (default)"],
+          [
             [
               "Timing",
               "Slow, Normal, Fast: how long each kick takes to settle (Normal)",
@@ -130,7 +126,7 @@ export const motion: Guide = {
               "Which knobs move. Each effect starts with its most expressive ones, like Pixel Size on Pixelate or Hue Shift on Colorize.",
             ],
           ],
-        },
+        ),
         {
           type: "figure",
           shot: "motion-parameters",
@@ -157,11 +153,9 @@ export const motion: Guide = {
           shot: "motion-lfo",
           alt: "Gaussian Blur with its Animation section in LFO mode: Sync, Shape, Rate, Depth and Phase.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Control", "Options (default)"],
-          rows: [
+        compactTable(
+          ["Control", "Options (default)"],
+          [
             ["Sync", "On locks the rate to the tempo (On)"],
             [
               "Shape",
@@ -181,7 +175,7 @@ export const motion: Guide = {
               "0–360° (0°). 360° is the same as 0°. Offset two effects to make them alternate.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "The LFO runs on session time, so preview and export land on the same point of the wave at the same frame, and a synced LFO starts a cycle on the session's first downbeat. **Random** steps to a new value each cycle, and each knob gets its own steps. The steps are fixed per effect, so preview, export and a reload all give the same ones. A duplicated effect gets steps of its own.",
