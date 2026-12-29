@@ -95,7 +95,8 @@ export const phone: Guide = {
           items: [
             "The buttons on the left jump back to the start, play or pause, and record. With no source track armed, **Record** opens the Record tab instead.",
             "Tap the position to swap between bars and timecode. The ruler changes with it.",
-            "**Loop** loops the selected range. With no range, it loops the selected clip, and with nothing selected, one bar from the playhead. Tap it again to turn the loop off.",
+            "**Loop** loops the selected range and clears it, so the range's toolbar goes away. With no range, it loops the selected clip. With nothing selected, it loops one bar from the playhead snapped to the grid, so the loop can start just before or after the playhead.",
+            "While a loop is on, **Loop** always turns it off, even if you've selected a new range. Tap it again to loop the new range.",
           ],
         },
       ],
@@ -134,6 +135,14 @@ export const phone: Guide = {
               "Reorder layers",
               "Hold a layer's name until it lifts, then drag it up or down.",
             ],
+            [
+              "Widen the labels",
+              "Drag the line between the layer names and the timeline sideways. Double-tap it to go back to the default width.",
+            ],
+            [
+              "Make a row taller or shorter",
+              "Drag the bottom edge of its name up or down.",
+            ],
           ],
         ),
         {
@@ -153,7 +162,7 @@ export const phone: Guide = {
         {
           type: "list",
           items: [
-            "**Double-tap** empty space to select one grid cell.",
+            "**Double-tap** empty space to select grid cells from the grid line before your finger: enough of them to be about a finger's width or more, so both edges are easy to grab. At the usual zoom that's 2½ beats.",
             "**Hold, then drag** across empty space to select a longer range.",
             "Drag either edge of the range to resize it, or hold it and drag to move it.",
           ],
