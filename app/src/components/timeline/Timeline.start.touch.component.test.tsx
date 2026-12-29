@@ -140,10 +140,11 @@ describe(`${Timeline.name} on a phone, at its start`, {
     await findByRole("toolbar", "Clip actions");
 
     // Its start handle trims it, two beats to the right.
+    const startHandle = `[data-clip-id="${clip.id}"] .clip-card__handle--start`;
     await expect
-      .poll(() => getComputedStyle(query(".clip-card__handle--start")).opacity)
+      .poll(() => getComputedStyle(query(startHandle)).opacity)
       .toBe("1");
-    const handle = centerOf(".clip-card__handle--start");
+    const handle = centerOf(startHandle);
     await drag(handle, { x: handle.x + 2 * beats.beatPx, y: handle.y }, 0, 200);
     await expect.poll(clipRanges).toEqual([
       [2, 8],
@@ -175,10 +176,12 @@ describe(`${Timeline.name} on a phone, at its start`, {
 
     const start = await handleCenter("Resize selection start");
     await drag(start, { x: start.x + beats.beatPx, y: start.y }, 0, 200);
-    await expect.poll(() => rangeBeats(beats)).toEqual({
-      startBeats: 1,
-      endBeats: 4,
-    });
+    await expect
+      .poll(() => rangeBeats(beats))
+      .toEqual({
+        startBeats: 1,
+        endBeats: 4,
+      });
     expect(labelWidth()).toBe(width);
   });
 });
@@ -192,16 +195,17 @@ describe(`${Timeline.name} lane ranges on a phone`, {
     const beats = await measureBeats();
     await userEvent.keyboard("{Escape}");
 
-    // Drawn from mid-cell to mid-cell, it snaps to half-beat grid lines.
-    const toolbar = await drawRange(beats, 1.2, 4.8);
+    // Drawn from mid-cell to mid-cell, it snaps to half-beat grid lines. It
+    // starts past the lane's first beat, which #2351's tests cover.
+    const toolbar = await drawRange(beats, 2.2, 5.8);
     const drawn = rangeBeats(beats);
     for (const edge of [drawn.startBeats, drawn.endBeats]) {
       expect(edge * 2).toBeCloseTo(Math.round(edge * 2), 1);
     }
-    expect(drawn.startBeats).toBeGreaterThanOrEqual(1);
-    expect(drawn.startBeats).toBeLessThanOrEqual(1.5);
-    expect(drawn.endBeats).toBeGreaterThanOrEqual(4.5);
-    expect(drawn.endBeats).toBeLessThanOrEqual(5);
+    expect(drawn.startBeats).toBeGreaterThanOrEqual(2);
+    expect(drawn.startBeats).toBeLessThanOrEqual(2.5);
+    expect(drawn.endBeats).toBeGreaterThanOrEqual(5.5);
+    expect(drawn.endBeats).toBeLessThanOrEqual(6);
     const length = drawn.endBeats - drawn.startBeats;
 
     // A hold inside it, then a drag, moves it a beat later.
@@ -212,10 +216,12 @@ describe(`${Timeline.name} lane ranges on a phone`, {
       600,
       200,
     );
-    await expect.poll(() => rangeBeats(beats)).toEqual({
-      startBeats: drawn.startBeats + 1,
-      endBeats: drawn.endBeats + 1,
-    });
+    await expect
+      .poll(() => rangeBeats(beats))
+      .toEqual({
+        startBeats: drawn.startBeats + 1,
+        endBeats: drawn.endBeats + 1,
+      });
 
     // Its end handle stretches it by a beat.
     const end = await handleCenter("Resize selection end");
@@ -234,9 +240,9 @@ describe(`${Timeline.name} lane ranges on a phone`, {
       [64, 72],
     ]);
     const { clips, undo } = await session();
-    expect(clips.find((clip) => clip.startBeats === range.startBeats)?.kind).toBe(
-      "text",
-    );
+    expect(
+      clips.find((clip) => clip.startBeats === range.startBeats)?.kind,
+    ).toBe("text");
     expect(undo).toBe("Insert text clip");
     await callZvid("undo");
     await expect.poll(clipRanges).toEqual([[64, 72]]);
@@ -248,7 +254,7 @@ describe(`${Timeline.name} lane ranges on a phone`, {
     const beats = await measureBeats();
     await userEvent.keyboard("{Escape}");
 
-    await drawRange(beats, 1.2, 4.8);
+    await drawRange(beats, 2.2, 5.8);
     const range = rangeBeats(beats);
     const loop = await findByRole("button", "Loop");
     await tap(loop);
