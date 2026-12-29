@@ -427,7 +427,15 @@ export function checkTree(root = SOURCE_DIR) {
   const problems = [];
   for (const file of listSources(root)) {
     const relative = path.relative(APP_DIR, file);
-    for (const problem of checkSource(relative, readFileSync(file, "utf8"))) {
+    const text = readFileSync(file, "utf8");
+    // Only parse files that can break a rule.
+    const namesProvider = [...PROVIDER_CONSTRUCTORS].some((name) =>
+      text.includes(name),
+    );
+    if (!namesProvider && !isScopedFile(relative)) {
+      continue;
+    }
+    for (const problem of checkSource(relative, text)) {
       problems.push(`${relative}:${problem}`);
     }
   }

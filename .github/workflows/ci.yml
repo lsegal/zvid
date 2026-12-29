@@ -65,6 +65,19 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # Every collaboration provider takes its password from
+      # requireShareSecret, and room and secret generators draw at least 16
+      # bytes from crypto.getRandomValues (#2364).
+      - name: Check collaboration secrets
+        if: ${{ !cancelled() }}
+        run: node app/scripts/check-collab-secrets.mjs
+
+      # The signaling broker caps how many topics one socket can watch.
+      # signaling/ is a standalone package; its tests need no dependencies.
+      - name: Signaling tests
+        if: ${{ !cancelled() }}
+        run: pnpm --dir signaling run test
+
       # The spec reporter ends the log with a recap of the failing tests;
       # app/scripts/github-test-reporter.mjs annotates each one and lists
       # them in the job summary. Local `pnpm test` keeps its usual output.
