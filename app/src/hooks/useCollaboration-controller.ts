@@ -4,6 +4,7 @@ import {
   getSessionIceServers,
   IDLE_COLLABORATION_STATE,
   parseSignalingUrls,
+  SIGNALING_ENDPOINT_POLICY,
 } from "../app/collaboration-config.ts";
 import { INITIAL_PROJECT_STATE } from "../app/constants.ts";
 import type { ProjectState } from "../app/types.ts";
@@ -12,6 +13,7 @@ import {
   type CollaborationController,
   createCollaborationController,
 } from "../collaboration";
+import { sanitizeRemoteMediaItems } from "../collaboration-remote-media.ts";
 import {
   migrateEffectAnimation,
   migrateEffectModulation,
@@ -73,8 +75,15 @@ export function useCollaborationController({
       );
       // A peer on an older build still sends renamed effects' old names,
       // and animation or modulation settings in an older shape.
+      // A peer's media paths name files on its disk, not this one's, so
+      // only this machine's own paths are kept (see
+      // collaboration-remote-media.ts).
       const snapshot = {
         ...migrated,
+        mediaItems: sanitizeRemoteMediaItems(
+          migrated.mediaItems,
+          projectSnapshotRef.current.mediaItems,
+        ),
         effects: migrateEffectModulation(
           migrateEffectAnimation(migrateRenamedEffects(migrated.effects)),
         ),
@@ -130,6 +139,7 @@ export function useCollaborationController({
           roomName,
           password: collaborationPassword.trim(),
           signalingUrls: parseSignalingUrls(collaborationSignaling),
+          signalingPolicy: SIGNALING_ENDPOINT_POLICY,
           role: getCollaborationRole(collaborationMode),
           iceServers,
           log: logClient,

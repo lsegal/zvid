@@ -1,4 +1,8 @@
 import {
+  assertAllowedEndpoint,
+  LOOPBACK_WEBSOCKET_POLICY,
+} from "../endpoint-policy.ts";
+import {
   type AgentCommandHost,
   type AgentRelayHello,
   respondToAgentRelayMessage,
@@ -7,7 +11,8 @@ import {
 // A zvid page opened with `?agent-relay` (or `?agent-relay=<port or ws URL>`)
 // connects to the external-agent relay (scripts/agent-relay) and runs the
 // commands it relays. The setting lasts for the tab's session, so reloading
-// the page keeps it connected.
+// the page keeps it connected. Only loopback relays are accepted, so a link
+// can't hand the tab's control surface to a remote server.
 
 export const AGENT_RELAY_PARAM = "agent-relay";
 export const DEFAULT_AGENT_RELAY_PORT = 47311;
@@ -20,9 +25,23 @@ export function agentRelayUrlFromSearch(search: string): string | null {
   if (!params.has(AGENT_RELAY_PARAM)) return null;
   const value = params.get(AGENT_RELAY_PARAM)?.trim() ?? "";
   if (value === "") return `ws://127.0.0.1:${DEFAULT_AGENT_RELAY_PORT}`;
-  if (/^\d+$/.test(value)) return `ws://127.0.0.1:${value}`;
-  if (/^wss?:\/\//.test(value)) return value;
-  return null;
+  if (/^\d+$/.test(value)) return loopbackRelayUrl(`ws://127.0.0.1:${value}`);
+  return loopbackRelayUrl(value);
+}
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** The URL when it names a WebSocket server on this machine, else null. */
+export function loopbackRelayUrl(value: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "ws:" && url.protocol !== "wss:") return null;
+  if (url.username !== "" || url.password !== "") return null;
+  return LOOPBACK_HOSTS.has(url.hostname) ? value : null;
 }
 
 export function resolveAgentRelayUrl(
@@ -34,7 +53,8 @@ export function resolveAgentRelayUrl(
     storage?.setItem(STORAGE_KEY, fromSearch);
     return fromSearch;
   }
-  return storage?.getItem(STORAGE_KEY) ?? null;
+  const stored = storage?.getItem(STORAGE_KEY) ?? null;
+  return stored === null ? null : loopbackRelayUrl(stored);
 }
 
 type SocketFactory = (url: string) => WebSocket;
@@ -54,7 +74,9 @@ export function connectWebTabAgentRelay(
   options: WebTabRelayOptions,
 ): () => void {
   const createSocket =
-    options.createSocket ?? ((target) => new WebSocket(target));
+    options.createSocket ??
+    ((target) =>
+      new WebSocket(assertAllowedEndpoint(target, LOOPBACK_WEBSOCKET_POLICY)));
   const reconnectDelayMs = options.reconnectDelayMs ?? RECONNECT_DELAY_MS;
   let stopped = false;
   let socket: WebSocket | null = null;

@@ -9,6 +9,7 @@ import type {
   MediaResolver,
   MediaTransport,
 } from "./collaboration-media";
+import type { EndpointPolicy } from "./endpoint-policy.ts";
 
 // No signaling server connected within this long is reported as unreachable.
 export const SIGNALING_TIMEOUT_MS = 10000;
@@ -70,6 +71,8 @@ export type CollaborationControllerOptions<T extends Record<string, unknown>> =
     roomName: string;
     password?: string;
     signalingUrls?: string[];
+    // The servers signalingUrls may name; others are dropped.
+    signalingPolicy?: EndpointPolicy;
     // The host publishes its project when the room is empty; a guest only
     // ever adopts the room's state, so a guest that connects slowly can't
     // overwrite the host's project with its own.
