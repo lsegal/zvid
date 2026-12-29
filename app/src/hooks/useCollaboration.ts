@@ -33,6 +33,7 @@ import { buildPersistedCollaborationSettings } from "../collaboration-storage.ts
 import type { ProjectHistoryAction } from "../project-history";
 import {
   buildPublicShareUrl,
+  generateShareSecret,
   removeInviteParams,
   withJoinedRoom,
 } from "../share-invite.ts";
@@ -196,7 +197,6 @@ export function useCollaboration({
   const {
     initialCollaborationConfig,
     setCollaborationRoom,
-    collaborationPassword,
     setCollaborationPassword,
     collaborationName,
     collaborationMode,
@@ -296,6 +296,9 @@ export function useCollaboration({
     }
 
     const roomName = collaborationView.pendingShareRoom;
+    // Every share gets its own secret, so y-webrtc encrypts signaling and
+    // only peers holding the invite can join.
+    const shareSecret = generateShareSecret();
     setIsStartingShare(true);
     setHasCopiedShareInvite(false);
     setShareUrl("");
@@ -303,11 +306,12 @@ export function useCollaboration({
     try {
       setHostStoppedSharing(false);
       setCollaborationRoom(roomName);
+      setCollaborationPassword(shareSecret);
       setCollaborationMode("sharing");
 
       const { url: inviteUrl, localOnly } = buildPublicShareUrl(
         roomName,
-        collaborationPassword,
+        shareSecret,
         {
           origin: window.location.origin,
           pathname: window.location.pathname,
@@ -346,6 +350,7 @@ export function useCollaboration({
     // The next share gets a fresh room, so a guest that missed the end of
     // this one can't rejoin it and overwrite the host's project.
     setCollaborationRoom("");
+    setCollaborationPassword("");
     setShareUrl("");
     setStatus("Public sharing stopped. Signaling socket disconnected.");
   }
@@ -365,6 +370,7 @@ export function useCollaboration({
     setCollaborationMode("idle");
     // Sharing later starts a room of this tab's own, not the one it left.
     setCollaborationRoom("");
+    setCollaborationPassword("");
     setHostStoppedSharing(hostStopped);
     void restoreOwnWorkspaceSession().then((restored) =>
       setStatus(
