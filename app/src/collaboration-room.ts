@@ -11,6 +11,7 @@ import {
   type ControllerContext,
   SIGNALING_TIMEOUT_MS,
 } from "./collaboration-types";
+import { requireShareSecret } from "./share-invite.ts";
 
 function nonEmpty(urls: string[] | undefined) {
   return urls && urls.length > 0 ? urls : undefined;
@@ -22,7 +23,7 @@ export function createRoomProvider<T extends Record<string, unknown>>(
   log: CollaborationLog,
 ) {
   const provider = new WebrtcProvider(options.roomName, doc, {
-    password: options.password?.trim() || undefined,
+    password: requireShareSecret(options.password),
     signaling: nonEmpty(options.signalingUrls),
     peerOpts: options.iceServers
       ? { config: { iceServers: options.iceServers } }
@@ -34,7 +35,6 @@ export function createRoomProvider<T extends Record<string, unknown>>(
     role: options.role,
     signaling: provider.signalingUrls,
     iceServers: options.iceServers?.map((server) => server.urls),
-    password: Boolean(options.password?.trim()),
   });
   return provider;
 }

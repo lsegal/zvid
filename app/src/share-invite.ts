@@ -99,6 +99,28 @@ export function generateShareSecret() {
     .replace(/=+$/, "");
 }
 
+// The shortest secret `requireShareSecret` accepts: 16 bytes in unpadded
+// base64url, as `generateShareSecret` writes them.
+export const MIN_SHARE_SECRET_LENGTH = 22;
+const SHARE_SECRET_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+// The secret every collaboration room provider is given as its password.
+// Throws when it is missing or shorter than 128 bits, so a room is never
+// joined without encryption. scripts/check-collab-secrets.mjs requires every
+// provider's password to come from this helper.
+export function requireShareSecret(secret: string | undefined) {
+  const value = secret?.trim() ?? "";
+  if (
+    value.length < MIN_SHARE_SECRET_LENGTH ||
+    !SHARE_SECRET_PATTERN.test(value)
+  ) {
+    throw new Error(
+      "This share link is missing its secret. Ask the host for a new invite.",
+    );
+  }
+  return value;
+}
+
 export function buildPublicShareUrl(
   roomName: string,
   password: string,

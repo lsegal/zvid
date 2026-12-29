@@ -19,6 +19,7 @@ import {
   type InviteParams,
   parseInviteParams,
   removeInvitePassword,
+  requireShareSecret,
 } from "../share-invite.ts";
 import {
   BUILT_IN_SIGNALING_URLS,
@@ -254,7 +255,7 @@ export function parseCollaborationInvite(value: string) {
     throw new Error("That invite is missing a room name.");
   }
 
-  return { room, password };
+  return { room, password: requireShareSecret(password) };
 }
 
 export function getCollaborationRole(
