@@ -63,6 +63,10 @@ describe(`${LayerHeader.name} on a phone`, {
     // Wider than its line, reaching into the labels (#2351).
     expect(rail.getBoundingClientRect().width).toBeGreaterThanOrEqual(16);
     const from = { x: before.x + before.width - 8, y: before.y + 20 };
+    const log: string[] = [];
+    window.addEventListener("pointerdown", (e) => log.push((e.target as Element).className), true);
+    console.log("PROBE", document.elementFromPoint(from.x, from.y)?.className, JSON.stringify(from), JSON.stringify(rail.getBoundingClientRect()));
+    setTimeout(() => console.log("PD", log.join("|")), 1500);
     await drag(from, { x: from.x + 50, y: from.y });
     await expect
       .poll(() => header("1").width)
