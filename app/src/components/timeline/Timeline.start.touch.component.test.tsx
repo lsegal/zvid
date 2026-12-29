@@ -153,14 +153,18 @@ describe(`${Timeline.name} on a phone, at its start`, {
     expect((await session()).undo).toBe("Trim clip start");
     expect(labelWidth()).toBe(width);
 
-    // A double tap 10px into the lane, now empty there, selects a cell from
-    // beat 0.
+    // A double tap half a beat into the lane, now empty there, selects cells
+    // around it, and leaves the labels alone. Closer to the edge, Chromium's
+    // touch adjustment moves a tap on empty space onto the focusable handle
+    // (#2355).
     await userEvent.keyboard("{Escape}");
     await expect.poll(async () => (await session()).selectedClipId).toBe(null);
-    await doubleTap({ x: xAt(beats, 0) + 10, y: beats.y });
+    await doubleTap({ x: xAt(beats, 0.5), y: beats.y });
     await expect.poll(() => isVisible(selection())).toBe(true);
     await findByRole("toolbar", "Selection actions");
-    expect(rangeBeats(beats).startBeats).toBe(0);
+    const cells = rangeBeats(beats);
+    expect(cells.startBeats).toBeLessThanOrEqual(0.5);
+    expect(cells.endBeats).toBeGreaterThan(0.5);
     expect(labelWidth()).toBe(width);
   });
 
@@ -171,10 +175,18 @@ describe(`${Timeline.name} on a phone, at its start`, {
     await userEvent.keyboard("{Escape}");
     const width = labelWidth();
 
-    await drawRange(beats, 0.1, 4);
+    // Drawn from beat 4 back to the lane's edge.
+    await drawRange(beats, 4, 0);
     expect(rangeBeats(beats)).toEqual({ startBeats: 0, endBeats: 4 });
 
-    const start = await handleCenter("Resize selection start");
+    // The handle's 44px target is centered on the range's edge, half of it
+    // under the labels, so a finger takes it from inside the lane.
+    const start = { x: xAt(beats, 0) + 12, y: beats.y };
+    expect(
+      document
+        .elementFromPoint(start.x, start.y)
+        ?.closest(".timeline-selection__handle--start"),
+    ).not.toBeNull();
     await drag(start, { x: start.x + beats.beatPx, y: start.y }, 0, 200);
     await expect
       .poll(() => rangeBeats(beats))
