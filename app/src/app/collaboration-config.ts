@@ -13,6 +13,7 @@ import {
   readPersistedCollaborationSettings,
   readSignalingOverride,
 } from "../collaboration-storage.ts";
+import { allowedEndpoints } from "../endpoint-policy.ts";
 import { loadIceServers, resolveRelayIceServersUrl } from "../ice-servers.ts";
 import {
   type InviteParams,
@@ -22,6 +23,7 @@ import {
 import {
   BUILT_IN_SIGNALING_URLS,
   resolveSignaling,
+  signalingEndpointPolicy,
   splitSignalingUrls,
 } from "../signaling-servers.ts";
 import {
@@ -35,6 +37,10 @@ import { logClient, pickRandom } from "./util.ts";
 
 const DEFAULT_SIGNALING_URLS = splitSignalingUrls(
   import.meta.env.VITE_SIGNALING_URL || BUILT_IN_SIGNALING_URLS.join(","),
+);
+
+export const SIGNALING_ENDPOINT_POLICY = signalingEndpointPolicy(
+  DEFAULT_SIGNALING_URLS,
 );
 
 export const ICE_SERVERS = resolveIceServers();
@@ -82,7 +88,10 @@ const COLLAB_NAME_SUFFIXES = [
 ];
 
 export function parseSignalingUrls(value: string) {
-  const urls = splitSignalingUrls(value);
+  const urls = allowedEndpoints(
+    splitSignalingUrls(value),
+    SIGNALING_ENDPOINT_POLICY,
+  );
   return urls.length ? urls : DEFAULT_SIGNALING_URLS;
 }
 
@@ -230,7 +239,11 @@ export function getInitialCollaborationConfig() {
   const password = invite.password || defaults.password;
   // Invites and saved settings don't choose the signaling servers; they come
   // from the build's config unless this tab set an override.
-  const signaling = resolveSignaling(signalingOverride, defaults.signaling);
+  const signaling = resolveSignaling(
+    signalingOverride,
+    defaults.signaling,
+    SIGNALING_ENDPOINT_POLICY,
+  );
 
   return {
     room,

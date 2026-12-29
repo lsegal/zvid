@@ -11,6 +11,11 @@ import {
   type ControllerContext,
   SIGNALING_TIMEOUT_MS,
 } from "./collaboration-types";
+import { allowedEndpoints } from "./endpoint-policy.ts";
+import {
+  BUILT_IN_SIGNALING_URLS,
+  signalingEndpointPolicy,
+} from "./signaling-servers.ts";
 
 function nonEmpty(urls: string[] | undefined) {
   return urls && urls.length > 0 ? urls : undefined;
@@ -23,7 +28,10 @@ export function createRoomProvider<T extends Record<string, unknown>>(
 ) {
   const provider = new WebrtcProvider(options.roomName, doc, {
     password: options.password?.trim() || undefined,
-    signaling: nonEmpty(options.signalingUrls),
+    signaling: allowedEndpoints(
+      nonEmpty(options.signalingUrls) ?? BUILT_IN_SIGNALING_URLS,
+      options.signalingPolicy ?? signalingEndpointPolicy(),
+    ),
     peerOpts: options.iceServers
       ? { config: { iceServers: options.iceServers } }
       : undefined,
