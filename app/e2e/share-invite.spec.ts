@@ -28,6 +28,10 @@ test("copies an invite that points at the page origin", async ({
   expect(invite.origin).toBe(new URL(page.url()).origin);
   expect(invite.searchParams.get("room")).toBeTruthy();
   expect(invite.searchParams.has("password")).toBe(false);
+  // The secret travels only in the fragment, and is at least 128 bits.
+  const secret = new URLSearchParams(invite.hash.slice(1)).get("password");
+  expect(secret).toMatch(/^[A-Za-z0-9_-]{22,}$/);
+  expect(invite.searchParams.get("room")).toMatch(/^[0-9a-f]{32,}$/);
 });
 
 test("reads the password from the fragment and clears it", async ({ page }) => {

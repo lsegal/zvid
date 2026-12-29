@@ -103,6 +103,8 @@ export function generateShareSecret() {
 // base64url, as `generateShareSecret` writes them.
 export const MIN_SHARE_SECRET_LENGTH = 22;
 const SHARE_SECRET_PATTERN = /^[A-Za-z0-9_-]+$/;
+export const MISSING_SHARE_SECRET_MESSAGE =
+  "This invite is missing its secret. Ask the host for a new invite link.";
 
 // The secret every collaboration room provider is given as its password.
 // Throws when it is missing or shorter than 128 bits, so a room is never
@@ -114,9 +116,7 @@ export function requireShareSecret(secret: string | undefined) {
     value.length < MIN_SHARE_SECRET_LENGTH ||
     !SHARE_SECRET_PATTERN.test(value)
   ) {
-    throw new Error(
-      "This share link is missing its secret. Ask the host for a new invite.",
-    );
+    throw new Error(MISSING_SHARE_SECRET_MESSAGE);
   }
   return value;
 }

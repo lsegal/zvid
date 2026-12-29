@@ -3,9 +3,11 @@ import { describe, it } from "node:test";
 import {
   buildPublicShareUrl,
   isLocalHostname,
+  MISSING_SHARE_SECRET_MESSAGE,
   parseInviteParams,
   removeInviteParams,
   removeInvitePassword,
+  requireShareSecret,
   withJoinedRoom,
 } from "./share-invite.ts";
 
@@ -193,5 +195,32 @@ describe("isLocalHostname", () => {
     assert.equal(isLocalHostname("zvid.example.com"), false);
     assert.equal(isLocalHostname("172.32.0.1"), false);
     assert.equal(isLocalHostname("203.0.113.7"), false);
+  });
+});
+
+describe("requireShareSecret", () => {
+  const SECRET = "AbCdEfGhIjKlMnOpQrStU_";
+
+  it("returns a 128-bit base64url secret, trimmed", () => {
+    assert.equal(requireShareSecret(SECRET), SECRET);
+    assert.equal(requireShareSecret(` ${SECRET}-x \n`), `${SECRET}-x`);
+  });
+
+  it("refuses a missing, short or malformed secret", () => {
+    for (const secret of [
+      undefined,
+      "",
+      "   ",
+      "s3cret",
+      SECRET.slice(1),
+      `${SECRET.slice(1)}!`,
+      `${SECRET} ${SECRET}`,
+    ]) {
+      assert.throws(
+        () => requireShareSecret(secret),
+        new Error(MISSING_SHARE_SECRET_MESSAGE),
+        String(secret),
+      );
+    }
   });
 });

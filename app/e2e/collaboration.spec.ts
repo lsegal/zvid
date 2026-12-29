@@ -27,6 +27,10 @@ test.use({
   },
 });
 
+// A well-formed share secret (128 bits, base64url) for rooms no host opened.
+// Joins without one are refused before the room is opened.
+const SECRET_FRAGMENT = `#password=${"Zv1d".repeat(6)}`;
+
 let signaling: Awaited<ReturnType<typeof startSignalingServer>>;
 const contexts: BrowserContext[] = [];
 
@@ -574,7 +578,7 @@ test("a guest with no host waits, then says the host wasn't found", async ({
   // its own signaling setting, and drops it from the address bar.
   const guest = await openApp(
     browser,
-    `/?room=nobody-home&signal=${encodeURIComponent("ws://127.0.0.1:9")}`,
+    `/?room=nobody-home&signal=${encodeURIComponent("ws://127.0.0.1:9")}${SECRET_FRAGMENT}`,
     { clock: true },
   );
   await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
@@ -590,8 +594,18 @@ test("a guest with no host waits, then says the host wasn't found", async ({
   await expect(layerNames(guest)).toHaveText(["Layer 1"]);
 });
 
+test("an invite without a secret is refused, not joined unencrypted", async ({
+  browser,
+}) => {
+  const guest = await openApp(browser, "/?room=no-secret");
+  await expect(connectionStatus(guest)).toHaveText(
+    "Invite is missing its secret",
+  );
+  await expect(layerNames(guest)).toHaveText(["Layer 1"]);
+});
+
 test("an unreachable signaling server is reported", async ({ browser }) => {
-  const guest = await openApp(browser, "/?room=nowhere", {
+  const guest = await openApp(browser, `/?room=nowhere${SECRET_FRAGMENT}`, {
     clock: true,
     signalingUrl: "ws://127.0.0.1:9",
   });
@@ -609,13 +623,17 @@ test("an unreachable signaling server is reported", async ({ browser }) => {
 test("a signaling server saved by an older version is dropped for the configured one", async ({
   browser,
 }) => {
-  const guest = await openApp(browser, "/?room=stale-profile", {
-    storedSettings: {
-      signaling: "ws://127.0.0.1:9",
-      name: "Velvet Tape",
-      color: "#ff7c7c",
+  const guest = await openApp(
+    browser,
+    `/?room=stale-profile${SECRET_FRAGMENT}`,
+    {
+      storedSettings: {
+        signaling: "ws://127.0.0.1:9",
+        name: "Velvet Tape",
+        color: "#ff7c7c",
+      },
     },
-  });
+  );
   await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
     timeout: 15_000,
   });
@@ -685,10 +703,9 @@ test("an invite with the wrong password never reaches the host's project", async
   const host = await openApp(browser);
   await renameLayer(host, "1", "Host layer");
   const invitePath = await startSharing(host);
-  // The host's room has no password unless one is set, so any password
-  // in the invite is the wrong one.
+  // A well-formed secret that is not the host's.
   const url = new URL(invitePath, "http://invite.test");
-  url.hash = "password=wrong";
+  url.hash = SECRET_FRAGMENT;
 
   const guest = await openApp(
     browser,

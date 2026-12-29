@@ -3,6 +3,7 @@
 // dialog. Plain data so both can be tested without a browser.
 
 import { hasTurnServer } from "./collaboration-ice-servers.ts";
+import { MISSING_SHARE_SECRET_MESSAGE } from "./share-invite.ts";
 
 export {
   DEFAULT_ICE_SERVERS,
@@ -70,6 +71,11 @@ export function summarizeCollaboration(
   role: CollaborationRole,
   diagnostics: CollaborationDiagnostics,
 ): { label: string; tone: CollaborationTone } {
+  // The room was never joined, since it would have been unencrypted.
+  if (diagnostics.lastError === MISSING_SHARE_SECRET_MESSAGE) {
+    return { label: "Invite is missing its secret", tone: "error" };
+  }
+
   // Ahead of the peer count, since other guests can still be connected.
   if (role === "guest" && diagnostics.hostLeft) {
     return { label: "Host left the share", tone: "error" };
