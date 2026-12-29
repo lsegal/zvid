@@ -679,36 +679,43 @@ test("a guest's Undo leaves the host's edits alone", async ({ browser }) => {
   await expect(layerNames(host)).toHaveText(renamed);
 });
 
-test("an invite with the wrong password never reaches the host's project", async ({
-  browser,
-}) => {
-  const host = await openApp(browser);
-  await renameLayer(host, "1", "Host layer");
-  const invitePath = await startSharing(host);
-  // The host's room has no password unless one is set, so any password
-  // in the invite is the wrong one.
-  const url = new URL(invitePath, "http://invite.test");
-  url.hash = "password=wrong";
-
-  const guest = await openApp(
+for (const [label, hash] of [
+  ["the wrong password", "password=wrong"],
+  ["no password", ""],
+] as const) {
+  test(`an invite with ${label} never reaches the host's project`, async ({
     browser,
-    `${url.pathname}${url.search}${url.hash}`,
-    {
-      clock: true,
-    },
-  );
-  await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
-    timeout: 15_000,
+  }) => {
+    const host = await openApp(browser);
+    await renameLayer(host, "1", "Host layer");
+    const invitePath = await startSharing(host);
+    // Every share has its own secret, so a guest without it can't join.
+    const url = new URL(invitePath, "http://invite.test");
+    expect(url.hash).toMatch(/^#password=[\w-]{22}$/);
+    url.hash = hash;
+
+    const guest = await openApp(
+      browser,
+      `${url.pathname}${url.search}${url.hash}`,
+      {
+        clock: true,
+      },
+    );
+    await expect(connectionStatus(guest)).toHaveText("Waiting for host...", {
+      timeout: 15_000,
+    });
+    // Past the app's 20 s wait for a host (HOST_TIMEOUT_MS).
+    await guest.clock.fastForward(21_000);
+    await expect(connectionStatus(guest)).toHaveText(
+      "Host not found, check the invite and that the host is sharing",
+    );
+    await expect(layerNames(guest)).toHaveText(["Layer 1"]);
+    await expect(connectionStatus(host)).toHaveText(
+      "Sharing, waiting for peer",
+    );
+    await expect(layerNames(host)).toHaveText(["Host layer"]);
   });
-  // Past the app's 20 s wait for a host (HOST_TIMEOUT_MS).
-  await guest.clock.fastForward(21_000);
-  await expect(connectionStatus(guest)).toHaveText(
-    "Host not found, check the invite and that the host is sharing",
-  );
-  await expect(layerNames(guest)).toHaveText(["Layer 1"]);
-  await expect(connectionStatus(host)).toHaveText("Sharing, waiting for peer");
-  await expect(layerNames(host)).toHaveText(["Host layer"]);
-});
+}
 
 test("a guest is told the host left when the host's page closes without Stop Share", async ({
   browser,

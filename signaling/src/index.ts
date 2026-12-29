@@ -14,6 +14,12 @@ type SerializedSessionState = {
   topics: string[];
 };
 
+// y-webrtc subscribes to one topic per open room, so a real client needs only
+// a few. The caps stop one socket from watching a large slice of the room
+// space and receiving the announces of rooms it was never invited to.
+const MAX_TOPICS_PER_SOCKET = 16;
+const MAX_TOPIC_LENGTH = 256;
+
 // y-webrtc (lib0/websocket) sends exactly this JSON as its keepalive.
 const PING_MESSAGE = JSON.stringify({ type: "ping" });
 const PONG_MESSAGE = JSON.stringify({ type: "pong" });
@@ -128,7 +134,18 @@ export class SignalBroker implements DurableObject {
         }
 
         const session = this.ensureSession(ws);
-        for (const topic of message.topics) {
+        const added = message.topics.filter(
+          (topic) => !session.topics.has(topic),
+        );
+        if (
+          added.some((topic) => topic.length > MAX_TOPIC_LENGTH) ||
+          new Set(added).size + session.topics.size > MAX_TOPICS_PER_SOCKET
+        ) {
+          ws.close(1008, "Too many signaling topics");
+          this.disconnect(ws);
+          return;
+        }
+        for (const topic of added) {
           session.topics.add(topic);
           this.subscribeSocket(ws, topic);
         }
