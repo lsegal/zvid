@@ -49,3 +49,8 @@ export type Guide = {
   summary: string;
   sections: Section[];
 };
+
+// A table with a narrow first column, like a key, control or option name.
+export function compactTable(head: string[], rows: string[][]): Block {
+  return { type: "table", compact: true, head, rows };
+}

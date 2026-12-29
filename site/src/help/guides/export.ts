@@ -1,4 +1,4 @@
-import type { Guide } from "./types";
+import { compactTable, type Guide } from "./types";
 
 export const exportGuide: Guide = {
   id: "export",
@@ -58,11 +58,9 @@ export const exportGuide: Guide = {
       id: "output",
       title: "Output settings",
       blocks: [
-        {
-          type: "table",
-          compact: true,
-          head: ["Setting", "Options"],
-          rows: [
+        compactTable(
+          ["Setting", "Options"],
+          [
             [
               "Resolution",
               "1080p 16:9, 1080 × 1920 9:16, 1080 × 1080 1:1, 4K 16:9, 720p 16:9, or a custom width × height. Each side must be a whole, even number of pixels from 16 to 7680; otherwise the dialog shows `Enter a whole number of pixels.`, `Must be 16–7680 px.` or `Must be even for video encoders.`",
@@ -85,19 +83,17 @@ export const exportGuide: Guide = {
               "The session name, with the right extension for the codec. The extension always follows the codec, so `take.mp4` saves as `take.webm` under VP8 or VP9. The characters `/ : * ? \" < > | \\` become `-`, and a name that's only an extension saves as `zvid-session`.",
             ],
           ],
-        },
-        {
-          type: "table",
-          compact: true,
-          head: ["Codec", "File"],
-          rows: [
+        ),
+        compactTable(
+          ["Codec", "File"],
+          [
             [
               "Auto, H.264, HEVC, AV1",
               "MP4 with AAC audio, plus a cover thumbnail from about one second in",
             ],
             ["VP8, VP9", "WebM with Opus audio at 48 kHz"],
           ],
-        },
+        ),
         {
           type: "p",
           text: "Under the settings, zvid estimates the file size and shows the duration and frame count. The estimate comes from the target bitrate and is an upper bound: simple content can come out far smaller, sometimes kilobytes where the estimate says hundreds of megabytes.",

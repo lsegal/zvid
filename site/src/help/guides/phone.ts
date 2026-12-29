@@ -1,4 +1,4 @@
-import type { Guide } from "./types";
+import { compactTable, type Guide } from "./types";
 
 export const phone: Guide = {
   id: "phone",
@@ -23,11 +23,9 @@ export const phone: Guide = {
             "Top to bottom: the top bar, the preview, the transport, the timeline and the tabs.",
           width: 320,
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Top bar", "What it does"],
-          rows: [
+        compactTable(
+          ["Top bar", "What it does"],
+          [
             ["Back arrow", "Opens your **Sessions**."],
             [
               "Curved arrows",
@@ -43,12 +41,10 @@ export const phone: Guide = {
             ],
             ["**⋯**", "Opens the [More menu](#more)."],
           ],
-        },
-        {
-          type: "table",
-          compact: true,
-          head: ["Tab", "What it does"],
-          rows: [
+        ),
+        compactTable(
+          ["Tab", "What it does"],
+          [
             [
               "**Media**",
               "Opens your sessions, media and recording inputs full screen. **Camera roll** imports from your phone. Close it with **✕**.",
@@ -60,7 +56,7 @@ export const phone: Guide = {
             ],
             ["**Audio**", "Expands or collapses the Audio row."],
           ],
-        },
+        ),
         {
           type: "p",
           text: "Turn the phone sideways and the preview and transport sit beside the timeline instead of above it. Everything else works the same way.",
@@ -81,11 +77,9 @@ export const phone: Guide = {
           type: "p",
           text: "The playhead stays at the center and the timeline moves under it. Only near the start, where there's nothing further left to show, does the playhead move toward the left edge.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["To", "Do this"],
-          rows: [
+        compactTable(
+          ["To", "Do this"],
+          [
             [
               "Scrub",
               "Swipe the timeline or the ruler sideways. A quick flick keeps going after you let go. Swiping while it plays pauses playback.",
@@ -94,7 +88,7 @@ export const phone: Guide = {
             ["Zoom", "Pinch with two fingers. It zooms around the playhead."],
             ["See more layers", "Swipe up or down."],
           ],
-        },
+        ),
         { type: "h3", text: "Transport" },
         {
           type: "list",
@@ -120,11 +114,9 @@ export const phone: Guide = {
           alt: "A selected clip on the phone timeline with a handle at each end, and the Split, Duplicate, FX, Delete and More buttons above the tabs.",
           width: 320,
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["To", "Do this"],
-          rows: [
+        compactTable(
+          ["To", "Do this"],
+          [
             ["Trim", "Select the clip, then drag the handle at either end."],
             [
               "Move in time",
@@ -143,7 +135,7 @@ export const phone: Guide = {
               "Hold a layer's name until it lifts, then drag it up or down.",
             ],
           ],
-        },
+        ),
         {
           type: "note",
           text: "Clips on source tracks work the same way: tap one for its toolbar, hold and drag to move it, or hold and let go for its menu, which also has **Copy to layer**. While the source tracks are locked, their clips can't be moved, split, duplicated or deleted.",
@@ -225,11 +217,9 @@ export const phone: Guide = {
           type: "p",
           text: "Tap **⋯** at the top right for what the desktop app keeps in its menus:",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Item", "What it does"],
-          rows: [
+        compactTable(
+          ["Item", "What it does"],
+          [
             [
               "**File**",
               "New and saved sessions, samples, importing, Session Settings, the theme, joining a share, and exporting.",
@@ -248,7 +238,7 @@ export const phone: Guide = {
               "Leaves more room for layers. **Show Source Tracks** brings them back.",
             ],
           ],
-        },
+        ),
       ],
     },
     {

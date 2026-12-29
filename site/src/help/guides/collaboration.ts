@@ -1,4 +1,4 @@
-import type { Guide } from "./types";
+import { compactTable, type Guide } from "./types";
 
 export const collaboration: Guide = {
   id: "collaboration",
@@ -84,11 +84,9 @@ export const collaboration: Guide = {
           type: "p",
           text: "The pill next to **Share** tells you where you stand. Click it for **Connection diagnostics**: whether the signaling server is reachable, peers found and connected, whether the project has been published or received, whether a relay is available, and the last error.",
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Status", "What it means"],
-          rows: [
+        compactTable(
+          ["Status", "What it means"],
+          [
             [
               "Not connected",
               "You aren't sharing or joined, for example after **Stop Share** or **Disconnect from Share**.",
@@ -123,7 +121,7 @@ export const collaboration: Guide = {
               "zvid can't find other people. Check your internet connection.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "zvid's signaling server only introduces peers to each other. It never sees your project or media.",
@@ -209,11 +207,9 @@ export const collaboration: Guide = {
           alt: "The Media Storage dialog showing storage type, space used, cached media count, a usage bar and a list per session.",
           width: 520,
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Field", "Meaning"],
-          rows: [
+        compactTable(
+          ["Field", "Meaning"],
+          [
             [
               "**Storage**",
               "**Persistent** when the browser has agreed to keep zvid's data until you clear it. **May be cleared by the browser** means it can evict the cache when the device runs short of space, and you'd relink those files.",
@@ -231,7 +227,7 @@ export const collaboration: Guide = {
               "Where the copies live: the **Origin private file system**, or **IndexedDB** in browsers without it.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "Below the bar, each session that owns cached media is listed with its file count and size. The open session reads **Open now**. It counts any media its undo and redo history still uses, not just what's on the timeline, so a clip you deleted stays protected while you can still undo the delete.",

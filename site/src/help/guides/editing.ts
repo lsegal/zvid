@@ -1,4 +1,4 @@
-import type { Guide } from "./types";
+import { compactTable, type Guide } from "./types";
 
 export const editing: Guide = {
   id: "editing",
@@ -52,11 +52,9 @@ export const editing: Guide = {
       id: "clips",
       title: "Kinds of clips",
       blocks: [
-        {
-          type: "table",
-          compact: true,
-          head: ["Clip", "What it is", "How to make one"],
-          rows: [
+        compactTable(
+          ["Clip", "What it is", "How to make one"],
+          [
             [
               "Media",
               "Video, audio, images, animated GIF/WebP, Lottie `.json` and dotLottie `.lottie`.",
@@ -83,7 +81,7 @@ export const editing: Guide = {
               "Selection menu › **Insert FX Clip**, or layer menu › **Insert FX clip at playhead**.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: '**Insert Fill Clip**, **Insert Text Clip** and **Insert FX Clip** in the selection menu fill the selected range. Like a committed window or a paste, the new clip replaces whatever the layer already holds in that range: clips it covers are trimmed or split around it. Clips inserted "at playhead" from the layer menu are four bars long. A new MIDI clip is up to one bar long, starts at the pointer (snapped to the grid when Snap is on; with Snap off it starts exactly at the pointer), ends where the next clip begins, and comes with a Synth and a Gain ready to play. Right-clicking on or inside an existing clip can\'t add one there: the status bar shows "A MIDI clip can\'t start inside another clip." See [Instruments and MIDI](../audio/#instruments) for the piano roll.',
@@ -99,11 +97,9 @@ export const editing: Guide = {
       id: "selecting",
       title: "Selecting",
       blocks: [
-        {
-          type: "table",
-          compact: true,
-          head: ["To", "Do this"],
-          rows: [
+        compactTable(
+          ["To", "Do this"],
+          [
             ["Select a clip", "Click it. Selecting never moves the playhead."],
             [
               "Add or remove clips",
@@ -127,7 +123,7 @@ export const editing: Guide = {
             ],
             ["Clear", "Press [[Esc]], or click empty space."],
           ],
-        },
+        ),
         {
           type: "p",
           text: 'A range selection shows as a dashed box reading "Press 1-9 to commit". Drag its body to move it or its edges to resize it. Releasing a click without dragging just moves the playhead. A selection has to start on empty space, since dragging on a clip moves the clip, but once made it can be dragged or stretched over existing clips. That\'s how to get **Insert Fill Clip**, **Insert Text Clip**, **Insert FX Clip** or **Delete** over a clip.',
@@ -171,11 +167,9 @@ export const editing: Guide = {
           width: 640,
         },
         { type: "h3", text: "Edit clips" },
-        {
-          type: "table",
-          compact: true,
-          head: ["Edit", "How"],
-          rows: [
+        compactTable(
+          ["Edit", "How"],
+          [
             [
               "Move",
               "Drag a clip across time or onto another layer. Every selected clip moves together; source clips move in time only.",
@@ -202,7 +196,7 @@ export const editing: Guide = {
               "[[⌘/Ctrl]] + [[X]], [[C]], [[V]]. Cut and copy take the range selection when there is one. Paste lands at the playhead on the selected layer and overwrites what it covers. They work on a selected source clip too: its copy pastes at the playhead into the selected source track. Effects travel with the clips.",
             ],
           ],
-        },
+        ),
         {
           type: "figure",
           shot: "editing-clip-menu",
@@ -272,11 +266,9 @@ export const editing: Guide = {
           alt: "The timeline toolbar: Tempo and Time scale buttons, Snap, the BPM control and the Time Sig control.",
           width: 720,
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Control", "What it does"],
-          rows: [
+        compactTable(
+          ["Control", "What it does"],
+          [
             [
               "**Tempo / Time**",
               "Switches the ruler between bars and beats, and timecode.",
@@ -298,7 +290,7 @@ export const editing: Guide = {
               "Adapts to your zoom, from whole bars down to 1/32 notes. Snapping uses whatever the grid shows.",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "Clips are placed in beats. When you change the tempo, every clip keeps its bar and beat position, so it starts earlier or later in time. Most clips also keep their length in beats, so they get shorter or longer and clips that were back to back stay back to back. MIDI clips keep their **Length**, **MIDI Length** and loop in beats, so all their notes still play and a looped clip still plays its whole loop. Media clips on source tracks are the exception: they keep their length in seconds, so the video or audio inside still plays at its own speed. When you change the time signature, clips stay at the same moment and the bar lines move around them, so a clip can start in a different bar.",
@@ -381,11 +373,9 @@ export const editing: Guide = {
           alt: "The Edit menu open with nothing selected: Undo, Redo, Cut, Copy, Paste and the Audio submenu.",
           width: 560,
         },
-        {
-          type: "table",
-          compact: true,
-          head: ["Menu", "Items"],
-          rows: [
+        compactTable(
+          ["Menu", "Items"],
+          [
             [
               "**File**",
               "New Session · Open › Session… and Samples › Default, MIDI · Import Media · Locate Offline Media… (reads **All Media Linked** and is disabled when nothing is offline) · [Media Storage…](../collaboration/#media-storage) · Session Settings… · Media Sync Status… (only while media sync is showing) · **Light Theme** / **Dark Theme** · Connect to Share (**Disconnect from Share** while connected) · Save · Export › Video…, Project…",
@@ -420,7 +410,7 @@ export const editing: Guide = {
               "Rename… · Duplicate · Delete · Move up · Move down",
             ],
           ],
-        },
+        ),
         {
           type: "p",
           text: "A selected source clip gives Edit's Cut, Copy and Paste but no **Clip** submenu; right-click the clip for its other actions. **New Session** shows its shortcut only in the desktop app, because browsers keep that shortcut for a new window. **Light Theme** / **Dark Theme** switches the whole app between themes; it isn't a session setting and isn't an undo step.",
