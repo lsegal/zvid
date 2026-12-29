@@ -61,7 +61,7 @@ describe(`${LayerHeader.name} on a phone`, {
     const before = header("1");
     const rail = await findByRole("separator", "Resize track labels");
     // Wider than its line, reaching into the labels (#2351).
-    expect(rail.getBoundingClientRect().width).toBeGreaterThanOrEqual(20);
+    expect(rail.getBoundingClientRect().width).toBeGreaterThanOrEqual(16);
     const from = { x: before.x + before.width - 8, y: before.y + 20 };
     await drag(from, { x: from.x + 50, y: from.y });
     await expect
@@ -74,8 +74,9 @@ describe(`${LayerHeader.name} on a phone`, {
   });
 
   // #2351: the timeline can't scroll its first beat out from under the
-  // labels' edge, so the edge's target stays off the lanes, past the
-  // labels' border, and clear of the hide switch's icon.
+  // labels' edge, so the edge's target stays off the lanes, where a range
+  // at beat 0 centers its start handle (#2357), and clear of the hide
+  // switch's icon.
   test("the labels' edge leaves the lanes' first beat to the timeline", async () => {
     await usePhone();
     await renderApp();
@@ -83,7 +84,7 @@ describe(`${LayerHeader.name} on a phone`, {
       await findByRole("separator", "Resize track labels")
     ).getBoundingClientRect();
     const lane = boxOf('[data-timeline-lane-id="1"]');
-    expect(rail.right).toBeLessThanOrEqual(lane.x + 4);
+    expect(rail.right).toBeLessThanOrEqual(lane.x);
     const eye = boxOf('[data-layer-header-id="1"] .track-label__hide svg');
     expect(rail.left).toBeGreaterThanOrEqual(eye.right);
 

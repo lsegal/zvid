@@ -31,6 +31,17 @@ import { arePropsEqualWithContexts } from "./memo-props.ts";
 import { SelectionOverlay } from "./SelectionOverlay";
 import "./lane-row.css";
 
+// Chromium's touch adjustment moves a tap on an element it doesn't see
+// responding to taps onto a focusable element within about 10px, such as the
+// labels' resize handle beside beat 0, so a double tap there missed the lane
+// (#2357). React delegates its handlers to the root, so a native no-op click
+// listener marks the lane itself as a tap target.
+function markTapTarget(lane: HTMLDivElement) {
+  const noop = () => {};
+  lane.addEventListener("click", noop);
+  return () => lane.removeEventListener("click", noop);
+}
+
 // What every layer's lane in the arrangement shares.
 export type LaneRowContext = {
   openLaneMenu: ReturnType<typeof useMenus>["openLaneMenu"];
@@ -128,6 +139,7 @@ export const LaneRow = memo(function LaneRow({
     <div
       className="track-row__content track-row__content--arrangement"
       data-timeline-lane-id={lane.id}
+      ref={markTapTarget}
       onContextMenu={(event) => openLaneMenu(event, lane.id)}
       onDoubleClick={(event) => {
         if (event.target === event.currentTarget && event.button === 0) {

@@ -153,18 +153,15 @@ describe(`${Timeline.name} on a phone, at its start`, {
     expect((await session()).undo).toBe("Trim clip start");
     expect(labelWidth()).toBe(width);
 
-    // A double tap half a beat into the lane, now empty there, selects cells
-    // around it, and leaves the labels alone. Closer to the edge, Chromium's
-    // touch adjustment moves a tap on empty space onto the focusable handle
-    // (#2355).
+    // A double tap 10px into the lane, now empty there, selects cells around
+    // it, and leaves the labels alone, though the labels' focusable handle
+    // is that close (#2357).
     await userEvent.keyboard("{Escape}");
     await expect.poll(async () => (await session()).selectedClipId).toBe(null);
-    await doubleTap({ x: xAt(beats, 0.5), y: beats.y });
+    await doubleTap({ x: xAt(beats, 0) + 10, y: beats.y });
     await expect.poll(() => isVisible(selection())).toBe(true);
     await findByRole("toolbar", "Selection actions");
-    const cells = rangeBeats(beats);
-    expect(cells.startBeats).toBeLessThanOrEqual(0.5);
-    expect(cells.endBeats).toBeGreaterThan(0.5);
+    expect(rangeBeats(beats).startBeats).toBe(0);
     expect(labelWidth()).toBe(width);
   });
 
@@ -179,14 +176,10 @@ describe(`${Timeline.name} on a phone, at its start`, {
     await drawRange(beats, 4, 0);
     expect(rangeBeats(beats)).toEqual({ startBeats: 0, endBeats: 4 });
 
-    // The handle's 44px target is centered on the range's edge, half of it
-    // under the labels, so a finger takes it from inside the lane.
-    const start = { x: xAt(beats, 0) + 12, y: beats.y };
-    expect(
-      document
-        .elementFromPoint(start.x, start.y)
-        ?.closest(".timeline-selection__handle--start"),
-    ).not.toBeNull();
+    // A drag from the handle's center, its grip on the lane's edge, resizes
+    // the range rather than moving it or the labels (#2357).
+    const start = await handleCenter("Resize selection start");
+    expect(Math.abs(start.x - xAt(beats, 0))).toBeLessThanOrEqual(1);
     await drag(start, { x: start.x + beats.beatPx, y: start.y }, 0, 200);
     await expect
       .poll(() => rangeBeats(beats))
