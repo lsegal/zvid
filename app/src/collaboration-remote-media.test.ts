@@ -67,7 +67,10 @@ describe("sanitizeRemoteMediaItems", () => {
   it("keeps a bundled sample's path, as the manifest gives it", () => {
     const [sample, disguised] = sanitizeRemoteMediaItems(
       [
-        mediaItem({ id: "s", sourcePath: "zvid-sample://opening-v2/orbit.mp4" }),
+        mediaItem({
+          id: "s",
+          sourcePath: "zvid-sample://opening-v2/orbit.mp4",
+        }),
         mediaItem({
           id: "t",
           sourcePath: "/Users/me/zvid-sample:/opening-v2/orbit.mp4",
