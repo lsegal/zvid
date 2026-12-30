@@ -1,9 +1,52 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { registerHooks } from "node:module";
+import { afterEach, describe, it, mock } from "node:test";
 import type { ServerMediaRef } from "../session.ts";
 import { MEDIA_EXTENSIONS } from "./media-extensions.ts";
 import { createTauriDialogs } from "./tauri-dialogs.ts";
 import type { TauriInvoke } from "./tauri-media-ref.ts";
+
+// `@tauri-apps/api/window` only works inside the desktop app's webview. This
+// stand-in forwards to `globalThis.fakeTauriWindow`, set per test.
+const FAKE_WINDOW_MODULE =
+  "export const getCurrentWindow = () => globalThis.fakeTauriWindow.getCurrentWindow();";
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "@tauri-apps/api/window") {
+      return {
+        url: `data:text/javascript,${encodeURIComponent(FAKE_WINDOW_MODULE)}`,
+        shortCircuit: true,
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+type CloseRequestedEvent = { preventDefault(): void };
+type CloseHandler = (event: CloseRequestedEvent) => Promise<void>;
+type FakeTauriWindow = { getCurrentWindow(): unknown };
+
+const globals = globalThis as unknown as { fakeTauriWindow?: FakeTauriWindow };
+
+afterEach(() => {
+  delete globals.fakeTauriWindow;
+  mock.restoreAll();
+});
+
+function guardClose(
+  dialogs: ReturnType<typeof createTauriDialogs>,
+  message: string,
+) {
+  assert.ok(dialogs.guardWindowClose);
+  return dialogs.guardWindowClose(message);
+}
+
+// Lets the dynamic import and the listener registration settle.
+async function settle() {
+  for (let i = 0; i < 5; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
 
 type Call = { command: string; args?: Record<string, unknown> };
 
@@ -110,5 +153,105 @@ describe("Tauri file dialogs", () => {
         { defaultName: "b.zvd", filter: null },
       ],
     );
+  });
+});
+
+describe("Tauri window-close guard", () => {
+  // A desktop window whose close-request listener the test can fire, and a
+  // native confirm dialog that answers `accept`.
+  function guardedWindow({ accept = false } = {}) {
+    const asked: { message: string; options: unknown }[] = [];
+    const stopped: string[] = [];
+    let handler: CloseHandler | undefined;
+    globals.fakeTauriWindow = {
+      getCurrentWindow: () => ({
+        onCloseRequested: async (listener: CloseHandler) => {
+          handler = listener;
+          return () => stopped.push("unlisten");
+        },
+      }),
+    };
+    const dialog = {
+      ask: async (message: string, options: unknown) => {
+        asked.push({ message, options });
+        return accept;
+      },
+    } as unknown as Parameters<typeof createTauriDialogs>[0]["dialog"];
+    const dialogs = createTauriDialogs({
+      dialog,
+      invoke: (async () => null) as TauriInvoke,
+      toMediaRef: () => {
+        throw new Error("unused");
+      },
+    });
+    return {
+      asked,
+      stopped,
+      dialogs,
+      async requestClose() {
+        assert.ok(handler, "close listener registered");
+        let prevented = false;
+        await handler({
+          preventDefault: () => {
+            prevented = true;
+          },
+        });
+        return prevented;
+      },
+    };
+  }
+
+  it("keeps the window open when the user declines to close", async () => {
+    const desktop = guardedWindow({ accept: false });
+    const dispose = guardClose(desktop.dialogs, "Export running");
+    await settle();
+
+    assert.equal(await desktop.requestClose(), true);
+    assert.deepEqual(desktop.asked, [
+      {
+        message: "Export running",
+        options: { title: "Export in progress", kind: "warning" },
+      },
+    ]);
+    dispose();
+    assert.deepEqual(desktop.stopped, ["unlisten"]);
+  });
+
+  it("lets the window close when the user confirms", async () => {
+    const desktop = guardedWindow({ accept: true });
+    const dispose = guardClose(desktop.dialogs, "Export running");
+    await settle();
+
+    assert.equal(await desktop.requestClose(), false);
+    dispose();
+  });
+
+  it("stops listening when disposed before the listener is registered", async () => {
+    const desktop = guardedWindow();
+    const dispose = guardClose(desktop.dialogs, "Export running");
+    dispose();
+    assert.deepEqual(desktop.stopped, []);
+    await settle();
+
+    assert.deepEqual(desktop.stopped, ["unlisten"]);
+  });
+
+  it("warns when the close guard cannot be installed", async () => {
+    const failure = new Error("no window");
+    globals.fakeTauriWindow = {
+      getCurrentWindow: () => {
+        throw failure;
+      },
+    };
+    const warn = mock.method(console, "warn", () => {});
+    const { dialogs } = dialogsWith({});
+    const dispose = guardClose(dialogs, "Export running");
+    await settle();
+
+    assert.deepEqual(warn.mock.calls[0]?.arguments, [
+      "Cannot guard closing the window.",
+      failure,
+    ]);
+    dispose();
   });
 });
