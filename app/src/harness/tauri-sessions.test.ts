@@ -129,7 +129,7 @@ describe("createTauriSessionOpener", () => {
     const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
     const { calls, open } = openerWith({
       read_file_bytes: bytes,
-      resolve_session_media: ({ paths }) =>
+      resolve_session_media: ({ paths }: Record<string, unknown>) =>
         (paths as string[]).map((path) => path === "/elsewhere/found.mov"),
     });
 
