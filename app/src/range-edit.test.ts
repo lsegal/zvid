@@ -11,6 +11,8 @@ import {
   resolveClipOverlaps,
   resolveContainerOverlaps,
   sliceClipToRange,
+  splitOffClipId,
+  splitOffParentId,
 } from "./range-edit.ts";
 
 // At 120 BPM a quarter lasts half a second.
@@ -136,11 +138,27 @@ describe("resolveClipOverlaps", () => {
     assert.equal(sourceAt(placed, 5), 12.5);
   });
 
-  it("keeps the longer side of a clip spanning the active clip", () => {
-    assert.deepEqual(spans(place([clip("a", 0, 8)], clip("b", 1, 2))), [
-      ["a", "1", 3, 8, 11.5],
+  it("splits a clip spanning the active clip around it (#2432)", () => {
+    const placed = place([clip("a", 0, 8)], clip("b", 1, 2));
+    assert.deepEqual(spans(placed), [
+      ["a", "1", 0, 1, 10],
+      ["a~split", "1", 3, 8, 11.5],
       ["b", "1", 1, 3, 10.5],
     ]);
+    // Both sides play what the clip played there.
+    assert.equal(sourceAt(placed, 0.5), 10.25);
+    assert.equal(sourceAt(placed, 4), 12);
+  });
+
+  it("numbers a split-off piece past the ids its layer already has", () => {
+    const placed = place(
+      [clip("a", 0, 8), clip("a~split", 8, 2)],
+      clip("b", 2, 2),
+    );
+    assert.deepEqual(
+      placed.map((item) => item.id),
+      ["a", "a~split2", "a~split", "b"],
+    );
   });
 
   it("removes a clip the active clip covers", () => {
@@ -334,7 +352,8 @@ describe("placeClips", () => {
       BPM,
     );
     assert.deepEqual(spans(placed), [
-      ["a", "1", 8, 12, 14],
+      ["a", "1", 0, 2, 10],
+      ["a~split", "1", 8, 12, 14],
       ["o", "2", 0, 12, 10],
       ["w1", "1", 2, 4, 21],
       ["w2", "1", 4, 6, 32],
@@ -384,9 +403,12 @@ describe("pasteClipboard", () => {
         ["p1", "3", 25],
       ],
     );
-    // Clip z keeps its longer uncovered side of each pasted clip.
+    // Clip z is split around each pasted clip, keeping all it held outside
+    // them (#2432).
     assert.deepEqual(spans(clips), [
-      ["z", "3", 26, 30, 63],
+      ["z", "3", 20, 22, 60],
+      ["z~split", "3", 23, 25, 61.5],
+      ["z~split~split", "3", 26, 30, 63],
       ["p0", "3", 22, 23, 11],
       ["p1", "3", 25, 26, 12.5],
     ]);
@@ -438,5 +460,24 @@ describe("removeRangeFromLane ids", () => {
       return "a-right";
     });
     assert.deepEqual(sources, ["a"]);
+  });
+});
+
+describe("splitOffClipId", () => {
+  it("adds a split suffix, numbered past taken ids", () => {
+    assert.equal(splitOffClipId("a", new Set()), "a~split");
+    assert.equal(
+      splitOffClipId("a", new Set(["a~split", "a~split2"])),
+      "a~split3",
+    );
+  });
+});
+
+describe("splitOffParentId", () => {
+  it("reads back the clip a piece was split off from", () => {
+    assert.equal(splitOffParentId("a~split"), "a");
+    assert.equal(splitOffParentId("a~split3"), "a");
+    assert.equal(splitOffParentId("a~split~split2"), "a~split");
+    assert.equal(splitOffParentId("window-1"), null);
   });
 });

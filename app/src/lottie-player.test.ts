@@ -7,7 +7,9 @@ import type { AnimationItem } from "lottie-web";
 import {
   type LottiePlayer,
   type LottieWeb,
+  lottieDrawScale,
   lottieFrameUrl,
+  MAX_DRAWN_EDGE,
   openLottie,
 } from "./lottie-player.ts";
 import { writeZip } from "./zip-test-utils.ts";
@@ -162,6 +164,19 @@ describe("openLottie", () => {
     assert.equal(canvases[0]?.height, 2161);
   });
 
+  it("draws animations past the texture limit scaled down (#2439)", async () => {
+    const { load } = fakeLottie();
+    const huge = { ...LOTTIE, w: 16000, h: 4000 };
+    const player = await openLottie(jsonUrl(huge), "huge.json", load);
+    assert.equal(player.width, 16000);
+    assert.equal(player.height, 4000);
+    assert.equal(canvases[0]?.width, MAX_DRAWN_EDGE);
+    assert.equal(canvases[0]?.height, 1024);
+    const frame = player.frame(0);
+    assert.equal(frame.width, MAX_DRAWN_EDGE);
+    assert.equal(frame.height, 1024);
+  });
+
   it("opens .lottie archives", async () => {
     const { load } = fakeLottie();
     const player = await openLottie(await dotLottieUrl(), "spin.lottie", load);
@@ -230,6 +245,16 @@ describe("openLottie", () => {
       message: "2D canvas is unavailable",
     });
     assert.equal(calls.params, undefined);
+  });
+});
+
+describe("lottieDrawScale", () => {
+  it("scales small animations up, keeps mid sizes, and caps large ones", () => {
+    assert.equal(lottieDrawScale(64, 32), 30);
+    assert.equal(lottieDrawScale(1920, 1080), 1);
+    assert.equal(lottieDrawScale(4096, 100), 1);
+    assert.equal(lottieDrawScale(8192, 8192), 0.5);
+    assert.equal(lottieDrawScale(0, 0), 1920);
   });
 });
 

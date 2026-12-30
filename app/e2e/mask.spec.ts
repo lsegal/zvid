@@ -354,12 +354,11 @@ test.describe("Mask", () => {
 });
 
 test.describe("Mask regressions", () => {
-  // #2431: a pasted clip keeps a Mask Target naming a deleted layer, and
-  // masking against a layer that isn't there hides it.
+  // #2431: a pasted clip drops a Mask Target naming a deleted layer, so it
+  // still draws.
   test("a pasted clip whose Mask Target was deleted draws", async ({
     page,
   }) => {
-    test.fail(true, "#2431: paste keeps the deleted layer as the Target");
     await openEmpty(page);
     const redClip = await addFill(page, "1", "#ff0000", 0, 4);
     await addFill(page, "2", "#ffffff");
@@ -387,12 +386,10 @@ test.describe("Mask regressions", () => {
     await expectPreview(page, RED, RED);
   });
 
-  // #2432: pasting inside a longer clip drops the longer clip's earlier
-  // part instead of splitting it around the pasted one.
+  // #2432: pasting inside a longer clip splits it around the pasted one.
   test("pasting inside a longer clip keeps both of its sides", async ({
     page,
   }) => {
-    test.fail(true, "#2432: the longer clip's earlier part is deleted");
     await openEmpty(page);
     const redClip = await addFill(page, "1", "#ff0000");
     const shortClip = await addFill(page, "2", "#ffffff", 0, 2);

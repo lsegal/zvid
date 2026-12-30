@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { INITIAL_PROJECT_STATE } from "../../app/constants.ts";
 import { patchProjectState } from "../../app/session-project.ts";
 import type { ProjectState } from "../../app/types.ts";
+import { clipEffectTrackId } from "../../fx-stack.ts";
 import type { MediaItem } from "../../media.ts";
 import { addMediaToSourceTrack } from "../../source-track-media.ts";
 import { ControlFailure, type ControlHost } from "../types.ts";
@@ -206,5 +207,49 @@ describe("update_clip", () => {
       new RegExp(added.clip.id),
     );
     assert.equal(host.getProject(), committed);
+  });
+});
+
+describe("add_clip over a longer clip", () => {
+  it("splits the clip it lands inside, both sides keeping its stack (#2432)", () => {
+    const project = projectWithMedia();
+    const host = fakeHost(project);
+    const layerId = project.lanes[0].id;
+    const red = command("add_clip").run(host, {
+      kind: "fill",
+      layerId,
+      startBeats: 0,
+      durationBeats: 16,
+      color: "#ff0000",
+    }) as { clip: { id: string } };
+    for (const kind of ["fill", "fx", "text"] as const) {
+      const inner = fakeHost(host.getProject());
+      const added = command("add_clip").run(inner, {
+        kind,
+        layerId,
+        startBeats: 2,
+        durationBeats: 4,
+      }) as { clip: { id: string } };
+      const next = inner.getProject();
+      const beats = (seconds: number) => (seconds * next.bpm) / 60;
+      assert.deepEqual(
+        next.clips
+          .filter((clip) => clip.laneId === layerId)
+          .map((clip) => [clip.id, clip.startQ, beats(clip.durationSeconds)])
+          .sort((a, b) => Number(a[1]) - Number(b[1])),
+        [
+          [red.clip.id, 0, 2],
+          [added.clip.id, 2, 4],
+          [`${red.clip.id}~split`, 6, 10],
+        ],
+        kind,
+      );
+      const stack = (clipId: string) =>
+        next.effects
+          .filter((effect) => effect.trackId === clipEffectTrackId(clipId))
+          .map((effect) => [effect.effectName, effect.parameters]);
+      assert.ok(stack(red.clip.id).length, kind);
+      assert.deepEqual(stack(`${red.clip.id}~split`), stack(red.clip.id), kind);
+    }
   });
 });
