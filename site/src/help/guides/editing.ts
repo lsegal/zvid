@@ -57,7 +57,7 @@ export const editing: Guide = {
           [
             [
               "Media",
-              "Video, audio, images, animated GIF/WebP, Lottie `.json` and dotLottie `.lottie`.",
+              "Video, audio, images, animated GIF/WebP, Lottie `.json` and dotLottie `.lottie`. An image or animation clip is one 4/4 bar long and loops the animation to fill it.",
               "**File › Import Media**, or drop files on a source track.",
             ],
             [
