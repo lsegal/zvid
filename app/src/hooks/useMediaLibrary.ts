@@ -29,6 +29,7 @@ import {
   type LocalMediaOverrides,
   pruneLocalMediaOverrides,
   revokeMediaUrl,
+  seededMediaOverride,
   storageClearedStatus,
 } from "./useMediaLibrary-overrides.ts";
 
@@ -107,11 +108,7 @@ export function useMediaLibrary({
         if (item.previewUrl.startsWith("blob:")) {
           mediaObjectUrlsRef.current.set(item.id, item.previewUrl);
         }
-        setLocalMediaOverride(item.id, {
-          availability: item.previewUrl ? "ready" : item.availability,
-          previewUrl: item.previewUrl || undefined,
-          thumbnailUrl: item.thumbnailUrl,
-        });
+        setLocalMediaOverride(item.id, seededMediaOverride(item));
       }
     },
     [setLocalMediaOverride],
