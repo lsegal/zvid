@@ -77,10 +77,7 @@ describe("patchProjectState split-off stacks (#2432)", () => {
     const next = patchProjectState(current, {
       clips: [fill("red", 0, 2), fill("red~split~split", 10, 6)],
     });
-    assert.deepEqual(
-      stackOf(next, "red~split~split"),
-      stackOf(current, "red"),
-    );
+    assert.deepEqual(stackOf(next, "red~split~split"), stackOf(current, "red"));
   });
 
   it("keeps a stack the patch already gave the piece", () => {
@@ -88,10 +85,9 @@ describe("patchProjectState split-off stacks (#2432)", () => {
       clips: [fill("red", 0, 4), fill("red~split", 6, 10)],
       effects: [...current.effects, color("c2", "red~split", "#00f")],
     });
-    assert.deepEqual(
-      stackOf(next, "red~split"),
-      [["Color", [{ name: "color", value: "#00f" }]]],
-    );
+    assert.deepEqual(stackOf(next, "red~split"), [
+      ["Color", [{ name: "color", value: "#00f" }]],
+    ]);
   });
 
   it("leaves clips the state already had alone", () => {

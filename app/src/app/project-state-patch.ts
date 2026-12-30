@@ -59,7 +59,9 @@ function copySplitOffClipEffects(current: ProjectState, patch: Patch) {
   }
   const effects = patch.effects ?? current.effects;
   const stacked = new Set(effects.map((effect) => effect.trackId));
-  const missing = copies.filter(([, id]) => !stacked.has(clipEffectTrackId(id)));
+  const missing = copies.filter(
+    ([, id]) => !stacked.has(clipEffectTrackId(id)),
+  );
   return pruneEffects(current, patch, (next) =>
     missing.length ? copyClipEffects(next, missing) : next,
   );
