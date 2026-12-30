@@ -108,19 +108,50 @@ export type OverlapContainer<Clip extends TimedClip> = {
   splitOff?: (clip: Clip) => Clip;
 };
 
+// What a split-off piece's id adds to the id of the clip it came from.
+const SPLIT_OFF_ID = /~split\d*$/;
+
+/**
+ * The id the right piece of clip `id` takes when a clip lands inside it:
+ * `id` with `~split` added, numbered past any id in `taken`. It is the same
+ * for the same clips, so a drag preview keeps it from move to move, and
+ * `splitOffParentId` reads the clip it came from back out of it.
+ */
+export function splitOffClipId(id: string, taken: ReadonlySet<string>) {
+  let splitId = `${id}~split`;
+  for (let number = 2; taken.has(splitId); number += 1) {
+    splitId = `${id}~split${number}`;
+  }
+  return splitId;
+}
+
+/** The id of the clip `id` was split off from, or null when it was not. */
+export function splitOffParentId(id: string) {
+  return SPLIT_OFF_ID.test(id) ? id.replace(SPLIT_OFF_ID, "") : null;
+}
+
 /**
  * Places `activeClip` and trims the clips it overlaps on its layer: each
- * keeps its longer uncovered side, and is removed when it has none.
+ * keeps what it does not cover, and is removed when it has none. A clip it
+ * lands inside is split around it (#2432), its right piece taking the id
+ * `splitOffClipId` gives it.
  */
 export function resolveClipOverlaps<Clip extends RangeClip>(
   clips: Clip[],
   activeClip: Clip,
   bpm: number,
 ) {
+  let taken: Set<string> | undefined;
   return resolveContainerOverlaps(clips, activeClip, bpm, {
     containerOf: (clip) => clip.laneId,
     retime: (clip, startQ, durationQ) =>
       withWindowTiming(clip, startQ, durationQ, bpm),
+    splitOff: (clip) => {
+      taken ??= new Set(clips.map((item) => item.id));
+      const id = splitOffClipId(clip.id, taken);
+      taken.add(id);
+      return { ...clip, id };
+    },
   });
 }
 
@@ -142,10 +173,10 @@ export function placeClips<Clip extends RangeClip>(
 }
 
 /**
- * Places `activeClip` and trims the clips it overlaps in its container, the
- * way `resolveClipOverlaps` does on a layer: each keeps its longer uncovered
- * side (both with `splitOff`), and is removed when it has none. Other
- * containers are unchanged.
+ * Places `activeClip` and trims the clips it overlaps in its container: each
+ * keeps its longer uncovered side (both with `splitOff`, as
+ * `resolveClipOverlaps` does on a layer), and is removed when it has none.
+ * Other containers are unchanged.
  */
 export function resolveContainerOverlaps<Clip extends TimedClip>(
   clips: Clip[],
