@@ -376,6 +376,10 @@ export const video: Guide = {
             "**Fill clips** draw a rectangle over the layer's slot, painted by their Color device.",
             "**Lottie** `.json` and **dotLottie** `.lottie` files import as media and play as vector animations. The MIDI sample's Sky and Train tracks are Lottie.",
             "Animated **GIF**, **WebP**, **PNG** and **AVIF** images play as animations.",
+            "Every image, including animated GIF, WebP, PNG and AVIF, Lottie and dotLottie, makes a source clip one 4/4 bar long at the session tempo, whatever the file's own length. An animation loops to fill its clip, so at 120 BPM a 3 s Lottie is cut off at 2 s and starts again, and a 0.3 s GIF repeats. In and Out points don't apply to images.",
+            "Animation frames shorter than 20 ms, including GIF frames with no delay, play at 100 ms, as browsers play them. A GIF's loop count is ignored, so a GIF made to play once loops too.",
+            "A dotLottie plays the first animation its manifest lists. A `.json` file that isn't a Lottie imports as offline media marked **Not a Lottie animation**.",
+            "For now, an image or Lottie animation larger than the browser's maximum texture size (often 8,192 or 16,384 pixels) shows black.",
             "**SVG** files can be used as a custom Shape.",
             "**Retime** speeds up, slows, freezes or reverses any of these, as well as video.",
           ],
@@ -388,7 +392,7 @@ export const video: Guide = {
       blocks: [
         {
           type: "p",
-          text: "The preview has two tabs: **Timeline** shows the program, headed **Program** and the clip under the playhead, and **Media** plays whatever you've picked in the Media drawer. Drag the splitter between the timeline and the preview to resize it; double-click to reset.",
+          text: "The preview has two tabs: **Timeline** shows the program, headed **Program** and the clip under the playhead, and **Media** plays the video or audio you've picked in the Media drawer. Only video and audio open there: double-clicking an image, animated GIF, Lottie or LUT in the drawer, or pressing Enter on one, does nothing. Drag the splitter between the timeline and the preview to resize it; double-click to reset.",
         },
         { type: "h3", text: "Transform on the canvas" },
         { type: "video", id: "transform" },
