@@ -89,13 +89,14 @@ export function maskCoverage(targetAlpha: number, mode: MaskMode) {
 }
 
 // The effects with each Mask's Target cleared when it names a layer that no
-// longer exists. Effects with nothing to clear are kept as they are.
+// longer exists. Effects with nothing to clear are kept as they are, and
+// `effects` itself is returned when nothing changed.
 export function pruneMaskTargets<T extends MaskEffect>(
   effects: T[],
   layerIds: Iterable<string>,
 ): T[] {
   const existing = new Set(layerIds);
-  return effects.map((effect) => {
+  const result = effects.map((effect) => {
     if (!isMaskEffectName(effect.effectName)) {
       return effect;
     }
@@ -113,6 +114,9 @@ export function pruneMaskTargets<T extends MaskEffect>(
     });
     return changed ? { ...effect, parameters } : effect;
   });
+  return result.some((effect, index) => effect !== effects[index])
+    ? result
+    : effects;
 }
 
 // A channel of what an FX clip a Mask limits shows where the picture

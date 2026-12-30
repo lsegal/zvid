@@ -6,6 +6,7 @@ import {
   clipEffectTrackId,
   pruneClipEffects,
   pruneExcludedLayers,
+  pruneMaskTargets,
   pruneSourceEffects,
   sourceClipEffectTrackId,
 } from "../fx-stack.ts";
@@ -56,17 +57,16 @@ function pruneGoneSourceEffects(current: ProjectState, patch: Patch) {
   );
 }
 
-// An Order never excludes a layer that is gone, such as one pasted after
-// the layer was deleted, since a new layer can reuse the id.
-function pruneGoneLayerExclusions(current: ProjectState, patch: Patch) {
+// An Order never excludes a layer that is gone, and a Mask never targets
+// one, such as one pasted after the layer was deleted, since a new layer
+// can reuse the id.
+function pruneGoneLayerReferences(current: ProjectState, patch: Patch) {
   if (!patch.lanes && !patch.effects) {
     return patch;
   }
+  const laneIds = (patch.lanes ?? current.lanes).map((lane) => lane.id);
   return pruneEffects(current, patch, (effects) =>
-    pruneExcludedLayers(
-      effects,
-      (patch.lanes ?? current.lanes).map((lane) => lane.id),
-    ),
+    pruneMaskTargets(pruneExcludedLayers(effects, laneIds), laneIds),
   );
 }
 
@@ -152,7 +152,7 @@ function pruneGoneMappings(current: ProjectState, patch: Patch) {
 const PATCH_STEPS = [
   pruneGoneClipEffects,
   pruneGoneSourceEffects,
-  pruneGoneLayerExclusions,
+  pruneGoneLayerReferences,
   pruneSilentDefaultGain,
   fitMainAudioSpans,
   pruneUnusedRetimeAnchors,
