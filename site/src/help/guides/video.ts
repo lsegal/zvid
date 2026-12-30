@@ -73,11 +73,21 @@ export const video: Guide = {
         {
           type: "list",
           items: [
-            "A Mask on a clip replaces its layer's Mask for that clip.",
+            "A Mask on a clip replaces its layer's Mask for that clip. A clip Mask with **Target** **None** unmasks that clip, even when its layer has a Mask.",
             "Where the target has no clip playing, **Additive** hides the layer and **Subtractive** leaves it whole.",
+            "FX clips on the target layer don't count as drawing. Where the target is playing an FX clip, **Additive** hides the masked layer.",
             "A layer can't mask itself.",
             "Deleting the target layer sets **Target** back to **None**.",
+            "Turning off the masked layer's **fx** button bypasses its Mask too.",
           ],
+        },
+        {
+          type: "p",
+          text: "The mask is the target as drawn, after its effects, **Transform** and **Opacity**. A target at Opacity 0.5 masks at half strength. Turning off the target layer's **fx** button drops its Transform, so the mask covers the target's whole slot.",
+        },
+        {
+          type: "p",
+          text: "A mask uses the target's pixels where they land on the canvas. A new session's global **Order** (Vertical) gives each layer its own slot, so masking a layer by a layer in another slot hides it entirely in **Additive** mode. When masking, uncheck both layers in the Order's **Layers** menu, or remove the Order.",
         },
       ],
     },
