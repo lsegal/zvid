@@ -19,6 +19,18 @@ const KEPT_FRAMES = 8;
 // being stretched from its own.
 const MIN_DRAWN_EDGE = 1920;
 
+// The longest edge, in pixels, frames are drawn at. A larger animation is
+// drawn scaled down: past the GPU's texture limit its frames would draw
+// nothing (#2439), and each kept frame is a canvas of this size. Image
+// uploads scale frames further on GPUs whose limit is smaller.
+export const MAX_DRAWN_EDGE = 4096;
+
+// How much an animation `width` × `height` is scaled to draw its frames.
+export function lottieDrawScale(width: number, height: number) {
+  const edge = Math.max(width, height, 1);
+  return Math.min(Math.max(1, MIN_DRAWN_EDGE / edge), MAX_DRAWN_EDGE / edge);
+}
+
 export type LottiePlayer = {
   data: LottieData;
   width: number;
@@ -88,10 +100,10 @@ export async function openLottie(
   const lottie = await loadPlayer();
   const width = Math.round(data.w);
   const height = Math.round(data.h);
-  const scale = Math.max(1, MIN_DRAWN_EDGE / Math.max(width, height, 1));
+  const scale = lottieDrawScale(width, height);
   const work = document.createElement("canvas");
-  work.width = Math.round(width * scale);
-  work.height = Math.round(height * scale);
+  work.width = Math.max(1, Math.round(width * scale));
+  work.height = Math.max(1, Math.round(height * scale));
   const context = work.getContext("2d");
   if (!context) {
     throw new Error("2D canvas is unavailable");

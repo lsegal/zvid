@@ -4,11 +4,13 @@ import {
   getOrCreateTexture,
   type SourceTextures,
 } from "./composition-texture-store.ts";
+import { fitTextureSize } from "./composition-texture-size.ts";
 import {
   type ImageFrame,
   type ImageMediaRef,
   imageFrameAt,
 } from "./image-media-frames.ts";
+import { createTextCanvas } from "./text-render.ts";
 
 // While playing, a video's frame callbacks name each new frame. When they
 // have not run for this long, its time names the frame instead.
@@ -148,6 +150,44 @@ export function uploadVideoTexture(
   return texture;
 }
 
+// The pixel size of an image frame's picture: the frame's, else the
+// picture's own.
+function frameSourceSize(frame: ImageFrame) {
+  const image = frame.image as { width?: number; height?: number };
+  return {
+    width: frame.width || Number(image.width) || 0,
+    height: frame.height || Number(image.height) || 0,
+  };
+}
+
+// The picture to upload for `frame`: the frame's own, or, when it is larger
+// than the context's largest texture, a copy scaled down to fit, as an
+// upload past that size fails and leaves the texture empty (#2439).
+function fittedFrameImage(gl: WebGLRenderingContext, frame: ImageFrame) {
+  const { width, height } = frameSourceSize(frame);
+  const fitted = fitTextureSize(gl, width, height);
+  if (fitted.factor >= 1) {
+    return frame.image;
+  }
+  const canvas = createTextCanvas(fitted.width, fitted.height);
+  const context = canvas?.getContext("2d") as
+    | CanvasRenderingContext2D
+    | OffscreenCanvasRenderingContext2D
+    | null
+    | undefined;
+  if (!(canvas && context)) {
+    return frame.image;
+  }
+  context.drawImage(
+    frame.image as CanvasImageSource,
+    0,
+    0,
+    fitted.width,
+    fitted.height,
+  );
+  return canvas;
+}
+
 // Uploads an image clip's frame into the source's texture, unless it
 // already holds that frame.
 function uploadImageTexture(
@@ -167,7 +207,7 @@ function uploadImageTexture(
       gl.RGBA,
       gl.RGBA,
       gl.UNSIGNED_BYTE,
-      frame.image,
+      fittedFrameImage(gl, frame),
     );
     textures.imageUploads.set(sourceKey, frame.image);
   }
