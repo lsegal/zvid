@@ -142,7 +142,8 @@ async function dropMedia(page: Page, name: string, contents?: string) {
     .poll(
       async () => {
         const { sourceClips } = await zvid<Session>(page, "get_session");
-        sourceClip = sourceClips.length > before ? sourceClips.at(-1) : undefined;
+        sourceClip =
+          sourceClips.length > before ? sourceClips.at(-1) : undefined;
         return sourceClip !== undefined;
       },
       { timeout: 30_000 },
@@ -234,7 +235,7 @@ function nearestColor(pixel: number[]) {
   let nearest: ColorName = "black";
   let best = Number.POSITIVE_INFINITY;
   for (const [name, color] of Object.entries(COLORS)) {
-    const distance = color.reduce(
+    const distance = color.reduce<number>(
       (sum, channel, index) => sum + (channel - pixel[index]) ** 2,
       0,
     );
@@ -263,7 +264,10 @@ function expectSpans(colors: ColorName[], spans: Span[]) {
         wrong.push(`${time.toFixed(2)} s is ${actual}, not ${color}`);
       }
     });
-    expect(checked, `frames checked in ${color} ${start}–${end} s`).toBeGreaterThan(0);
+    expect(
+      checked,
+      `frames checked in ${color} ${start}–${end} s`,
+    ).toBeGreaterThan(0);
   }
   expect(wrong).toEqual([]);
 }
