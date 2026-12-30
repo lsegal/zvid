@@ -271,9 +271,7 @@ test.describe("Mask", () => {
     await expectPreview(page, [191, 127, 64], GREEN);
   });
 
-  test("Layers that mask each other draw without hanging", async ({
-    page,
-  }) => {
+  test("layers that mask each other draw without hanging", async ({ page }) => {
     await openMaskScene(page);
     await addEffect(page, "Mask", "layer", "2", { Target: "1" });
     // Layer 1's mask on Layer 2 closes the cycle, so Layer 2 draws as it
@@ -374,9 +372,7 @@ test.describe("Mask regressions", () => {
     await zvid(page, "select_clip", { clipId: redClip });
     await zvid(page, "set_playhead", { beats: 8 });
     await page.keyboard.press("Control+v");
-    await expect
-      .poll(async () => (await session(page)).clips.length)
-      .toBe(3);
+    await expect.poll(async () => (await session(page)).clips.length).toBe(3);
 
     const pasted = (await session(page)).clips.find(
       (clip) => clip.layerId === "1" && clip.startBeats === 8,
