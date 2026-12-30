@@ -67,7 +67,7 @@ test("a number key commits only where Insert Track has footage", async ({
 });
 
 for (const item of ["Insert Fill Clip", "Insert Text Clip", "Insert FX Clip"]) {
-  test(`${item} trims the clip it covers, undone in one step`, async ({
+  test(`${item} splits the clip it covers, undone in one step`, async ({
     page,
   }) => {
     const timeline = await openTwoTrackSession(page);
@@ -77,12 +77,13 @@ for (const item of ["Insert Fill Clip", "Insert Text Clip", "Insert FX Clip"]) {
     const menu = await openSelectionMenu(page);
     await menu.getByRole("menuitem", { name: item, exact: true }).click();
 
-    // The new clip fills beats 3-5, and the media clip keeps its longer
-    // uncovered side, 5-8, as a number key over 3-5 would leave it: no two
-    // clips on the layer overlap.
+    // The new clip fills beats 3-5, and the media clip splits around it,
+    // keeping both uncovered sides, 1-3 and 5-8: no two clips on the layer
+    // overlap.
     await expect
       .poll(() => clipRanges(page))
       .toEqual([
+        [1, 3],
         [3, 5],
         [5, 8],
       ]);
