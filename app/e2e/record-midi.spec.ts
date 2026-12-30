@@ -408,12 +408,11 @@ test("a pass runs past the loop's end, and a tempo change keeps notes where they
   expect(clip.durationBeats).toBeGreaterThan(noteEnd(notes[1]) - 0.01);
 });
 
-// Re-recording the middle of a take keeps the take on both sides of it.
-// Fails until #2318 lands; drop test.fail with that fix.
+// Re-recording the middle of a take keeps the take on both sides of it
+// (#2318).
 test("recording over the middle of an earlier take keeps both of its sides", async ({
   page,
 }) => {
-  test.fail(true, "#2318: the earlier take's left side is lost");
   await startRecording(page);
   await waitForPlayhead(page, 0.6);
   await press(page, "a");
