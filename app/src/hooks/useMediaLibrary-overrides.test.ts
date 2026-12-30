@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { MediaItem } from "../media";
 import {
   applyLocalMediaOverride,
   clearedMediaOverrides,
@@ -7,7 +8,6 @@ import {
   seededMediaOverride,
   storageClearedStatus,
 } from "./useMediaLibrary-overrides.ts";
-import type { MediaItem } from "../media";
 
 function analyzedItem(patch: Partial<MediaItem>): MediaItem {
   return {
