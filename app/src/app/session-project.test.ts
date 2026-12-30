@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { warpSourceTime } from "../clip-warp.ts";
 import { gainChainAmplitude } from "../fx/effects/gain/gain.ts";
 import {
+  clipEffectTrackId,
   createEffect,
   GLOBAL_EFFECT_TRACK_ID,
   removeEffect,
@@ -132,6 +133,40 @@ describe("patchProjectState", () => {
       )?.value,
       laneId,
     );
+  });
+
+  it("clears a pasted Mask's Target that names a deleted layer", () => {
+    const laneId = INITIAL_PROJECT_STATE.lanes[0].id;
+    const pasted = [
+      ...setEffectParameter(
+        [createEffect(clipEffectTrackId("c1"), "Mask", "gone")],
+        "gone",
+        "Target",
+        "missing",
+      ),
+      ...setEffectParameter(
+        [createEffect(clipEffectTrackId("c2"), "Mask", "kept")],
+        "kept",
+        "Target",
+        laneId,
+      ),
+    ];
+    const next = patchProjectState(INITIAL_PROJECT_STATE, { effects: pasted });
+    const target = (id: string) =>
+      next.effects
+        .find((effect) => effect.id === id)
+        ?.parameters.find((parameter) => parameter.key === "Target")?.value;
+    assert.equal(target("gone"), "");
+    assert.equal(target("kept"), laneId);
+  });
+
+  it("leaves the effects alone when a layer patch prunes nothing", () => {
+    const current = {
+      ...INITIAL_PROJECT_STATE,
+      effects: [createEffect(GLOBAL_EFFECT_TRACK_ID, "Order", "order")],
+    };
+    const next = patchProjectState(current, { lanes: [...current.lanes] });
+    assert.equal(next.effects, current.effects);
   });
 });
 

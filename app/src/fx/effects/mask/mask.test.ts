@@ -139,6 +139,11 @@ describe("pruneMaskTargets", () => {
     );
   });
 
+  it("returns the effects themselves when no Target is gone", () => {
+    const effects = [mask("1", "2"), mask("3", "")];
+    assert.equal(pruneMaskTargets(effects, ["1", "2", "3"]), effects);
+  });
+
   it("leaves other effects alone", () => {
     const other = {
       trackId: "1",
