@@ -53,6 +53,7 @@ const TYPES: Record<string, string> = {
   gif: "image/gif",
   webp: "image/webp",
   apng: "image/apng",
+  png: "image/png",
   json: "application/json",
   lottie: "application/zip",
 };
@@ -103,10 +104,8 @@ function scaled(spans: Span[], factor: number): Span[] {
   ]);
 }
 
-async function openSession(page: Page) {
-  await page.goto("/");
-  await expect(page.locator('[data-timeline-lane-id="1"]')).toBeVisible();
-  await zvid(page, "update_session", {
+function applySettings(page: Page) {
+  return zvid(page, "update_session", {
     bpm: 60,
     fps: FPS,
     canvasWidth: 64,
@@ -114,9 +113,15 @@ async function openSession(page: Page) {
   });
 }
 
+async function openSession(page: Page) {
+  await page.goto("/");
+  await expect(page.locator('[data-timeline-lane-id="1"]')).toBeVisible();
+  await applySettings(page);
+}
+
 // Drops fixtures/animated/`name` (or `contents`) into a new source track
 // and returns its source clip once its media is analyzed.
-async function dropMedia(page: Page, name: string, contents?: string) {
+async function dropMedia(page: Page, name: string, contents?: string | Buffer) {
   const before = (await zvid<Session>(page, "get_session")).sourceClips.length;
   const base64 = (
     contents === undefined
@@ -149,6 +154,9 @@ async function dropMedia(page: Page, name: string, contents?: string) {
       { timeout: 30_000 },
     )
     .toBe(true);
+  // The first media dropped into a session sizes its canvas, so the
+  // settings are put back.
+  await applySettings(page);
   return sourceClip as SourceClip;
 }
 
@@ -427,5 +435,35 @@ test.describe("animated image media", () => {
     expect(new Set(await exportedFrameColors(page))).toEqual(
       new Set(["black"]),
     );
+  });
+
+  // Larger than the GPU's texture limit (#2439), the image is drawn scaled
+  // down rather than black. It is made in the page: as a file it would be
+  // tens of KB.
+  test("a 9000 × 3000 image draws, scaled down", async ({ page }) => {
+    const png = await page.evaluate(async () => {
+      const canvas = new OffscreenCanvas(9000, 3000);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas 2D context is unavailable.");
+      context.fillStyle = "#ff0000";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      const bytes = new Uint8Array(
+        await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
+      );
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(
+          ...bytes.subarray(offset, offset + 0x8000),
+        );
+      }
+      return btoa(binary);
+    });
+    const sourceClip = await dropMedia(
+      page,
+      "oversized.png",
+      Buffer.from(png, "base64"),
+    );
+    await placeOnLayer(page, sourceClip);
+    expect(new Set(await exportedFrameColors(page))).toEqual(new Set(["red"]));
   });
 });
