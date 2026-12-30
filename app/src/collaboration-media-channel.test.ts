@@ -18,12 +18,8 @@ registerHooks({
 });
 
 const { syncPeers } = await import("./collaboration-media-channel.ts");
-const {
-  BUFFERED_LOW_THRESHOLD,
-  CHANNEL_ID,
-  CHANNEL_LABEL,
-  HEADER_SIZE,
-} = await import("./collaboration-media-types.ts");
+const { BUFFERED_LOW_THRESHOLD, CHANNEL_ID, CHANNEL_LABEL, HEADER_SIZE } =
+  await import("./collaboration-media-types.ts");
 
 type Handler = ((event?: unknown) => void) | null;
 
@@ -94,7 +90,11 @@ type FakePeer = {
 };
 
 function fakePeer(
-  options: { connected?: boolean; destroyed?: boolean; pc?: FakePc | null } = {},
+  options: {
+    connected?: boolean;
+    destroyed?: boolean;
+    pc?: FakePc | null;
+  } = {},
 ): FakePeer {
   const listeners = new Map<string, Set<() => void>>();
   return {
@@ -133,9 +133,7 @@ function context(peers: Map<string, FakePeer> | null) {
         ? null
         : {
             get webrtcConns() {
-              return new Map(
-                Array.from(peers, ([id, peer]) => [id, { peer }]),
-              );
+              return new Map(Array.from(peers, ([id, peer]) => [id, { peer }]));
             },
           },
   };
@@ -389,7 +387,7 @@ describe("syncPeers detaching peers", () => {
     assert.equal(ctx.peers.size, 0);
     assert.equal(waiter.reject.mock.callCount(), 1);
     assert.equal(
-      (waiter.reject.mock.calls[0]?.arguments[0] as Error).message,
+      (waiter.reject.mock.calls[0].arguments[0] as Error).message,
       "Peer disconnected.",
     );
   });
@@ -409,7 +407,7 @@ describe("syncPeers detaching peers", () => {
     assert.equal(ctx.peers.size, 0);
     assert.equal(channel.onclose, null);
     assert.equal(
-      (waiter.reject.mock.calls[0]?.arguments[0] as Error).message,
+      (waiter.reject.mock.calls[0].arguments[0] as Error).message,
       "Media channel closed.",
     );
   });
