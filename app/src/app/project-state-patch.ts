@@ -4,6 +4,7 @@
 import { pruneDefaultGain } from "../default-gain.ts";
 import {
   clipEffectTrackId,
+  copyClipEffects,
   pruneClipEffects,
   pruneExcludedLayers,
   pruneMaskTargets,
@@ -13,6 +14,7 @@ import {
 import { pruneKeyMappings } from "../key-map.ts";
 import { pruneMidiMappings } from "../midi-map.ts";
 import { fitSourceSpansToMedia } from "../project-state-compat.ts";
+import { splitOffParentId } from "../range-edit.ts";
 import { pruneRetimeAnchors } from "../retime-anchor.ts";
 import type { ProjectState } from "./types.ts";
 
@@ -29,6 +31,41 @@ function pruneEffects(
   const effects = patch.effects ?? current.effects;
   const pruned = prune(effects);
   return pruned === effects ? patch : { ...patch, effects: pruned };
+}
+
+// A clip split off from one a clip landed inside (see `resolveClipOverlaps`)
+// gets a copy of that clip's stack, unless the patch already gave it one: a
+// fill keeps its color and a text clip its text on both sides.
+function copySplitOffClipEffects(current: ProjectState, patch: Patch) {
+  const { clips } = patch;
+  if (!clips) {
+    return patch;
+  }
+  const currentIds = new Set(current.clips.map((clip) => clip.id));
+  const copies: Array<[string, string]> = [];
+  for (const { id } of clips) {
+    if (currentIds.has(id)) {
+      continue;
+    }
+    let parentId = splitOffParentId(id);
+    while (parentId !== null && !currentIds.has(parentId)) {
+      parentId = splitOffParentId(parentId);
+    }
+    if (parentId !== null) {
+      copies.push([parentId, id]);
+    }
+  }
+  if (!copies.length) {
+    return patch;
+  }
+  const effects = patch.effects ?? current.effects;
+  const stacked = new Set(effects.map((effect) => effect.trackId));
+  const missing = copies.filter(
+    ([, id]) => !stacked.has(clipEffectTrackId(id)),
+  );
+  return pruneEffects(current, patch, (next) =>
+    missing.length ? copyClipEffects(next, missing) : next,
+  );
 }
 
 // Clips that are gone take their own effect stacks with them.
@@ -150,6 +187,7 @@ function pruneGoneMappings(current: ProjectState, patch: Patch) {
 
 // Applied in order, each to the patch the one before it returned.
 const PATCH_STEPS = [
+  copySplitOffClipEffects,
   pruneGoneClipEffects,
   pruneGoneSourceEffects,
   pruneGoneLayerReferences,
