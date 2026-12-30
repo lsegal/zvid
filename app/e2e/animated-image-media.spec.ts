@@ -431,6 +431,20 @@ test.describe("animated image media", () => {
         )?.[1];
       })
       .toBe("offline");
+    // The tab shows it offline too (#2446), with the reason in the Offline
+    // Media dialog.
+    await page.getByRole("button", { name: "Media", exact: true }).click();
+    const tile = page
+      .getByRole("complementary", { name: "Media" })
+      .getByRole("option")
+      .filter({ hasText: "hello.json" });
+    await expect(tile).toHaveAttribute("data-availability", "offline");
+    await page.getByRole("menuitem", { name: "File", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Locate Offline Media…" }).click();
+    const offlineMedia = page.getByRole("dialog", { name: "Offline Media" });
+    await expect(offlineMedia).toContainText("Failed: Not a Lottie animation");
+    await page.keyboard.press("Escape");
+    await expect(offlineMedia).toBeHidden();
     await placeOnLayer(page, sourceClip);
     expect(new Set(await exportedFrameColors(page))).toEqual(
       new Set(["black"]),

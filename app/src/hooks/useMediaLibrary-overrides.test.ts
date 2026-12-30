@@ -4,8 +4,60 @@ import {
   applyLocalMediaOverride,
   clearedMediaOverrides,
   pruneLocalMediaOverrides,
+  seededMediaOverride,
   storageClearedStatus,
 } from "./useMediaLibrary-overrides.ts";
+import type { MediaItem } from "../media";
+
+function analyzedItem(patch: Partial<MediaItem>): MediaItem {
+  return {
+    id: "m",
+    name: "data.json",
+    kind: "lottie",
+    previewUrl: "blob:http://x/m",
+    availability: "ready",
+    ...patch,
+  } as MediaItem;
+}
+
+describe("seededMediaOverride", () => {
+  it("makes analyzed media with a preview URL ready", () => {
+    assert.deepEqual(
+      seededMediaOverride(analyzedItem({ availability: "hydrating" })),
+      {
+        availability: "ready",
+        previewUrl: "blob:http://x/m",
+        thumbnailUrl: undefined,
+        lastError: undefined,
+      },
+    );
+  });
+
+  it("keeps JSON that isn't a Lottie offline with its reason", () => {
+    const item = analyzedItem({
+      availability: "offline",
+      lastError: "Not a Lottie animation",
+    });
+    const next = applyLocalMediaOverride(
+      { m: { availability: "ready" } },
+      "m",
+      seededMediaOverride(item),
+      new Map(),
+    );
+    assert.equal(next.m.availability, "offline");
+    assert.equal(next.m.lastError, "Not a Lottie animation");
+    assert.equal(next.m.previewUrl, "blob:http://x/m");
+  });
+
+  it("leaves media without a preview URL at its analyzed state", () => {
+    assert.equal(
+      seededMediaOverride(
+        analyzedItem({ previewUrl: "", availability: "hydrating" }),
+      ).availability,
+      "hydrating",
+    );
+  });
+});
 
 describe("applyLocalMediaOverride", () => {
   it("merges a patch and clears the error once ready", () => {

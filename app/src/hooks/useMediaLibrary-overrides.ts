@@ -1,6 +1,7 @@
 import { LOCATE_OFFLINE_MEDIA_HINT } from "../app/constants.ts";
 import type { LocalMediaOverride } from "../app/types.ts";
 import { pluralize } from "../app/util.ts";
+import type { MediaItem } from "../media";
 import { revokeObjectUrl } from "../object-url-retention.ts";
 
 export type LocalMediaOverrides = Record<string, LocalMediaOverride>;
@@ -22,6 +23,19 @@ function isEmptyOverride(override: LocalMediaOverride) {
   return (
     !override.previewUrl && !override.thumbnailUrl && !override.availability
   );
+}
+
+// The override this tab seeds for freshly analyzed `item`: a file it holds a
+// preview URL for is ready, unless analysis found it unusable, such as JSON
+// that isn't a Lottie, which stays offline with the reason why.
+export function seededMediaOverride(item: MediaItem): LocalMediaOverride {
+  const offline = item.availability === "offline";
+  return {
+    availability: item.previewUrl && !offline ? "ready" : item.availability,
+    previewUrl: item.previewUrl || undefined,
+    thumbnailUrl: item.thumbnailUrl,
+    lastError: offline ? item.lastError : undefined,
+  };
 }
 
 // `current` with `patch` applied to `mediaId`'s override, revoking the preview
