@@ -31,7 +31,7 @@ export function parseSignalingUrls(value) {
   return value.split(",").map((url) => url.trim()).filter(Boolean);
 }
 export function getCollaborationRole(mode) {
-  return mode === "host" ? "host" : "guest";
+  return mode === "sharing" ? "host" : "guest";
 }
 `;
 
@@ -177,7 +177,7 @@ function buildInputs(
       collaborationPassword: "  secret  ",
       collaborationSignaling: "wss://a.example, wss://b.example",
       collaborationName: "  Ada  ",
-      collaborationMode: "host",
+      collaborationMode: "sharing",
       collaborationColor: "#ff0000",
       collaborationControllerRef: { current: null },
       setCollaborationState: (state: unknown) => {
@@ -211,8 +211,9 @@ function buildInputs(
 const roots: { unmount(): void }[] = [];
 
 async function render(inputs: Inputs) {
-  const harness: { shareEndedRef?: ReturnType<typeof useCollaborationController> } =
-    {};
+  const harness: {
+    shareEndedRef?: ReturnType<typeof useCollaborationController>;
+  } = {};
   function Host() {
     harness.shareEndedRef = useCollaborationController(inputs);
     return null;
@@ -336,7 +337,7 @@ describe("useCollaborationController", () => {
     };
     const { inputs } = buildInputs({
       collaborationName: "   ",
-      collaborationMode: "guest",
+      collaborationMode: "connected",
     });
     await render(inputs);
 
@@ -362,7 +363,10 @@ describe("useCollaborationController", () => {
 
     assert.equal(controller.destroyed, 1);
     assert.equal(newer.destroyed, 0);
-    assert.equal(inputs.collaboration.collaborationControllerRef.current, newer);
+    assert.equal(
+      inputs.collaboration.collaborationControllerRef.current,
+      newer,
+    );
   });
 
   it("builds no controller when the room changes before ICE servers arrive", async () => {
@@ -386,7 +390,11 @@ describe("useCollaborationController", () => {
   });
 
   for (const [label, thrown, message] of [
-    ["an Error", new Error("Room needs a share secret."), "Room needs a share secret."],
+    [
+      "an Error",
+      new Error("Room needs a share secret."),
+      "Room needs a share secret.",
+    ],
     ["a non-Error value", "no secret", "no secret"],
   ] as const) {
     it(`reports a refused room when the factory throws ${label}`, async () => {
@@ -400,7 +408,10 @@ describe("useCollaborationController", () => {
       resolveIce([]);
       await flush();
 
-      assert.equal(inputs.collaboration.collaborationControllerRef.current, null);
+      assert.equal(
+        inputs.collaboration.collaborationControllerRef.current,
+        null,
+      );
       assert.deepEqual(calls.connectionStates, [
         {
           status: "idle",
@@ -420,7 +431,9 @@ describe("useCollaborationController", () => {
     async function connect(snapshot: ProjectState) {
       const resolveIce = deferredIceServers();
       const created: ControllerOptions[] = [];
-      globals.__createCollaborationController = (options: ControllerOptions) => {
+      globals.__createCollaborationController = (
+        options: ControllerOptions,
+      ) => {
         created.push(options);
         return fakeController();
       };
