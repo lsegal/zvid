@@ -20,7 +20,7 @@ type Upload = { source: unknown; flipY: unknown };
 
 // A WebGLRenderingContext stand-in. Constants resolve to their own names,
 // textures are numbered objects, and uploads are recorded by kind.
-function createRecordingGl() {
+function createRecordingGl(maxTextureSize?: number) {
   let nextId = 1;
   const pixelStore = new Map<string, unknown>();
   // texImage2D calls with explicit dimensions, those sized by their source,
@@ -31,6 +31,8 @@ function createRecordingGl() {
   const bound: unknown[] = [];
   const methods: Record<string, (...args: never[]) => unknown> = {
     createTexture: () => ({ id: nextId++ }),
+    getParameter: (name: string) =>
+      name === "MAX_TEXTURE_SIZE" ? maxTextureSize : undefined,
     bindTexture: (_target: unknown, texture: unknown) => {
       bound.push(texture);
     },
@@ -114,6 +116,25 @@ class FakeImage {
   }
 }
 
+// Stands in for OffscreenCanvas, recording what is drawn into it.
+class FakeCanvas {
+  drawn: unknown[][] = [];
+  width: number;
+  height: number;
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
+  getContext(kind: string) {
+    assert.equal(kind, "2d");
+    return {
+      drawImage: (...args: unknown[]) => {
+        this.drawn.push(args);
+      },
+    };
+  }
+}
+
 const globals = globalThis as unknown as Record<string, unknown>;
 let saved: Record<string, unknown> = {};
 
@@ -122,10 +143,12 @@ beforeEach(() => {
     HTMLVideoElement: globals.HTMLVideoElement,
     HTMLMediaElement: globals.HTMLMediaElement,
     Image: globals.Image,
+    OffscreenCanvas: globals.OffscreenCanvas,
   };
   globals.HTMLVideoElement = FakeVideo;
   globals.HTMLMediaElement = { HAVE_CURRENT_DATA: 2 };
   globals.Image = FakeImage;
+  globals.OffscreenCanvas = FakeCanvas;
   FakeImage.width = 640;
   FakeImage.height = 360;
 });
@@ -140,8 +163,8 @@ afterEach(() => {
   }
 });
 
-function setup() {
-  const recorder = createRecordingGl();
+function setup(maxTextureSize?: number) {
+  const recorder = createRecordingGl(maxTextureSize);
   const textures: SourceTextures = createSourceTextures(recorder.gl);
   return { ...recorder, textures };
 }
@@ -235,6 +258,52 @@ describe("uploadMediaTexture with an image", () => {
       pick(uploadMediaTexture(textures, entry, undefined, FALLBACK)),
       { width: 300, height: 200 },
     );
+  });
+});
+
+describe("uploadMediaTexture with an image past the texture limit", () => {
+  it("uploads a copy scaled down to fit and reports the image's size", async () => {
+    FakeImage.width = 9000;
+    FakeImage.height = 3000;
+    const { textures, sourcedUploads } = setup(8192);
+    const entry = await loadedImage("pano.jpg");
+    const frame = imageFrameOf(entry);
+
+    const result = uploadMediaTexture(textures, entry, undefined, FALLBACK);
+    assert.deepEqual(pick(result), { width: 9000, height: 3000 });
+    assert.equal(sourcedUploads.length, 1);
+    const canvas = sourcedUploads[0]?.source as FakeCanvas;
+    assert.ok(canvas instanceof FakeCanvas);
+    assert.equal(canvas.width, 8192);
+    assert.equal(canvas.height, 2731);
+    assert.deepEqual(canvas.drawn, [[frame?.image, 0, 0, 8192, 2731]]);
+    assert.equal(textures.imageUploads.get(entry.sourceKey), frame?.image);
+
+    uploadMediaTexture(textures, entry, undefined, FALLBACK);
+    assert.equal(sourcedUploads.length, 1);
+  });
+
+  it("uploads an image at the limit as it is", async () => {
+    FakeImage.width = 8192;
+    FakeImage.height = 3000;
+    const { textures, sourcedUploads } = setup(8192);
+    const entry = await loadedImage("pano.jpg");
+    uploadMediaTexture(textures, entry, undefined, FALLBACK);
+    assert.deepEqual(sourcedUploads, [
+      { source: imageFrameOf(entry)?.image, flipY: 0 },
+    ]);
+  });
+
+  it("uploads the image as it is when no canvas can scale it", async () => {
+    globals.OffscreenCanvas = undefined;
+    FakeImage.width = 9000;
+    FakeImage.height = 3000;
+    const { textures, sourcedUploads } = setup(8192);
+    const entry = await loadedImage("pano.jpg");
+    uploadMediaTexture(textures, entry, undefined, FALLBACK);
+    assert.deepEqual(sourcedUploads, [
+      { source: imageFrameOf(entry)?.image, flipY: 0 },
+    ]);
   });
 });
 
