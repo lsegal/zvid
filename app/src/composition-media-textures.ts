@@ -1,10 +1,11 @@
 // Uploads media clips' frames, from video elements or decoded images,
 // into their sources' textures.
+
+import { fitTextureSize } from "./composition-texture-size.ts";
 import {
   getOrCreateTexture,
   type SourceTextures,
 } from "./composition-texture-store.ts";
-import { fitTextureSize } from "./composition-texture-size.ts";
 import {
   type ImageFrame,
   type ImageMediaRef,

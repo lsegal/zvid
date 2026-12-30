@@ -5,18 +5,17 @@ import {
   type RasterSize,
   TEXT_RASTER,
 } from "./composition-raster-cache.ts";
+import { fitTextureSize } from "./composition-texture-size.ts";
 import {
   getOrCreateTexture,
   type SourceTextures,
 } from "./composition-texture-store.ts";
 import { type FillPaint, rasterizeFillPaint } from "./fill-paint.ts";
-import { fitTextureSize } from "./composition-texture-size.ts";
 import { renderStats } from "./render-stats.ts";
 import { isFontFaceReady, resolveFontFace } from "./text-fonts.ts";
 import { createTextCanvas, drawText } from "./text-render.ts";
 import type { TextStyle } from "./text-style.ts";
 
-export { fitTextureSize };
 export {
   imageFrameOf,
   type MediaSource,
@@ -31,6 +30,7 @@ export {
   type SourceTextures,
   TEXTURE_GRACE_DRAWS,
 } from "./composition-texture-store.ts";
+export { fitTextureSize };
 
 // Fill textures are drawn at most this many pixels on a side; the linear
 // filter smooths gradients when the band is larger.
