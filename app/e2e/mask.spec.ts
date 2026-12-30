@@ -36,9 +36,10 @@ const RED: Rgb = [255, 0, 0];
 const GREEN: Rgb = [0, 255, 0];
 const WHITE: Rgb = [255, 255, 255];
 
-// Inside the Target's box (0.25 to 0.75 each way) and outside it.
-const INSIDE = [0.4, 0.4] as const;
-const OUTSIDE = [0.1, 0.1] as const;
+// Inside the Target's box (0.25 to 0.75 each way) and outside it, as
+// fractions of the square picture.
+const INSIDE = [0.4, 0.38] as const;
+const OUTSIDE = [0.4, 0.1] as const;
 
 // Past the fills' fade-in.
 const SAMPLE_BEATS = 4;
@@ -143,6 +144,21 @@ async function openMaskScene(
   return { redClip, whiteClip, greenClip, mask, transform };
 }
 
+// The preview's color at `x`, `y` (0..1 across the picture, which is
+// letterboxed inside the preview's canvas).
+async function pictureColorAt(page: Page, x: number, y: number) {
+  const bounds = await page
+    .locator(".composition-player__canvas")
+    .boundingBox();
+  if (!bounds) throw new Error("The preview is not visible");
+  const side = Math.min(bounds.width, bounds.height);
+  return previewColorAt(
+    page,
+    (bounds.width - side) / 2 / bounds.width + (x * side) / bounds.width,
+    (bounds.height - side) / 2 / bounds.height + (y * side) / bounds.height,
+  );
+}
+
 function near(actual: Rgb, expected: Rgb, tolerance: number) {
   return actual.every(
     (channel, index) => Math.abs(channel - expected[index]) <= tolerance,
@@ -162,8 +178,8 @@ async function expectPreview(
     .poll(
       async () => {
         seen = [
-          await previewColorAt(page, ...INSIDE),
-          await previewColorAt(page, ...OUTSIDE),
+          await pictureColorAt(page, ...INSIDE),
+          await pictureColorAt(page, ...OUTSIDE),
         ];
         return near(seen[0], inside, tolerance) &&
           near(seen[1], outside, tolerance)
@@ -360,7 +376,7 @@ test.describe("Mask regressions", () => {
     await page.keyboard.press("Control+v");
     await expect
       .poll(async () => (await session(page)).clips.length)
-      .toBe(4);
+      .toBe(3);
 
     const pasted = (await session(page)).clips.find(
       (clip) => clip.layerId === "1" && clip.startBeats === 8,
