@@ -33,6 +33,7 @@ import {
 } from "../fx-stack";
 import {
   getPreviewEditTrackId,
+  isPreviewEditDrawn,
   moveHistoryLabel,
   type PreviewEditTarget,
   type PreviewLayer,
@@ -157,7 +158,10 @@ export function usePreviewEditing({
     [],
   );
   const movePreviewLayer = useCallback(
-    ({ position, mode, newEffectId, ...target }: PreviewLayerMove) =>
+    ({ position, mode, newEffectId, ...target }: PreviewLayerMove) => {
+      if (!isPreviewEditDrawn(lanes, target)) {
+        return;
+      }
       editEffects(
         moveHistoryLabel(describePreviewEditTarget(target)),
         (current) =>
@@ -168,8 +172,9 @@ export function usePreviewEditing({
             newEffectId,
           ),
         mode,
-      ),
-    [describePreviewEditTarget, editEffects],
+      );
+    },
+    [describePreviewEditTarget, editEffects, lanes],
   );
   const getPreviewLayerTransform = useCallback(
     (target: PreviewEditTarget) =>
@@ -184,6 +189,9 @@ export function usePreviewEditing({
       newEffectId,
       ...target
     }: PreviewLayerTransformEdit) => {
+      if (!isPreviewEditDrawn(lanes, target)) {
+        return;
+      }
       const targetName = describePreviewEditTarget(target);
       editEffects(
         kind === "resize"
@@ -201,7 +209,7 @@ export function usePreviewEditing({
         mode,
       );
     },
-    [describePreviewEditTarget, editEffects],
+    [describePreviewEditTarget, editEffects, lanes],
   );
   // A Move's path on the preview reads the Move's stored parameters, not
   // the animated ones it is drawn with, and edits them as one undo step per

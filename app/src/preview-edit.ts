@@ -51,9 +51,10 @@ import { defaultShapeScale } from "./fx/effects/shape/shape.ts";
 import {
   addEffect,
   clipEffectTrackId,
+  type FxLayer,
+  isLayerFxEnabled,
   type SessionEffect,
   setEffectAnimationEnabled,
-  setEffectEnabled,
   setEffectParameter,
   sourceClipEffectTrackId,
   sourceTrackEffectTrackId,
@@ -176,6 +177,17 @@ export function getPreviewEditTrackId(target: PreviewEditTarget) {
   return sourceSpanId === undefined
     ? clipEffectTrackId(target.clipId)
     : sourceClipEffectTrackId(sourceSpanId);
+}
+
+// Whether the preview draws the Transforms a drag on `target` edits. With its
+// layer's FX off, the renderer applies neither the layer's stack nor its
+// clips' Transforms, so a drag there would write a Transform nothing shows
+// and the preview leaves the layer where it is instead.
+export function isPreviewEditDrawn(
+  layers: readonly FxLayer[],
+  target: PreviewEditTarget,
+) {
+  return isLayerFxEnabled(layers.find((layer) => layer.id === target.laneId));
 }
 
 // The Transform a drag edits on `layer`, with the box it applies to and the
@@ -534,20 +546,21 @@ export function resolveNudgeDelta(key: string, large: boolean) {
   }
 }
 
+function isStackTransform(effect: SessionEffect, trackId: string) {
+  return effect.trackId === trackId && isTransformEffectName(effect.effectName);
+}
+
 // The Transform a drag edits on stack `trackId` (a layer's, or a clip's as
 // `getPreviewEditTrackId` gives it): the stack's last enabled one, which is
-// the one the compositor applies, or else its last bypassed one.
+// the one the compositor applies. A bypassed Transform is never returned:
+// the preview draws the layer without it, so a drag starts from identity
+// and puts its edit on a fresh Transform, leaving the bypassed one as it is.
 export function findLayerTransform(
   effects: readonly SessionEffect[],
   trackId: string,
 ) {
-  const transforms = effects.filter(
-    (effect) =>
-      effect.trackId === trackId && isTransformEffectName(effect.effectName),
-  );
-  return (
-    transforms.findLast((effect) => effect.enabled !== false) ??
-    transforms[transforms.length - 1]
+  return effects.findLast(
+    (effect) => isStackTransform(effect, trackId) && effect.enabled !== false,
   );
 }
 
@@ -599,7 +612,8 @@ function addLayerTransform(
 
 // Writes the Transform position on stack `trackId` (a layer's or a clip's),
 // first adding a Transform with the registry defaults (with `newEffectId`)
-// to the end of the stack if it has none. A bypassed Transform is turned back on so the move shows.
+// to the end of the stack if it has no enabled one. A bypassed Transform is
+// left bypassed with its values, since the preview doesn't draw it.
 // Returns `effects` itself when nothing changed.
 export function setLayerTransformPosition(
   effects: SessionEffect[],
@@ -617,7 +631,6 @@ export function setLayerTransformPosition(
     }
   }
 
-  result = setEffectEnabled(result, transform.id, true);
   result = setEffectParameter(
     result,
     transform.id,
@@ -642,8 +655,8 @@ const TRANSFORM_PARAMETER_KEYS: Record<keyof LayerTransform, string> = {
   rotationDeg: "Rotation",
 };
 
-// Writes the given fields of a stack's Transform, adding or re-enabling it
-// as `setLayerTransformPosition` does.
+// Writes the given fields of a stack's enabled Transform, adding one as
+// `setLayerTransformPosition` does.
 export function setLayerTransformParameters(
   effects: SessionEffect[],
   trackId: string,
@@ -660,7 +673,6 @@ export function setLayerTransformParameters(
     }
   }
 
-  result = setEffectEnabled(result, transform.id, true);
   for (const field of Object.keys(values) as Array<keyof LayerTransform>) {
     const value = values[field];
     if (value !== undefined && Number.isFinite(value)) {
@@ -689,7 +701,7 @@ export function addShapeTransform(
   canvas: Size,
   newEffectId: string,
 ) {
-  if (findLayerTransform(effects, trackId)) {
+  if (effects.some((effect) => isStackTransform(effect, trackId))) {
     return effects;
   }
   return setLayerTransformParameters(
