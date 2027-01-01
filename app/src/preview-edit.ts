@@ -51,6 +51,8 @@ import { defaultShapeScale } from "./fx/effects/shape/shape.ts";
 import {
   addEffect,
   clipEffectTrackId,
+  type FxLayer,
+  isLayerFxEnabled,
   type SessionEffect,
   setEffectAnimationEnabled,
   setEffectParameter,
@@ -175,6 +177,17 @@ export function getPreviewEditTrackId(target: PreviewEditTarget) {
   return sourceSpanId === undefined
     ? clipEffectTrackId(target.clipId)
     : sourceClipEffectTrackId(sourceSpanId);
+}
+
+// Whether the preview draws the Transforms a drag on `target` edits. With its
+// layer's FX off, the renderer applies neither the layer's stack nor its
+// clips' Transforms, so a drag there would write a Transform nothing shows
+// and the preview leaves the layer where it is instead.
+export function isPreviewEditDrawn(
+  layers: readonly FxLayer[],
+  target: PreviewEditTarget,
+) {
+  return isLayerFxEnabled(layers.find((layer) => layer.id === target.laneId));
 }
 
 // The Transform a drag edits on `layer`, with the box it applies to and the

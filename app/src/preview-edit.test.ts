@@ -18,6 +18,7 @@ import {
   getPreviewEditTrackId,
   hitTestLayers,
   isPointOnLayer,
+  isPreviewEditDrawn,
   matrixRotationDeg,
   offsetTransformPosition,
   readLayerTransform,
@@ -981,6 +982,21 @@ describe("setLayerTransformPosition", () => {
       setLayerTransformPosition(once, "a", { x: 0.2, y: 0 }, "t2"),
       once,
     );
+  });
+});
+
+describe("isPreviewEditDrawn", () => {
+  // #2453: a layer whose FX are off draws neither its own Transform nor its
+  // clips', so the preview doesn't edit them.
+  it("is false for a layer with its FX off and the clips on it", () => {
+    const layers = [{ id: "1", fxEnabled: false }, { id: "2" }];
+    assert.equal(isPreviewEditDrawn(layers, { laneId: "1" }), false);
+    assert.equal(
+      isPreviewEditDrawn(layers, { laneId: "1", clipId: "c" }),
+      false,
+    );
+    assert.equal(isPreviewEditDrawn(layers, { laneId: "2" }), true);
+    assert.equal(isPreviewEditDrawn(layers, { laneId: "source" }), true);
   });
 });
 

@@ -496,7 +496,7 @@ test("Escape during a drag deselects and keeps the move as one step", async ({
 
 // #2453: the drag turns the bypassed Transform back on with its old
 // values, so the fill shrinks to half size.
-test.fixme("a drag on a clip whose only Transform is bypassed moves it at full size", async ({
+test("a drag on a clip whose only Transform is bypassed moves it at full size", async ({
   page,
 }) => {
   const clipId = await openFill(page);
@@ -518,7 +518,7 @@ test.fixme("a drag on a clip whose only Transform is bypassed moves it at full s
 // #2453's note: with the layer's FX off, a drag of the layer alone writes a
 // Transform the preview doesn't draw. However #2453 settles it, a drag that
 // adds an undo step has to move the picture, and one that doesn't leaves it.
-test.fixme("a layer drag with the layer's FX off moves the picture or changes nothing", async ({
+test("a layer drag with the layer's FX off moves the picture or changes nothing", async ({
   page,
 }) => {
   await openFill(page);
