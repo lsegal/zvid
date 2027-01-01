@@ -20,6 +20,7 @@ import {
   isPointOnLayer,
   matrixRotationDeg,
   offsetTransformPosition,
+  readLayerTransform,
   readLayerTransformPosition,
   resolveNudgeDelta,
   resolvePreviewEditFrame,
@@ -917,26 +918,61 @@ describe("setLayerTransformPosition", () => {
     });
   });
 
-  it("edits the enabled Transform and turns a bypassed only one back on", () => {
-    const bypassed = [
+  it("edits the last enabled Transform and never a bypassed one", () => {
+    const both = [
       ...base,
       effect("off", "a", TRANSFORM_EFFECT_NAME, [], false),
-    ];
-    const next = setLayerTransformPosition(
-      bypassed,
-      "a",
-      { x: 0.1, y: 0 },
-      "unused",
-    );
-    assert.equal(next.length, bypassed.length);
-    assert.equal(findLayerTransform(next, "a")?.enabled, true);
-
-    const both = [
-      ...bypassed,
       effect("on", "a", TRANSFORM_EFFECT_NAME, [], true),
       effect("off-2", "a", TRANSFORM_EFFECT_NAME, [], false),
     ];
     assert.equal(findLayerTransform(both, "a")?.id, "on");
+    const next = setLayerTransformPosition(both, "a", { x: 0.1, y: 0 }, "t");
+    assert.equal(next.length, both.length);
+    assert.deepEqual(readLayerTransformPosition(next, "a"), { x: 0.1, y: 0 });
+  });
+
+  // #2453: the preview draws a layer whose only Transform is bypassed
+  // untransformed, so a drag starts from identity and goes on a fresh
+  // Transform; the bypassed one keeps its values and stays off.
+  it("puts the move on a fresh Transform when the only one is bypassed", () => {
+    const half = [
+      { key: "ScaleX", value: "0.5", numericValue: 0.5 },
+      { key: "ScaleY", value: "0.5", numericValue: 0.5 },
+    ];
+    const bypassed = [
+      ...base,
+      effect("off", "a", TRANSFORM_EFFECT_NAME, half, false),
+    ];
+    assert.equal(findLayerTransform(bypassed, "a"), undefined);
+    assert.deepEqual(readLayerTransform(bypassed, "a"), IDENTITY_TRANSFORM);
+
+    const moved = setLayerTransformPosition(
+      bypassed,
+      "a",
+      { x: 0.1, y: 0 },
+      "fresh",
+    );
+    const off = moved.find((entry) => entry.id === "off");
+    assert.equal(off?.enabled, false);
+    assert.deepEqual(off?.parameters, half);
+    assert.equal(findLayerTransform(moved, "a")?.id, "fresh");
+    assert.deepEqual(readLayerTransform(moved, "a"), {
+      ...IDENTITY_TRANSFORM,
+      positionX: 0.1,
+    });
+
+    const origin = setLayerTransformParameters(
+      bypassed,
+      "a",
+      { originX: 0.2, positionX: 0.2 },
+      "fresh",
+    );
+    assert.equal(origin.find((entry) => entry.id === "off")?.enabled, false);
+    assert.deepEqual(readLayerTransform(origin, "a"), {
+      ...IDENTITY_TRANSFORM,
+      originX: 0.2,
+      positionX: 0.2,
+    });
   });
 
   it("returns the same array when the position is unchanged", () => {

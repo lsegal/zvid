@@ -477,10 +477,8 @@ describe("layer Transform parameters", () => {
     });
   });
 
-  it("updates the existing Transform and turns it back on", () => {
-    const effects = addEffect([], "1", "Transform", undefined, "t1").map(
-      (effect) => ({ ...effect, enabled: false }),
-    );
+  it("updates the enabled Transform without adding another", () => {
+    const effects = addEffect([], "1", "Transform", undefined, "t1");
     const result = setLayerTransformParameters(
       effects,
       "1",
@@ -488,7 +486,26 @@ describe("layer Transform parameters", () => {
       "unused",
     );
     assert.equal(result.length, 1);
-    assert.equal(result[0].enabled, true);
+    assert.equal(readLayerTransform(result, "1").scaleY, 0.5);
+  });
+
+  it("leaves a bypassed Transform off and resizes a fresh one", () => {
+    const effects = addEffect([], "1", "Transform", undefined, "t1").map(
+      (effect) => ({ ...effect, enabled: false }),
+    );
+    const result = setLayerTransformParameters(
+      effects,
+      "1",
+      { scaleY: 0.5 },
+      "fresh",
+    );
+    assert.deepEqual(
+      result.map(({ id, enabled }) => ({ id, enabled })),
+      [
+        { id: "t1", enabled: false },
+        { id: "fresh", enabled: true },
+      ],
+    );
     assert.equal(readLayerTransform(result, "1").scaleY, 0.5);
   });
 });
