@@ -15,6 +15,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { maskRust } from "./guardrails/rust-mask.mjs";
+import {
+  closeOf,
+  splitTopLevel,
+  statements,
+} from "./guardrails/rust-syntax.mjs";
+
+export { maskRust };
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const configPath = join(appDir, "scripts", "tauri-path-commands.json");
@@ -23,132 +31,6 @@ const sourceRoot = join(appDir, "src-tauri", "src");
 const PATH_NAME = /path|dir|file|dest|root/i;
 const PATH_TYPE =
   /^(?:(?:Vec|Option)<\s*)*(?:&\s*(?:'\w+\s+)?(?:mut\s+)?)?(?:std::path::|::std::path::)?(?:String|str|PathBuf|Path)(?:\s*>)*$/;
-
-// Blanks comments, string and char literals (keeping their length and line
-// breaks), so braces and parentheses in them don't confuse the scan.
-export function maskRust(text) {
-  let out = "";
-  let i = 0;
-  const blank = (s) => s.replace(/[^\n]/g, " ");
-  while (i < text.length) {
-    const rest = text.slice(i);
-    if (rest.startsWith("//")) {
-      const end = text.indexOf("\n", i);
-      const stop = end === -1 ? text.length : end;
-      out += blank(text.slice(i, stop));
-      i = stop;
-      continue;
-    }
-    if (rest.startsWith("/*")) {
-      let depth = 0;
-      let j = i;
-      while (j < text.length) {
-        if (text.startsWith("/*", j)) {
-          depth += 1;
-          j += 2;
-        } else if (text.startsWith("*/", j)) {
-          depth -= 1;
-          j += 2;
-          if (depth === 0) break;
-        } else {
-          j += 1;
-        }
-      }
-      out += blank(text.slice(i, j));
-      i = j;
-      continue;
-    }
-    const raw = /^b?r(#*)"/.exec(rest);
-    if (raw && !/[\w]/.test(text[i - 1] ?? "")) {
-      const close = `"${raw[1]}`;
-      const end = text.indexOf(close, i + raw[0].length);
-      const stop = end === -1 ? text.length : end + close.length;
-      out += `"${blank(text.slice(i + 1, stop - 1))}"`;
-      i = stop;
-      continue;
-    }
-    if (text[i] === '"') {
-      let j = i + 1;
-      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
-      out += `"${blank(text.slice(i + 1, j))}"`;
-      i = j + 1;
-      continue;
-    }
-    const char =
-      /^'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'/.exec(rest);
-    if (char) {
-      out += `'${blank(char[0].slice(1, -1))}'`;
-      i += char[0].length;
-      continue;
-    }
-    out += text[i];
-    i += 1;
-  }
-  return out;
-}
-
-// The index just past the bracket that closes the one at `open`.
-function closeOf(text, open) {
-  const pairs = { "(": ")", "{": "}", "[": "]", "<": ">" };
-  const opener = text[open];
-  const closer = pairs[opener];
-  let depth = 0;
-  for (let i = open; i < text.length; i += 1) {
-    if (text[i] === opener) depth += 1;
-    else if (text[i] === closer && !(closer === ">" && text[i - 1] === "-")) {
-      depth -= 1;
-      if (depth === 0) return i + 1;
-    }
-  }
-  return text.length;
-}
-
-// Splits on commas outside any brackets.
-function splitTopLevel(text, separator) {
-  const parts = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    const c = text[i];
-    if ("([{<".includes(c)) depth += 1;
-    else if (")]}".includes(c) || (c === ">" && text[i - 1] !== "-"))
-      depth -= 1;
-    else if (c === separator && depth === 0) {
-      parts.push(text.slice(start, i));
-      start = i + 1;
-    }
-  }
-  parts.push(text.slice(start));
-  return parts.map((part) => part.trim()).filter(Boolean);
-}
-
-// The body's top-level statements, in order.
-function statements(body) {
-  const out = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < body.length; i += 1) {
-    const c = body[i];
-    if ("([{".includes(c)) depth += 1;
-    else if (")]}".includes(c)) {
-      depth -= 1;
-      // A block statement (if, match, for) ends at its closing brace.
-      if (c === "}" && depth === 0 && !/^\s*[.?;]/.test(body.slice(i + 1))) {
-        const statement = body.slice(start, i + 1).trim();
-        if (/^(if|match|for|while|loop|unsafe)\b|^\{/.test(statement)) {
-          out.push(statement);
-          start = i + 1;
-        }
-      }
-    } else if (c === ";" && depth === 0) {
-      out.push(body.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  const tail = body.slice(start).trim();
-  if (tail) out.push(tail);
-  return out.filter(Boolean);
-}
 
 /** Every `#[tauri::command]` function in `text`, with its path parameters
  * and its body's leading statements. */

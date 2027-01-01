@@ -17,20 +17,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import {
+  CONSTANT_MODULES,
+  importedNames,
+  literalConsts,
+  safeReason,
+  VALIDATOR_MODULE,
+  VALIDATORS,
+} from "./guardrails/endpoint-safety.mjs";
+import { lineOf, parseSource, unwrap } from "./guardrails/ts-ast.mjs";
+
+export { CONSTANT_MODULES, VALIDATORS };
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const allowlistPath = join(appDir, "scripts", "endpoint-sinks-allowlist.json");
-
-export const VALIDATORS = new Set([
-  "assertAllowedEndpoint",
-  "allowedEndpoints",
-]);
-const VALIDATOR_MODULE = /(^|\/)endpoint-policy(\.ts)?$/;
-// Modules whose exported constants are reviewed, built-in endpoints.
-export const CONSTANT_MODULES = [
-  /(^|\/)signaling-servers(\.ts)?$/,
-  /(^|\/)ice-servers(\.ts)?$/,
-];
 
 const SOURCE_EXTENSIONS = /\.(ts|tsx)$/;
 // Tests and their helpers don't ship.
@@ -64,99 +64,6 @@ export function collectSourceFiles(root, base = root) {
   return files;
 }
 
-// Local names bound by `import { a, b as c } from "module"`, per module.
-function importedNames(sourceFile) {
-  const names = new Map();
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
-    const module = statement.moduleSpecifier.text;
-    const bindings = statement.importClause?.namedBindings;
-    if (bindings && ts.isNamedImports(bindings)) {
-      for (const element of bindings.elements) {
-        names.set(element.name.text, {
-          module,
-          imported: (element.propertyName ?? element.name).text,
-        });
-      }
-    }
-  }
-  return names;
-}
-
-// Top-level `const NAME = "literal"` declarations.
-function literalConsts(sourceFile) {
-  const names = new Set();
-  for (const statement of sourceFile.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (
-        ts.isIdentifier(declaration.name) &&
-        declaration.initializer &&
-        isLiteral(declaration.initializer)
-      ) {
-        names.add(declaration.name.text);
-      }
-    }
-  }
-  return names;
-}
-
-function isLiteral(node) {
-  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
-}
-
-function unwrap(node) {
-  let current = node;
-  while (
-    ts.isParenthesizedExpression(current) ||
-    ts.isAsExpression(current) ||
-    ts.isNonNullExpression(current) ||
-    ts.isSatisfiesExpression?.(current)
-  ) {
-    current = current.expression;
-  }
-  return current;
-}
-
-function rootIdentifier(node) {
-  let current = unwrap(node);
-  while (ts.isPropertyAccessExpression(current)) current = current.expression;
-  return ts.isIdentifier(current) ? current.text : null;
-}
-
-/** Why `node` is a safe endpoint, or null when it isn't one. */
-function safeReason(node, context) {
-  const expression = unwrap(node);
-  if (isLiteral(expression)) return "literal";
-  if (ts.isCallExpression(expression)) {
-    const callee = unwrap(expression.expression);
-    if (ts.isIdentifier(callee) && VALIDATORS.has(callee.text)) {
-      const binding = context.imports.get(callee.text);
-      if (
-        context.isValidatorModule ||
-        (binding && VALIDATOR_MODULE.test(binding.module))
-      ) {
-        return "validator";
-      }
-    }
-    return null;
-  }
-  const root = rootIdentifier(expression);
-  if (!root) return null;
-  if (context.literalConsts.has(root) && ts.isIdentifier(expression)) {
-    return "literal";
-  }
-  const binding = context.imports.get(root);
-  if (
-    binding &&
-    CONSTANT_MODULES.some((pattern) => pattern.test(binding.module))
-  ) {
-    return "allowlisted constant";
-  }
-  return null;
-}
-
 function isGlobalFetch(callee) {
   const target = unwrap(callee);
   if (ts.isIdentifier(target)) return target.text === "fetch";
@@ -175,16 +82,54 @@ function constructorName(node) {
   return null;
 }
 
+// The `signaling` properties of a `WebrtcProvider` options literal.
+function signalingProperties(options) {
+  return options.properties.filter(
+    (property) =>
+      property.name &&
+      ts.isIdentifier(property.name) &&
+      property.name.text === "signaling",
+  );
+}
+
+function recordProviderSignaling(node, record) {
+  const options = node.arguments?.[2];
+  if (!options) return;
+  const literal = unwrap(options);
+  if (!ts.isObjectLiteralExpression(literal)) {
+    // Options built elsewhere can't be checked here.
+    record("signaling", options, node);
+    return;
+  }
+  for (const property of signalingProperties(literal)) {
+    const value = ts.isPropertyAssignment(property)
+      ? property.initializer
+      : property.name;
+    record("signaling", value, property);
+  }
+}
+
+function recordConstructorSink(node, record) {
+  const name = constructorName(node);
+  if (name === "WebSocket" || name === "EventSource") {
+    record(`new ${name}`, node.arguments?.[0], node);
+  } else if (name === "WebrtcProvider") {
+    recordProviderSignaling(node, record);
+  }
+}
+
+function recordCallSink(node, record) {
+  if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    record("import()", node.arguments[0], node);
+  } else if (isGlobalFetch(node.expression)) {
+    // fetch(new Request(...)) and the like are no different.
+    record("fetch", node.arguments[0], node);
+  }
+}
+
 /** Every network sink in `text`, as `{ sink, argument, line, safe }`. */
 export function findSinks(path, text) {
-  const kind = path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sourceFile = ts.createSourceFile(
-    path,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    kind,
-  );
+  const sourceFile = parseSource(path, text);
   const context = {
     imports: importedNames(sourceFile),
     literalConsts: literalConsts(sourceFile),
@@ -192,9 +137,7 @@ export function findSinks(path, text) {
   };
   const sinks = [];
   const record = (sink, argument, at) => {
-    const line =
-      sourceFile.getLineAndCharacterOfPosition(at.getStart(sourceFile)).line +
-      1;
+    const line = lineOf(sourceFile, at);
     const argumentText = argument
       ? argument.getText(sourceFile).replace(/\s+/g, " ")
       : "";
@@ -209,37 +152,9 @@ export function findSinks(path, text) {
 
   const visit = (node) => {
     if (ts.isNewExpression(node)) {
-      const name = constructorName(node);
-      if (name === "WebSocket" || name === "EventSource") {
-        record(`new ${name}`, node.arguments?.[0], node);
-      } else if (name === "WebrtcProvider") {
-        const options = node.arguments?.[2];
-        if (options && ts.isObjectLiteralExpression(unwrap(options))) {
-          for (const property of unwrap(options).properties) {
-            if (
-              property.name &&
-              ts.isIdentifier(property.name) &&
-              property.name.text === "signaling"
-            ) {
-              const value = ts.isPropertyAssignment(property)
-                ? property.initializer
-                : property.name;
-              record("signaling", value, property);
-            }
-          }
-        } else if (options) {
-          // Options built elsewhere can't be checked here.
-          record("signaling", options, node);
-        }
-      }
+      recordConstructorSink(node, record);
     } else if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        record("import()", node.arguments[0], node);
-      } else if (isGlobalFetch(node.expression)) {
-        const argument = node.arguments[0];
-        // fetch(new Request(...)) and the like are no different.
-        record("fetch", argument, node);
-      }
+      recordCallSink(node, record);
     }
     ts.forEachChild(node, visit);
   };
