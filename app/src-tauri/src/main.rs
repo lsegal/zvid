@@ -2,84 +2,24 @@
 
 mod agent_relay;
 mod chatgpt;
+mod media_files;
 #[cfg(not(windows))]
 mod midi;
 mod path_grants;
+mod session_open;
 #[cfg(any(windows, test))]
 mod webview_permissions;
 
 use agent_relay::AgentRelay;
+use media_files::{MAX_LISTED_MEDIA_FILES, collect_media_files, sort_font_families};
 use path_grants::{Granted, PathGrants};
-use serde::{Deserialize, Serialize};
-use sha1::{Digest, Sha1};
+use serde::Deserialize;
+use session_open::{SessionOpenPayload, open_session_with};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RegisteredMedia {
-  id: String,
-  path: String,
-  name: String,
-  exists: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SessionOpenPayload {
-  session_name: String,
-  session_path: String,
-  session: serde_json::Value,
-  media_refs: Vec<RegisteredMedia>,
-}
-
-fn create_media_id(file_path: &str) -> String {
-  let mut hasher = Sha1::new();
-  hasher.update(file_path.as_bytes());
-  format!("{:x}", hasher.finalize())[..16].to_string()
-}
-
-fn normalize_media_path(file_path: &str) -> String {
-  PathBuf::from(file_path.trim()).to_string_lossy().to_string()
-}
-
-fn collect_session_media(session: &serde_json::Value) -> Vec<RegisteredMedia> {
-  let mut media_paths: Vec<String> = Vec::new();
-
-  if let Some(clips) = session.get("clips").and_then(serde_json::Value::as_array) {
-    for clip in clips {
-      if let Some(path) = clip.get("filePath").and_then(serde_json::Value::as_str) {
-        let normalized = normalize_media_path(path);
-        if !normalized.is_empty() && !media_paths.iter().any(|value| value == &normalized) {
-          media_paths.push(normalized);
-        }
-      }
-    }
-  }
-
-  if let Some(path) = session.get("audioFilename").and_then(serde_json::Value::as_str) {
-    let normalized = normalize_media_path(path);
-    if !normalized.is_empty() && !media_paths.iter().any(|value| value == &normalized) {
-      media_paths.push(normalized);
-    }
-  }
-
-  media_paths
-    .into_iter()
-    .map(|path| RegisteredMedia {
-      id: create_media_id(&path),
-      name: Path::new(&path)
-        .file_name()
-        .map(|value| value.to_string_lossy().to_string())
-        .unwrap_or_else(|| path.clone()),
-      exists: Path::new(&path).exists(),
-      path,
-    })
-    .collect()
-}
 
 // Lets the asset protocol serve a newly granted file or folder.
 fn allow_asset(app: &AppHandle, granted: &Granted) {
@@ -97,38 +37,6 @@ fn grant_file(app: &AppHandle, grants: &PathGrants, path: &str) {
   if let Some(granted) = grants.grant_file(path) {
     allow_asset(app, &granted);
   }
-}
-
-fn open_session_with(grants: &PathGrants, session_path: String) -> Result<(SessionOpenPayload, Vec<Granted>), String> {
-  grants.check_path_scope(&session_path)?;
-  let raw = fs::read_to_string(&session_path)
-    .map_err(|error| format!("Failed to read session file: {error}"))?;
-  let session: serde_json::Value =
-    serde_json::from_str(&raw).map_err(|error| format!("Failed to parse session JSON: {error}"))?;
-
-  let mut media_refs = collect_session_media(&session);
-  let paths: Vec<String> = media_refs.iter().map(|media| media.path.clone()).collect();
-  let mut newly_granted = Vec::new();
-  for (media, (usable, granted)) in media_refs
-    .iter_mut()
-    .zip(grants.check_session_media(&session_path, &paths)?)
-  {
-    media.exists = usable;
-    newly_granted.extend(granted);
-  }
-
-  Ok((
-    SessionOpenPayload {
-      session_name: Path::new(&session_path)
-        .file_name()
-        .map(|value| value.to_string_lossy().to_string())
-        .unwrap_or_else(|| session_path.clone()),
-      media_refs,
-      session,
-      session_path,
-    },
-    newly_granted,
-  ))
 }
 
 #[tauri::command]
@@ -305,58 +213,6 @@ async fn pick_save_path(
   Ok(path)
 }
 
-const MAX_LISTED_MEDIA_FILES: usize = 10_000;
-
-fn is_hidden(path: &Path) -> bool {
-  path
-    .file_name()
-    .and_then(|name| name.to_str())
-    .is_some_and(|name| name.starts_with('.'))
-}
-
-fn collect_media_files(root: &Path, extensions: &[String], limit: usize) -> Vec<String> {
-  let mut found = Vec::new();
-  let mut pending = vec![root.to_path_buf()];
-  while let Some(dir) = pending.pop() {
-    let Ok(entries) = fs::read_dir(&dir) else {
-      continue;
-    };
-    // Symlinked folders are not followed so link cycles can't loop the walk.
-    let mut entries: Vec<(PathBuf, bool)> = entries
-      .flatten()
-      .map(|entry| {
-        let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        (entry.path(), is_dir)
-      })
-      .collect();
-    entries.sort();
-    for (path, is_dir) in entries {
-      if is_hidden(&path) {
-        continue;
-      }
-      if is_dir {
-        pending.push(path);
-        continue;
-      }
-      let matches = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-          extensions
-            .iter()
-            .any(|candidate| candidate.eq_ignore_ascii_case(extension))
-        });
-      if matches {
-        found.push(path.to_string_lossy().into_owned());
-        if found.len() >= limit {
-          return found;
-        }
-      }
-    }
-  }
-  found
-}
-
 #[tauri::command]
 fn list_media_files(
   grants: State<PathGrants>,
@@ -369,18 +225,6 @@ fn list_media_files(
     return Err(format!("Not a folder: {}", root.display()));
   }
   Ok(collect_media_files(&root, &extensions, MAX_LISTED_MEDIA_FILES))
-}
-
-// Family names sorted case-insensitively, without blanks or duplicates.
-fn sort_font_families(families: Vec<String>) -> Vec<String> {
-  let mut families: Vec<String> = families
-    .into_iter()
-    .map(|family| family.trim().to_string())
-    .filter(|family| !family.is_empty())
-    .collect();
-  families.sort_by_key(|family| (family.to_lowercase(), family.clone()));
-  families.dedup();
-  families
 }
 
 // The font families installed on this machine, for webviews without the

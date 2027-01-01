@@ -16,11 +16,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { maskRust } from "./guardrails/rust-mask.mjs";
-import {
-  closeOf,
-  splitTopLevel,
-  statements,
-} from "./guardrails/rust-syntax.mjs";
+import { closeOf, parseParams, statements } from "./guardrails/rust-syntax.mjs";
 
 export { maskRust };
 
@@ -54,21 +50,7 @@ export function findCommands(text) {
     const paramsClose = closeOf(masked, paramsOpen);
     const bodyOpen = masked.indexOf("{", paramsClose);
     const bodyClose = closeOf(masked, bodyOpen);
-    const params = splitTopLevel(
-      masked.slice(paramsOpen + 1, paramsClose - 1),
-      ",",
-    ).map((param) => {
-      const colon = param.indexOf(":");
-      const name = param
-        .slice(0, colon)
-        .replace(/^mut\s+/, "")
-        .trim();
-      const type = param
-        .slice(colon + 1)
-        .replace(/\s+/g, " ")
-        .trim();
-      return { name, type };
-    });
+    const params = parseParams(masked.slice(paramsOpen + 1, paramsClose - 1));
     const pathParams = params
       .filter(({ name, type }) => PATH_NAME.test(name) && PATH_TYPE.test(type))
       .map(({ name }) => name);
@@ -107,6 +89,32 @@ export function unguardedParams(command, guards) {
   return [...remaining];
 }
 
+function describeMissing(command, missing, guards) {
+  const names = missing.map((name) => `\`${name}\``).join(", ");
+  const pronoun = missing.length === 1 ? "it" : "them";
+  const calls = guards.map((guard) => `\`${guard}(…)\``).join(" or ");
+  return `\`${command.name}\` takes ${names} without first checking ${pronoun} with ${calls}`;
+}
+
+const isJustified = (reason) => typeof reason === "string" && reason.trim();
+
+// The error for one command, or null when it is guarded or allowlisted.
+function commandError(file, command, config, allowlist) {
+  const missing = unguardedParams(command, config.guards);
+  const reason = allowlist[command.name];
+  const where = `${file.path}:${command.line}`;
+  if (missing.length > 0) {
+    return isJustified(reason)
+      ? null
+      : `${where}: ${describeMissing(command, missing, config.guards)}`;
+  }
+  // The allowlist only shrinks: a command that now checks its paths comes
+  // off it.
+  return reason === undefined
+    ? null
+    : `${where}: \`${command.name}\` checks its paths now; remove it from the allowlist`;
+}
+
 /** Errors for every unguarded, unallowlisted path command in `files`
  * (`{ path, text }`), and stale allowlist entries. */
 export function checkTauriPathCommands(files, config) {
@@ -116,32 +124,14 @@ export function checkTauriPathCommands(files, config) {
   for (const file of files) {
     for (const command of findCommands(file.text)) {
       seen.add(command.name);
-      const missing = unguardedParams(command, config.guards);
-      const reason = allowlist[command.name];
-      if (missing.length === 0) {
-        // The allowlist only shrinks: a command that now checks its paths
-        // comes off it.
-        if (reason !== undefined) {
-          errors.push(
-            `${file.path}:${command.line}: \`${command.name}\` checks its paths now; remove it from the allowlist`,
-          );
-        }
-        continue;
-      }
-      if (typeof reason === "string" && reason.trim()) continue;
-      errors.push(
-        `${file.path}:${command.line}: \`${command.name}\` takes ${missing
-          .map((name) => `\`${name}\``)
-          .join(", ")} without first checking ${
-          missing.length === 1 ? "it" : "them"
-        } with ${config.guards.map((guard) => `\`${guard}(…)\``).join(" or ")}`,
-      );
+      const error = commandError(file, command, config, allowlist);
+      if (error) errors.push(error);
     }
   }
   for (const [name, reason] of Object.entries(allowlist)) {
     if (!seen.has(name)) {
       errors.push(`allowlisted command \`${name}\` no longer exists`);
-    } else if (typeof reason !== "string" || !reason.trim()) {
+    } else if (!isJustified(reason)) {
       errors.push(`allowlisted command \`${name}\` has no justification`);
     }
   }

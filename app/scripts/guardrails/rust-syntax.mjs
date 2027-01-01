@@ -70,3 +70,19 @@ export function statements(body) {
   if (tail) out.push(tail);
   return out.filter(Boolean);
 }
+
+// `{ name, type }` for each parameter in a function's parameter list text.
+export function parseParams(list) {
+  return splitTopLevel(list, ",").map((param) => {
+    const colon = param.indexOf(":");
+    const name = param
+      .slice(0, colon)
+      .replace(/^mut\s+/, "")
+      .trim();
+    const type = param
+      .slice(colon + 1)
+      .replace(/\s+/g, " ")
+      .trim();
+    return { name, type };
+  });
+}

@@ -56,8 +56,9 @@ function maskToken(text, i) {
     const stop = skipString(text, i);
     return [`"${blank(text.slice(i + 1, stop - 1))}"`, stop];
   }
-  const char =
-    /^'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'/.exec(rest);
+  const char = /^'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'/.exec(
+    rest,
+  );
   if (char) {
     return [`'${blank(char[0].slice(1, -1))}'`, i + char[0].length];
   }

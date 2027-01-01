@@ -5,7 +5,13 @@ import ts from "typescript";
 /** Parses `text` as TS, or TSX when `fileName` ends in .tsx. */
 export function parseSource(fileName, text) {
   const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  return ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
+  return ts.createSourceFile(
+    fileName,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    kind,
+  );
 }
 
 /** Calls `visit` on `node` and every descendant, parents first. */
@@ -49,5 +55,7 @@ export function location(sourceFile, node) {
 
 /** `node`'s 1-based line in `sourceFile`. */
 export function lineOf(sourceFile, node) {
-  return sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+  return (
+    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
+  );
 }

@@ -1,6 +1,12 @@
-import { parseCubeLut } from "./fx/effects/lut/cube.ts";
 import { isLottieName } from "./lottie.ts";
 import type { ServerMediaRef } from "./session";
+
+export {
+  type MediaProbeResult,
+  probeImageUrl,
+  probeMediaBlob,
+  probeMediaUrlDuration,
+} from "./media-probe.ts";
 
 // Images make 1-bar clips and SVGs also feed Shape ▸ Custom; LUTs (.cube)
 // have no timeline clips and only feed the LUT effect.
@@ -48,174 +54,6 @@ export type MediaItem = {
   // Local-only reason the last attempt to link this media failed.
   lastError?: string;
 };
-
-export type MediaProbeResult = {
-  durationSeconds: number;
-  width?: number;
-  height?: number;
-};
-
-const MEDIA_PROBE_TIMEOUT_MS = 10_000;
-
-function describeMediaError(error: MediaError | null) {
-  switch (error?.code) {
-    case MediaError.MEDIA_ERR_DECODE:
-      return "File is corrupt or could not be decoded";
-    case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
-      return "Not a media file or unsupported codec";
-    case MediaError.MEDIA_ERR_NETWORK:
-      return "File could not be read";
-    case MediaError.MEDIA_ERR_ABORTED:
-      return "Loading was aborted";
-    default:
-      return "File could not be loaded";
-  }
-}
-
-// Loads a blob into a detached media element to confirm the browser can
-// decode it, resolving with its metadata or rejecting with a readable reason.
-export function probeMediaBlob(
-  blob: Blob,
-  kind: MediaKind,
-): Promise<MediaProbeResult> {
-  if (blob.size === 0) {
-    return Promise.reject(new Error("File is empty"));
-  }
-
-  if (kind === "lut") {
-    return blob.text().then((text) => {
-      parseCubeLut(text);
-      return { durationSeconds: 0 };
-    });
-  }
-
-  if (kind === "image") {
-    const url = URL.createObjectURL(blob);
-    return probeImageUrl(url)
-      .then((size) => ({ durationSeconds: 0, ...size }))
-      .finally(() => URL.revokeObjectURL(url));
-  }
-
-  return new Promise((resolve, reject) => {
-    const element = document.createElement(kind);
-    const url = URL.createObjectURL(blob);
-    let settled = false;
-
-    const cleanup = () => {
-      settled = true;
-      window.clearTimeout(timeoutId);
-      element.removeEventListener("loadedmetadata", handleLoadedMetadata);
-      element.removeEventListener("error", handleError);
-      element.removeAttribute("src");
-      element.load();
-      URL.revokeObjectURL(url);
-    };
-
-    const handleLoadedMetadata = () => {
-      if (settled) {
-        return;
-      }
-      const durationSeconds = Number.isFinite(element.duration)
-        ? Math.max(0, element.duration)
-        : 0;
-      const hasVideo =
-        element instanceof HTMLVideoElement &&
-        element.videoWidth > 0 &&
-        element.videoHeight > 0;
-      const result: MediaProbeResult = {
-        durationSeconds,
-        width: hasVideo ? element.videoWidth : undefined,
-        height: hasVideo ? element.videoHeight : undefined,
-      };
-      cleanup();
-      resolve(result);
-    };
-
-    const handleError = () => {
-      if (settled) {
-        return;
-      }
-      const reason = describeMediaError(element.error);
-      cleanup();
-      reject(new Error(reason));
-    };
-
-    const timeoutId = window.setTimeout(() => {
-      if (settled) {
-        return;
-      }
-      cleanup();
-      reject(new Error("Timed out loading media"));
-    }, MEDIA_PROBE_TIMEOUT_MS);
-
-    element.preload = "metadata";
-    element.addEventListener("loadedmetadata", handleLoadedMetadata);
-    element.addEventListener("error", handleError);
-    element.src = url;
-  });
-}
-
-// Loads an image to confirm the browser can decode it, resolving with its
-// natural size, which for an SVG comes from its width/height or viewBox.
-export function probeImageUrl(
-  url: string,
-): Promise<{ width?: number; height?: number }> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    const timeoutId = window.setTimeout(
-      () => reject(new Error("Timed out loading media")),
-      MEDIA_PROBE_TIMEOUT_MS,
-    );
-    image.onload = () => {
-      window.clearTimeout(timeoutId);
-      resolve({
-        width: image.naturalWidth || undefined,
-        height: image.naturalHeight || undefined,
-      });
-    };
-    image.onerror = () => {
-      window.clearTimeout(timeoutId);
-      reject(new Error("Not an image or unsupported format"));
-    };
-    image.src = url;
-  });
-}
-
-// Reads the length of playable media from its URL, resolving 0 when it can't
-// be read. A stream whose header has no length, like a recorded WebM, reports
-// an infinite one until it is seeked to its end.
-export function probeMediaUrlDuration(
-  url: string,
-  kind: "video" | "audio",
-): Promise<number> {
-  return new Promise((resolve) => {
-    const element = document.createElement(kind);
-    const settle = (durationSeconds: number) => {
-      window.clearTimeout(timeoutId);
-      element.removeEventListener("loadedmetadata", handleDuration);
-      element.removeEventListener("durationchange", handleDuration);
-      element.removeEventListener("error", handleError);
-      element.removeAttribute("src");
-      element.load();
-      resolve(durationSeconds);
-    };
-    const handleDuration = () => {
-      if (Number.isFinite(element.duration)) {
-        settle(Math.max(0, element.duration));
-      } else if (element.duration === Number.POSITIVE_INFINITY) {
-        element.currentTime = Number.MAX_SAFE_INTEGER;
-      }
-    };
-    const handleError = () => settle(0);
-    const timeoutId = window.setTimeout(handleError, MEDIA_PROBE_TIMEOUT_MS);
-
-    element.preload = "metadata";
-    element.addEventListener("loadedmetadata", handleDuration);
-    element.addEventListener("durationchange", handleDuration);
-    element.addEventListener("error", handleError);
-    element.src = url;
-  });
-}
 
 export const SVG_MIME_TYPE = "image/svg+xml";
 
