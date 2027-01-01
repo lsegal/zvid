@@ -405,11 +405,11 @@ export const video: Guide = {
             ],
             [
               "Move",
-              "Drag it. Hold [[Shift]] to lock to one axis. Arrow keys nudge 1 px, [[Shift]] + arrows 10 px.",
+              "Drag it, grabbing the layer away from the origin marker: pressing the marker, which starts at the center, moves the pivot instead. Hold [[Shift]] to lock to one axis. Moves don't snap. Arrow keys nudge 1 px, [[Shift]] + arrows 10 px, in canvas pixels even inside a rotated layer. Each press is its own undo step.",
             ],
             [
               "Resize",
-              "Drag one of the eight handles. [[Shift]] keeps the aspect ratio, [[⌘/Ctrl]] resizes from the center. Edges snap to the canvas edges and center lines.",
+              "Drag one of the eight handles. [[Shift]] keeps the aspect ratio, [[⌘/Ctrl]] resizes from the center. Edges snap to the canvas edges and center lines unless the layer's parent is rotated. Width and height stop at 5%, and dragging past the opposite edge doesn't flip the layer.",
             ],
             [
               "Rotate",
@@ -417,13 +417,13 @@ export const video: Guide = {
             ],
             [
               "Move the pivot",
-              "Drag the origin marker. Double-click it to center.",
+              "Drag the origin marker. It snaps to the box's edges, corners and center. Double-click it to center.",
             ],
           ],
         ),
         {
           type: "p",
-          text: "Edits go to the selected clip's own Transform (added on your first edit), or to the layer's Transform when only a layer is selected.",
+          text: "Edits go to the selected clip's own Transform (added on your first edit), or to the layer's Transform when only a layer is selected. Dragging turns a bypassed Transform back on. With the layer's FX off, a drag on a selected layer edits a Transform the preview doesn't draw, so nothing appears to move. Pressing [[Esc]] mid-drag doesn't cancel it: it deselects and keeps the part of the move made so far as an undo step.",
         },
         {
           type: "figure",
@@ -434,7 +434,7 @@ export const video: Guide = {
         { type: "h3", text: "Scopes" },
         {
           type: "p",
-          text: "Click **Scopes** in the preview header to open a resizable panel under the monitor with **Waveform**, **Parade**, **Vectorscope** (with 75% color targets and a skin-tone line) and **Histogram**. Scopes follow the Media tab too.",
+          text: "Click **Scopes** in the preview header to open a resizable panel under the monitor with **Waveform**, **Parade**, **Vectorscope** (with 75% color targets and a skin-tone line) and **Histogram**. They read the composited program frame, so a solid color shows as a single small point on the Vectorscope. Scopes follow the Media tab too.",
         },
         {
           type: "figure",
