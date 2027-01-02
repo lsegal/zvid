@@ -473,9 +473,9 @@ async function expectPlainCut(page: Page) {
 }
 
 for (const order of [false, true]) {
-  // TODO(#2462): hiding the FX clip's layer still blends. Turn this on once
-  // that is fixed.
-  test.fixme(`hiding the FX clip's layer shows the plain cut ${
+  // Hiding the FX clip's layer bypasses its Transition as its fx button off
+  // does, so the clips beneath cut plainly.
+  test(`hiding the FX clip's layer shows the plain cut ${
     order ? "with" : "without"
   } the global Order (#2462)`, async ({ page }) => {
     await openCut(page, order);

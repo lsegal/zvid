@@ -20,13 +20,15 @@ import {
 } from "./fx-animation-defaults.ts";
 import { clipEffectTrackId } from "./fx-stack.ts";
 
-// The FX clips among `clips` whose own stack has an enabled Transition.
+// The FX clips among `clips` whose own stack has an enabled Transition. An
+// FX clip on a hidden layer changes nothing, as with the layer's FX off, so
+// its Transition holds no comps and the clips beneath it cut plainly.
 export function findTransitionClips(
   clips: readonly ArrangementClip[],
   effects: EffectIndex<SessionEffect>,
 ) {
   return clips.filter((clip) => {
-    if (clip.kind !== "fx") {
+    if (clip.kind !== "fx" || clip.hidden) {
       return false;
     }
     const trackId = clipEffectTrackId(clip.id);

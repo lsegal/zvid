@@ -358,6 +358,37 @@ describe("a Transition's held clips", () => {
     );
   });
 
+  it("skips an FX clip on a hidden layer, so the clips beneath cut plainly", () => {
+    const effect = transitionEffect({});
+    const hiddenClips = clips.map((clip) =>
+      clip.id === transition.id ? { ...clip, hidden: true } : clip,
+    );
+    assert.deepEqual(
+      findTransitionClips(hiddenClips, indexEffects([effect])),
+      [],
+    );
+    const at = (seconds: number) =>
+      computeActiveClips(
+        hiddenClips,
+        mediaById,
+        seconds,
+        BPM,
+        lanePriority,
+        [effect],
+        FPS,
+      ).filter((entry) => entry.clip.kind !== "fx");
+    for (const [seconds, id] of [
+      [3.5, "out"],
+      [4.5, "in"],
+    ] as const) {
+      const frame = at(seconds);
+      assert.deepEqual(
+        frame.map((entry) => [entry.clip.id, Boolean(entry.held)]),
+        [[id, false]],
+      );
+    }
+  });
+
   it("gives the FX clip its comps, type and progress", () => {
     const effect = transitionEffect({ Type: "Push", Direction: "Up" });
     const at = (seconds: number) =>
