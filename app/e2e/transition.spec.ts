@@ -452,3 +452,208 @@ test("switching Type keeps Direction and Softness and shows only the new type's 
   await expect(softness).toHaveAttribute("aria-valuetext", "50%");
   await expectStored();
 });
+
+// Cases from exploratory testing (#2463): red over beats 0 to 4 and green
+// over 4 to 8 on Layer 2, with a Dissolve FX clip over beats 2 to 6 on
+// Layer 1, unless a test says otherwise.
+
+const BLUE: Rgb = [0, 0, 255];
+
+async function openCut(page: Page, order = false) {
+  await openSession(page, 2, order);
+  await addCut(page, "2");
+  return addTransition(page, "1", { Type: "Dissolve" });
+}
+
+async function expectPlainCut(page: Page) {
+  await setPlayhead(page, 3.9);
+  await expectColor(page, CENTER, RED);
+  await setPlayhead(page, 4.1);
+  await expectColor(page, CENTER, GREEN);
+}
+
+for (const order of [false, true]) {
+  // TODO(#2462): hiding the FX clip's layer still blends. Turn this on once
+  // that is fixed.
+  test.fixme(`hiding the FX clip's layer shows the plain cut ${
+    order ? "with" : "without"
+  } the global Order (#2462)`, async ({ page }) => {
+    await openCut(page, order);
+    await setPlayhead(page, 4);
+    await expectColor(page, CENTER, RED_GREEN);
+
+    const eye = page.locator('.track-label__hide[title="Hide Layer 1"]');
+    await eye.click();
+    await expect(eye).toHaveAttribute("aria-pressed", "true");
+    await expectPlainCut(page);
+  });
+}
+
+test("turning the FX clip's layer FX off shows the plain cut", async ({
+  page,
+}) => {
+  await openCut(page);
+  await setPlayhead(page, 4);
+  await expectColor(page, CENTER, RED_GREEN);
+
+  await zvid(page, "update_layer", { layerId: "1", fxEnabled: false });
+  await expectPlainCut(page);
+});
+
+for (const fps of [30, 60]) {
+  test(`a Fast Animation Timing blends over 10 frames around the cut at ${fps} fps`, async ({
+    page,
+  }) => {
+    const { clip } = await openCut(page);
+    await zvid(page, "update_session", { fps });
+    await zvid(page, "select_clip", { clipId: clip.id });
+    const timing = page
+      .locator('.fx-chain .fx-device-panel[aria-label="Transition"]')
+      .locator("fieldset")
+      .filter({ hasText: "Timing" });
+    const fast = timing.getByRole("button", { name: "Fast", exact: true });
+    await fast.click();
+    await expect(fast).toHaveAttribute("aria-pressed", "true");
+
+    // 120 BPM: two beats a second.
+    const frame = 2 / fps;
+    await setPlayhead(page, 4 - 6 * frame);
+    await expectColor(page, CENTER, RED);
+    await setPlayhead(page, 4 - 5 * frame);
+    await expectColor(page, CENTER, RED);
+    await setPlayhead(page, 4 - 2 * frame);
+    await expectColorWhere(
+      page,
+      CENTER,
+      (color) =>
+        isOpaqueRedGreen(color) &&
+        color[0] < 255 - 16 &&
+        color[0] > RED_GREEN[0] + 16,
+      "mostly red, partly green",
+    );
+    await setPlayhead(page, 4);
+    await expectColor(page, CENTER, RED_GREEN);
+    await setPlayhead(page, 4 + 5 * frame);
+    await expectColor(page, CENTER, GREEN);
+    await setPlayhead(page, 4 + 6 * frame);
+    await expectColor(page, CENTER, GREEN);
+  });
+}
+
+// The color at a point of each frame of the exported file, as fractions of
+// the picture, decoded by a video element.
+function exportedColors(
+  page: Page,
+  url: string,
+  fps: number,
+  frames: number[],
+  [x, y]: Point,
+) {
+  return page.evaluate(
+    async ({ blobUrl, rate, indexes, at }) => {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.src = blobUrl;
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve;
+        video.onerror = () => reject(new Error("The export does not play."));
+      });
+      const canvas = new OffscreenCanvas(video.videoWidth, video.videoHeight);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("Canvas 2D context is unavailable.");
+      const colors: [number, number, number][] = [];
+      for (const index of indexes) {
+        const seeked = new Promise((resolve) => {
+          video.onseeked = resolve;
+        });
+        // The middle of the frame, clear of rounding at its edges.
+        video.currentTime = (index + 0.5) / rate;
+        await seeked;
+        context.drawImage(video, 0, 0);
+        const [r, g, b] = context.getImageData(
+          Math.round(at[0] * canvas.width),
+          Math.round(at[1] * canvas.height),
+          1,
+          1,
+        ).data;
+        colors.push([r, g, b]);
+      }
+      return colors;
+    },
+    { blobUrl: url, rate: fps, indexes: frames, at: [x, y] },
+  );
+}
+
+test("the exported frames match the preview across the Transition", async ({
+  page,
+}) => {
+  await openCut(page);
+  // Frames 30 to 90 at 30 fps are beats 2 to 6.
+  const frames = [30, 45, 60, 75, 90];
+  const expected: Rgb[] = [
+    [254, 0, 0],
+    [214, 40, 0],
+    [128, 128, 0],
+    [39, 215, 0],
+    [0, 255, 0],
+  ];
+  for (const [index, frame] of frames.entries()) {
+    await setPlayhead(page, frame / 15);
+    await expectColor(page, CENTER, expected[index], 8);
+  }
+
+  const { url } = await zvid<{ url: string }>(page, "export_video", {
+    destination: "memory",
+    startBeats: 0,
+    endBeats: 8,
+  });
+  const colors = await exportedColors(page, url, 30, frames, CENTER);
+  for (const [index, color] of colors.entries()) {
+    expect(
+      near(color, expected[index], 12),
+      `frame ${frames[index]} is ${color.join(",")}, not ${expected[index].join(",")}`,
+    ).toBe(true);
+  }
+});
+
+test("other effects on the FX clip apply to the blend", async ({ page }) => {
+  const { clip } = await openCut(page);
+  const exposure = await zvid<Effect>(page, "add_effect", {
+    effectName: "Exposure",
+    target: "clip",
+    targetId: clip.id,
+  });
+  await zvid(page, "set_effect_parameter", {
+    effectId: exposure.id,
+    key: "_Stops",
+    value: -1,
+  });
+
+  await setPlayhead(page, 4);
+  await expectColor(page, CENTER, [92, 92, 0]);
+  // Outside the FX clip the picture is as it was.
+  await setPlayhead(page, 1);
+  await expectColor(page, CENTER, RED);
+  await setPlayhead(page, 7);
+  await expectColor(page, CENTER, GREEN);
+});
+
+test("a layer above the FX clip's layer isn't blended", async ({ page }) => {
+  await openSession(page, 3);
+  await addFill(page, "1", 3, 2, "#0000ff");
+  await addCut(page, "3");
+  await addTransition(page, "2", { Type: "Dissolve" });
+
+  for (const beat of [3, 4]) {
+    await setPlayhead(page, beat);
+    await expectColor(page, CENTER, BLUE);
+  }
+  // The blend still shows once the blue fill ends.
+  await setPlayhead(page, 5.5);
+  await expectColorWhere(
+    page,
+    CENTER,
+    (color) => isOpaqueRedGreen(color) && color[1] > color[0],
+    "a mostly green red-green mix",
+  );
+});
