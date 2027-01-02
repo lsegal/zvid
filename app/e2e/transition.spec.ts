@@ -385,6 +385,33 @@ test("turning the Transition off shows the plain cut, and Undo brings it back", 
   await expectColor(page, CENTER, RED_GREEN);
 });
 
+// Hiding the FX clip's layer bypasses its effects as the layer's fx button
+// off does (#2462), so the Transition holds neither comp over its span.
+for (const order of [false, true]) {
+  test(`hiding the Transition's layer shows the plain cut${order ? " in a default session" : ""}`, async ({
+    page,
+  }) => {
+    await openSession(page, 2, order);
+    await addCut(page, "2");
+    await addTransition(page, "1", { Type: "Dissolve" });
+    await setPlayhead(page, 4);
+    await expectColor(page, CENTER, RED_GREEN);
+
+    const hide = page.getByRole("button", { name: "Hide Layer 1" });
+    await hide.click();
+    await expect(hide).toHaveAttribute("aria-pressed", "true");
+    for (const [beats, color] of [
+      [2.1, RED],
+      [3.9, RED],
+      [4.1, GREEN],
+      [5, GREEN],
+    ] as const) {
+      await setPlayhead(page, beats);
+      await expectColor(page, CENTER, color);
+    }
+  });
+}
+
 test("switching Type keeps Direction and Softness and shows only the new type's controls", async ({
   page,
 }) => {

@@ -363,7 +363,10 @@ describe("a Transition's held clips", () => {
     const hiddenClips = clips.map((clip) =>
       clip.id === transition.id ? { ...clip, hidden: true } : clip,
     );
-    assert.deepEqual(findTransitionClips(hiddenClips, indexEffects([effect])), []);
+    assert.deepEqual(
+      findTransitionClips(hiddenClips, indexEffects([effect])),
+      [],
+    );
     const at = (seconds: number) =>
       computeActiveClips(
         hiddenClips,
