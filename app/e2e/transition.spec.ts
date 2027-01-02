@@ -482,7 +482,10 @@ for (const order of [false, true]) {
     await setPlayhead(page, 4);
     await expectColor(page, CENTER, RED_GREEN);
 
-    const eye = page.locator('.track-label__hide[title="Hide Layer 1"]');
+    const eye = page
+      .locator('[data-layer-header-id="1"]')
+      .locator(".track-label__hide");
+    await expect(eye).toHaveAttribute("title", "Hide Layer 1");
     await eye.click();
     await expect(eye).toHaveAttribute("aria-pressed", "true");
     await expectPlainCut(page);
@@ -507,11 +510,11 @@ for (const fps of [30, 60]) {
     const { clip } = await openCut(page);
     await zvid(page, "update_session", { fps });
     await zvid(page, "select_clip", { clipId: clip.id });
-    const timing = page
-      .locator('.fx-chain .fx-device-panel[aria-label="Transition"]')
-      .locator("fieldset")
-      .filter({ hasText: "Timing" });
-    const fast = timing.getByRole("button", { name: "Fast", exact: true });
+    const fast = page
+      .locator(".fx-chain")
+      .getByRole("region", { name: "Transition animation" })
+      .getByRole("group", { name: "Timing" })
+      .getByRole("button", { name: "Fast", exact: true });
     await fast.click();
     await expect(fast).toHaveAttribute("aria-pressed", "true");
 
