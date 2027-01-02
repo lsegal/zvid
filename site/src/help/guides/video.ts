@@ -318,7 +318,11 @@ export const video: Guide = {
       blocks: [
         {
           type: "p",
-          text: "A **Transition** lives on an FX clip and blends from what's beneath the clip at its start to what's beneath it at its end. Put an FX clip across the cut between two clips and add a Transition to it. Its timing comes from its Animation section: **Full** (the default) spans the whole FX clip, while Slow, Normal and Fast take 30, 20 and 10 frames, centered.",
+          text: "A **Transition** lives on an FX clip and blends from what's beneath the clip at its start to what's beneath it at its end. Put an FX clip across the cut between two clips and add a Transition to it. Its timing comes from its Animation section: **Full** (the default) spans the whole FX clip, while Slow, Normal and Fast take 30, 20 and 10 frames, centered. Those are frames at the session's frame rate, so the time changes with it: Fast is a third of a second at 30 fps and a sixth at 60 fps.",
+        },
+        {
+          type: "p",
+          text: "**Motion In** eases the first half of the blend, comp A going out, and **Motion Out** eases the second half, comp B coming in. **None** jumps straight to the end of its half.",
         },
         {
           type: "figure",
@@ -357,6 +361,9 @@ export const video: Guide = {
             "Comp A holds on its last frame after its clips end, and comp B holds on its first frame before its clips start. Moving video freezes for that part of the Transition. To keep it moving, extend the clips so they overlap the whole FX clip.",
             "A clip that starts and ends inside the FX clip is in neither comp, so it doesn't show at all. For example, a short clip between two others, all under one Transition, is skipped. Put it on a layer above the FX clip, or split the Transition into two.",
             "Only the topmost FX clip with a Transition (or an Order) governs the layers beneath it. Stacking two Transition FX clips over the same span on different layers isn't supported yet and can leave the picture partly transparent. Use one Transition per cut.",
+            "Other effects on the same FX clip apply to the blended picture. For example, an Exposure of −1 on the Transition's FX clip darkens the whole blend.",
+            "Layers above the FX clip aren't part of either comp, and draw over the Transition as usual.",
+            "Turning off the **fx** button of the FX clip's layer bypasses the Transition and gives a plain cut. Hiding that layer should do the same, but for now the cut moves to the FX clip's start or end instead. Use the **fx** button until that's fixed.",
           ],
         },
         { type: "h3", text: "Transitions and the Order animation" },
