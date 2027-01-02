@@ -363,7 +363,7 @@ export const video: Guide = {
             "Only the topmost FX clip with a Transition (or an Order) governs the layers beneath it. Stacking two Transition FX clips over the same span on different layers isn't supported yet and can leave the picture partly transparent. Use one Transition per cut.",
             "Other effects on the same FX clip apply to the blended picture. For example, an Exposure of −1 on the Transition's FX clip darkens the whole blend.",
             "Layers above the FX clip aren't part of either comp, and draw over the Transition as usual.",
-            "Turning off the **fx** button of the FX clip's layer bypasses the Transition and gives a plain cut. Hiding that layer should do the same, but for now the cut moves to the FX clip's start or end instead. Use the **fx** button until that's fixed.",
+            "Turning off the **fx** button of the FX clip's layer bypasses the Transition and gives a plain cut. Hiding that layer does the same.",
           ],
         },
         { type: "h3", text: "Transitions and the Order animation" },
